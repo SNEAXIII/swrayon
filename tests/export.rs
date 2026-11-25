@@ -1,0 +1,90 @@
+use swrayon::export::{self, Effect, Stat};
+
+fn mini() -> export::Account {
+    export::load("tests/fixtures/mini_export.json").unwrap()
+}
+
+#[test]
+fn base_stats_and_artifact() {
+    let account = mini();
+    assert_eq!(account.monsters.len(), 2);
+    let m = &account.monsters[0];
+    assert_eq!(
+        (m.unit_id, m.master_id, m.level, m.stars, m.element),
+        (1001, 14105, 40, 6, 2)
+    );
+    assert_eq!((m.hp, m.atk, m.def, m.spd), (9000.0, 800.0, 500.0, 103.0));
+    assert_eq!(
+        (m.crit_rate, m.crit_dmg, m.res, m.acc),
+        (15.0, 50.0, 15.0, 0.0)
+    );
+    assert_eq!(
+        (m.artifact_hp, m.artifact_atk, m.artifact_def),
+        (1500.0, 0.0, 0.0)
+    );
+    assert_eq!(account.monsters[1].artifact_hp, 0.0);
+}
+
+#[test]
+fn runes_owner_and_subs() {
+    let account = mini();
+    assert_eq!(account.runes.len(), 9);
+    let owned = account
+        .runes
+        .iter()
+        .filter(|r| r.owner == Some(1001))
+        .count();
+    assert_eq!(owned, 6);
+    assert_eq!(
+        account.runes.iter().filter(|r| r.owner.is_none()).count(),
+        3
+    );
+
+    let r = account.runes.iter().find(|r| r.id == 901).unwrap();
+    assert_eq!((r.slot, r.set_id, r.stars, r.upgrade), (1, 13, 6, 15));
+    assert_eq!(
+        r.main,
+        Effect {
+            stat: Stat::Atk,
+            value: 160.0
+        }
+    );
+    assert_eq!(
+        r.innate,
+        Some(Effect {
+            stat: Stat::Res,
+            value: 8.0
+        })
+    );
+    // [8, 15, 0, 4] : SPD 15 meulé de 4.
+    assert_eq!(
+        (r.subs[0].stat, r.subs[0].value, r.subs[0].gem),
+        (Stat::Spd, 19.0, false)
+    );
+    assert!(r.subs[2].gem);
+
+    let free = account.runes.iter().find(|r| r.id == 802).unwrap();
+    assert_eq!((free.upgrade, free.innate), (9, None));
+    // Rune ancienne : class 15.
+    assert_eq!(account.runes.iter().find(|r| r.id == 803).unwrap().stars, 5);
+}
+
+#[test]
+fn missing_file_is_an_error() {
+    assert!(export::load("tests/fixtures/absent.json").is_err());
+}
+
+#[test]
+#[ignore]
+fn real_export() {
+    let Some(path) = std::fs::read_dir("data").ok().and_then(|dir| {
+        dir.filter_map(|e| e.ok().map(|e| e.path()))
+            .find(|p| p.extension().is_some_and(|x| x == "json") && !p.ends_with("bestiary.json"))
+    }) else {
+        eprintln!("pas d'export dans data/, test ignoré");
+        return;
+    };
+    let account = export::load(&path).unwrap();
+    assert_eq!(account.monsters.len(), 133);
+    assert_eq!(account.runes.len(), 2157);
+}
