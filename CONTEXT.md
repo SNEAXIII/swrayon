@@ -24,7 +24,9 @@ poids du score.
 _Avoid_: focus, profil, config
 
 **Priorité**:
-Le rang d'un monstre dans le groupe : un monstre plus prioritaire se sert avant ou pèse plus lourd.
+L'importance du runage d'un monstre : un monstre plus prioritaire se sert avant dans les runes ou
+pèse plus lourd. Sans rapport avec l'ordre de jeu, qui ne dépend que des vitesses et des positions.
+_Avoid_: ordre
 
 **Équipe**:
 Les monstres qui combattent ensemble : ils partagent un lead et des contraintes de speed tune.
