@@ -1,0 +1,9 @@
+[
+  {"com2us_id": 13413, "name": "Lushen", "element": "Wind",
+   "lead": {"stat": "Attack Power", "amount": 33.0, "area": "Dungeon", "element": null}},
+  {"com2us_id": 22915, "name": "Bella", "element": "Dark", "lead": null},
+  {"com2us_id": 11014, "name": "Belladeon", "element": "Light", "lead": null},
+  {"com2us_id": 11034, "name": "Belladeon", "element": "Light", "lead": null},
+  {"com2us_id": 14105, "name": "Rica", "element": "Fire",
+   "lead": {"stat": "Attack Speed", "amount": 24.0, "area": "Element", "element": "Fire"}}
+]
