@@ -32,5 +32,6 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - [Ce que contient l'export](docs/donnees-export.md)
 - [Leads et données des monstres](docs/leads.md)
 - [Interface](docs/interface.md)
+- [GUI](docs/gui.md)
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet
