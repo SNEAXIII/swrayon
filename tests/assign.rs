@@ -2,7 +2,7 @@ use swrayon::assign::{self, Assignment};
 use swrayon::bestiary::{Bestiary, Entry, Lead};
 use swrayon::config::{self, Config};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
-use swrayon::search::SearchOutcome;
+use swrayon::search::{self, SearchOutcome};
 use swrayon::stats::{self, SPD};
 
 fn monster(unit_id: u64, master_id: u32, element: u8, spd: f64) -> Monster {
@@ -264,4 +264,160 @@ fn ticks_max_zero_is_an_error() {
     let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\nticks_max = 0\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
     assert!(err.contains("ticks_max doit valoir au moins 1"), "{err}");
+}
+
+/// Rica (priorité 1, PV et SPD, PV ≥ 18 500) et Pyro (priorité 2, PV, 6 Will). Par slot : une
+/// rune PV (HP% 30, ids 1x) et une rune SPD (SPD 20, ids 2x), toutes Will ; plus une Violent
+/// SPD 22 en slot 1 (31), que Pyro ne peut pas porter.
+fn balance_case(mode: &str) -> (Account, Config) {
+    use Stat::*;
+    let mut runes = Vec::new();
+    for s in 1..=6u8 {
+        runes.push(rune(10 + s as u64, s, Atk, sub(HpPct, 30.0), None));
+        runes.push(rune(20 + s as u64, s, Atk, sub(Spd, 20.0), None));
+    }
+    let mut violent = rune(31, 1, Atk, sub(Spd, 22.0), None);
+    violent.set_id = 13;
+    runes.push(violent);
+    let account = Account {
+        monsters: vec![monster(1, 14105, 2, 100.0), monster(2, 90001, 2, 115.0)],
+        runes,
+    };
+    let toml = format!(
+        r#"
+mode = "{mode}"
+[[monstre]]
+nom = "Rica"
+priorite = 1
+min = {{ HP = 18500 }}
+poids = {{ HP = 1, SPD = 1 }}
+[[monstre]]
+nom = "Pyro"
+priorite = 2
+sets = [["Will", "Will", "Will"]]
+poids = {{ HP = 1 }}
+"#
+    );
+    let config = config::parse(&toml, &account, &bestiary()).unwrap();
+    (account, config)
+}
+
+fn runes_of<'a>(account: &'a Account, a: &Assignment) -> Vec<&'a Rune> {
+    a.runes
+        .iter()
+        .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
+        .collect()
+}
+
+/// Scores relatifs, dans l'ordre de `result` (priorité), et Σ (N − rang + 1) × score relatif.
+fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<f64>, f64) {
+    let pool = assign::pool(account, config);
+    let rel: Vec<f64> = result
+        .iter()
+        .map(|a| {
+            let t = config
+                .targets
+                .iter()
+                .find(|t| t.monster.unit_id == a.unit_id)
+                .unwrap();
+            let SearchOutcome::Found { score: solo, .. } =
+                search::best_build(&t.monster, &pool, &t.criteria)
+            else {
+                panic!("{a:?}")
+            };
+            stats::score(
+                &t.monster,
+                &stats::fiche_stats(&t.monster, &runes_of(account, a)),
+                &t.criteria.weights,
+            ) / solo
+        })
+        .collect();
+    let n = rel.len();
+    let obj = rel
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (n - i) as f64 * r)
+        .sum();
+    (rel, obj)
+}
+
+/// Chaque build trouvé respecte ses critères de base : `best_build` sur ses seules 6 runes le
+/// retrouve, avec le même score.
+fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
+    let mut seen = std::collections::HashSet::new();
+    for a in result {
+        assert!(
+            a.runes.iter().all(|id| seen.insert(*id)),
+            "rune en double : {a:?}"
+        );
+        let t = config
+            .targets
+            .iter()
+            .find(|t| t.monster.unit_id == a.unit_id)
+            .unwrap();
+        let SearchOutcome::Found { score, .. } = a.outcome else {
+            continue;
+        };
+        let own = runes_of(account, a);
+        match search::best_build(&t.monster, &own, &t.criteria) {
+            SearchOutcome::Found { score: s, .. } => assert!((s - score).abs() < 1e-9, "{a:?}"),
+            other => panic!("{} hors critères : {other:?}", a.name),
+        }
+    }
+}
+
+#[test]
+fn balance_raises_second_monster_without_breaking_criteria() {
+    let (account, config) = balance_case("equilibre");
+    let greedy = assign::greedy(&account, &config);
+    let (rel, before) = objective(&account, &config, &greedy);
+    assert_eq!(rel[0], 1.0);
+    assert!(rel[1] < 0.01, "{rel:?}");
+
+    let balanced = assign::run(&account, &config);
+    assert_valid(&account, &config, &balanced);
+    let (rel, after) = objective(&account, &config, &balanced);
+    assert!(after > before + 0.3, "{before} → {after}");
+    assert!(rel[1] >= 0.5, "{rel:?}");
+    // Rica garde juste assez de runes PV pour son minimum, et prend la Violent libre.
+    let rica = get(&balanced, 1);
+    assert!(stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica))[0] >= 18500.0);
+    assert!(rica.runes.contains(&31), "{rica:?}");
+}
+
+#[test]
+fn glouton_mode_leaves_greedy_unchanged() {
+    let (account, config) = balance_case("glouton");
+    let greedy = assign::greedy(&account, &config);
+    let result = assign::run(&account, &config);
+    assert_eq!(result.len(), greedy.len());
+    for (a, b) in result.iter().zip(&greedy) {
+        assert_eq!(
+            (a.unit_id, &a.runes, &a.outcome),
+            (b.unit_id, &b.runes, &b.outcome)
+        );
+    }
+    assert!(
+        get(&result, 2)
+            .runes
+            .iter()
+            .all(|id| (21..=26).contains(id))
+    );
+}
+
+#[test]
+fn balance_keeps_speed_tunes() {
+    let account = account();
+    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml")
+        .unwrap()
+        .replace("\"glouton\"", "\"equilibre\"");
+    let config = config::parse(&toml, &account, &bestiary()).unwrap();
+    let result = assign::run(&account, &config);
+    assert_valid(&account, &config, &result);
+    let rica_speed = speed(&account, get(&result, 1), &account.monsters[0]);
+    let pyro_speed = speed(&account, get(&result, 2), &account.monsters[1]);
+    assert!(
+        pyro_speed >= rica_speed + 3.0,
+        "{pyro_speed} < {rica_speed} + 3"
+    );
 }

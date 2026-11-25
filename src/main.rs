@@ -1,6 +1,6 @@
 use swrayon::assign;
 use swrayon::bestiary::Bestiary;
-use swrayon::config::{self, Mode};
+use swrayon::config;
 use swrayon::{export, report};
 
 const USAGE: &str = "Usage : swrayon bestiaire | swrayon run <criteres.toml> [--export <fichier>]";
@@ -37,12 +37,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let account = export::load(&export_path)?;
     let bestiary = Bestiary::load(BESTIARY)?;
     let config = config::load(criteria_path, &account, &bestiary)?;
-    if config.mode == Mode::Equilibre {
-        return Err(
-            "Le mode équilibré n'est pas encore disponible : utilisez mode = \"glouton\"".into(),
-        );
-    }
-    let report = report::build(&account, &bestiary, &assign::greedy(&account, &config));
+    let report = report::build(&account, &bestiary, &assign::run(&account, &config));
     print!("{}", report::render(&report));
 
     let out = std::path::Path::new(criteria_path).with_file_name("resultat.json");
