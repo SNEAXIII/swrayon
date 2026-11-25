@@ -56,3 +56,16 @@ runes restantes.
 **Mode équilibré**:
 Répartition qui part du mode glouton puis échange des runes entre monstres tant que la somme
 pondérée par la priorité des scores relatifs augmente.
+
+**Roll**:
+L'unité de mesure d'une stat : sa valeur divisée par le roll max d'une substat de rune légendaire 6★.
+
+**Score**:
+La somme des rolls d'un build, pondérés par les critères du monstre ; une stat sans poids compte zéro.
+
+**Efficacité**:
+Le score d'un build divisé par le score maximum théorique sur les mêmes stats pondérées.
+
+**Tickrate**:
+Le nombre de ticks qu'il faut à un monstre pour remplir sa barre d'attaque, fonction de sa vitesse de
+combat.
