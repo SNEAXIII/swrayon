@@ -170,7 +170,9 @@ speed_tune = ["Bella >= Lushen + 3"]
   exclus.
 - Le lead : il s'applique à un membre si sa zone vaut `General`, si elle correspond au contenu
   (`Dungeon`/`dungeon`, `Arena`/`arene`, `Guild`/`guilde`), ou si c'est `Element` et que
-  l'élément du membre correspond. Seul un lead SPD touche la vitesse de combat.
+  l'élément du membre correspond. Seul un lead SPD touche la vitesse de combat : dans le cache,
+  `lead.stat == "Attack Speed"`. Le cache stocke l'élément par son nom, et l'export par un nombre :
+  1 Water, 2 Fire, 3 Wind, 4 Light, 5 Dark.
 - `assign::greedy` traite les monstres par `priorite` croissante, puis appelle `best_build` sur
   les runes restantes. `ticks_max` devient un minimum de vitesse de combat
   (`min_speed_for_ticks`). Chaque contrainte de speed tune dont l'autre monstre est déjà runé
