@@ -52,14 +52,17 @@ fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Le seul `.json` de `data/` hors `bestiary.json`.
+/// Le seul `.json` de `data/` hors `bestiary.json` et `resultat.json`.
 fn default_export() -> Result<std::path::PathBuf, String> {
     let dir = std::fs::read_dir("data")
         .map_err(|e| format!("Impossible de lire data/ ({e}) : précisez --export <fichier>"))?;
     let found: Vec<_> = dir
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter(|p| p.file_name().is_some_and(|n| n != "bestiary.json"))
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n != "bestiary.json" && n != "resultat.json")
+        })
         .collect();
     match &found[..] {
         [p] => Ok(p.clone()),
