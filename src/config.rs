@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::bestiary::Bestiary;
-use crate::export::{Account, Monster};
-use crate::search::{self, Criteria};
-use crate::stats::{self, NAMES, SPD};
+use crate::export::{Account, Monster, Stat};
+use crate::search::Criteria;
+use crate::stats::{self, Fiche};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -38,7 +38,8 @@ pub struct Config {
     pub excluded: Vec<u64>,
     /// Dans l'ordre du fichier (`assign::greedy` trie par priorité).
     pub targets: Vec<Target>,
-    pub teams: Vec<Team>,
+    /// Speed tunes de toutes les équipes, dans l'ordre du fichier.
+    pub speed_tunes: Vec<SpeedTune>,
 }
 
 /// Un `[[monstre]]` résolu.
@@ -48,26 +49,14 @@ pub struct Target {
     /// Nom du bestiaire.
     pub name: String,
     pub priority: i64,
-    /// Index dans `Config::teams`.
-    pub team: Option<usize>,
     /// Critères hors speed tune : `lead_spd_pct` posé, et `min`/`max` de `SPD` sur la vitesse
     /// de combat (le min/max de fiche du TOML plus le lead, `ticks_max` compris).
     pub criteria: Criteria,
 }
 
-#[derive(Debug, Clone)]
-pub struct Team {
-    pub name: String,
-    pub content: Content,
-    pub lead: Option<u64>,
-    pub members: Vec<u64>,
-    pub speed_tunes: Vec<SpeedTune>,
-}
-
 /// « `faster` >= `slower` + `gap` » sur la vitesse de combat.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpeedTune {
-    pub text: String,
     pub faster: u64,
     pub slower: u64,
     pub gap: f64,
@@ -165,12 +154,13 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                 .to_string(),
             monster,
             priority: r.priorite,
-            team: None,
             criteria: criteria(r).map_err(|e| format!("[[monstre]] {} : {e}", r.nom))?,
         });
     }
 
-    let mut teams = Vec::with_capacity(raw.equipe.len());
+    // Équipe de chaque `[[monstre]]`, index dans `raw.equipe`.
+    let mut team_of: Vec<Option<usize>> = vec![None; targets.len()];
+    let mut speed_tunes = Vec::new();
     for (ti, r) in raw.equipe.iter().enumerate() {
         let ctx = |e: String| format!("[[equipe]] {} : {e}", r.nom);
         let member = |name: &str| {
@@ -186,13 +176,13 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
         let mut members = Vec::new();
         for name in &r.membres {
             let i = member(name)?;
-            if let Some(other) = targets[i].team {
+            if let Some(other) = team_of[i] {
                 return Err(ctx(format!(
                     "{name} appartient déjà à l'équipe {}",
                     raw.equipe[other].nom
                 )));
             }
-            targets[i].team = Some(ti);
+            team_of[i] = Some(ti);
             members.push(i);
         }
         let in_team = |name: &str| {
@@ -215,7 +205,6 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
             }
         }
 
-        let mut speed_tunes = Vec::new();
         for text in &r.speed_tune {
             let (a, b, gap) = parse_speed_tune(text).ok_or_else(|| {
                 ctx(format!(
@@ -229,31 +218,19 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                 )));
             }
             speed_tunes.push(SpeedTune {
-                text: text.clone(),
                 faster: targets[a].monster.unit_id,
                 slower: targets[b].monster.unit_id,
                 gap: gap as f64,
             });
         }
-
-        teams.push(Team {
-            name: r.nom.clone(),
-            content: r.contenu,
-            lead: lead.map(|l| targets[l].monster.unit_id),
-            members: members
-                .iter()
-                .map(|&i| targets[i].monster.unit_id)
-                .collect(),
-            speed_tunes,
-        });
     }
 
     // Min/max SPD du TOML sur la fiche → vitesse de combat ; `ticks_max` en est un minimum.
     for (t, r) in targets.iter_mut().zip(&raw.monstre) {
         let c = &mut t.criteria;
-        let lead = t.monster.spd * c.lead_spd_pct / 100.0;
-        c.min[SPD] = c.min[SPD].map(|v| v + lead);
-        c.max[SPD] = c.max[SPD].map(|v| v + lead);
+        let lead = t.monster.base[Fiche::Spd] * c.lead_spd_pct / 100.0;
+        c.min[Fiche::Spd] = c.min[Fiche::Spd].map(|v| v + lead);
+        c.max[Fiche::Spd] = c.max[Fiche::Spd].map(|v| v + lead);
         if let Some(n) = r.ticks_max {
             tighten_min(c, stats::min_speed_for_ticks(n) as f64);
         }
@@ -264,16 +241,16 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
         mode: raw.mode,
         excluded,
         targets,
-        teams,
+        speed_tunes,
     })
 }
 
 pub fn tighten_min(c: &mut Criteria, v: f64) {
-    c.min[SPD] = Some(c.min[SPD].map_or(v, |m| m.max(v)));
+    c.min[Fiche::Spd] = Some(c.min[Fiche::Spd].map_or(v, |m| m.max(v)));
 }
 
 pub fn tighten_max(c: &mut Criteria, v: f64) {
-    c.max[SPD] = Some(c.max[SPD].map_or(v, |m| m.min(v)));
+    c.max[Fiche::Spd] = Some(c.max[Fiche::Spd].map_or(v, |m| m.min(v)));
 }
 
 fn criteria(r: &RawMonster) -> Result<Criteria, String> {
@@ -294,8 +271,11 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
         names
             .iter()
             .map(|n| {
-                search::main_stat(n).ok_or_else(|| {
-                    format!("main stat inconnue : {n} (attendu : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD, RES, ACC)")
+                Stat::from_name(n).ok_or_else(|| {
+                    format!(
+                        "main stat inconnue : {n} (attendu : {})",
+                        Stat::ALL.map(Stat::name).join(", ")
+                    )
                 })
             })
             .collect::<Result<Vec<_>, String>>()
@@ -303,10 +283,7 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
     let bounds = |map: &BTreeMap<String, f64>| {
         let mut out = [None; 8];
         for (name, &v) in map {
-            let i = stats::stat_index(name).ok_or_else(|| {
-                format!("stat inconnue : {name} (attendu : {})", NAMES.join(", "))
-            })?;
-            out[i] = Some(v);
+            out[Fiche::from_name(name).ok_or_else(|| Fiche::unknown(name))?] = Some(v);
         }
         Ok::<_, String>(out)
     };

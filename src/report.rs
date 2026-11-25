@@ -9,7 +9,7 @@ use crate::assign::{self, Assignment};
 use crate::bestiary::Bestiary;
 use crate::export::{Account, Rune, Stat};
 use crate::search::SearchOutcome;
-use crate::stats::{self, NAMES, Stats};
+use crate::stats::{self, Fiche, Stats};
 
 #[derive(Debug, Serialize)]
 pub struct Report {
@@ -28,7 +28,7 @@ pub struct MonsterReport {
     pub problem: Option<String>,
     /// Triées par slot.
     pub runes: Vec<RuneReport>,
-    /// Stats de fiche, dans l'ordre de `stats::NAMES`.
+    /// Stats de fiche, dans l'ordre de `Fiche::ALL`.
     pub stats: [(&'static str, f64); 8],
     pub combat_speed: f64,
     pub ticks: u32,
@@ -94,28 +94,11 @@ pub fn removal_cost(rune: &Rune) -> u64 {
     REMOVAL_COST[rune.stars.clamp(1, 6) as usize - 1]
 }
 
-pub fn stat_label(s: Stat) -> &'static str {
-    use Stat::*;
-    match s {
-        Hp => "HP",
-        HpPct => "HP%",
-        Atk => "ATK",
-        AtkPct => "ATK%",
-        Def => "DEF",
-        DefPct => "DEF%",
-        Spd => "SPD",
-        Cr => "CR",
-        Cd => "CD",
-        Res => "RES",
-        Acc => "ACC",
-    }
-}
-
 /// Score d'un seul effet pour ce monstre.
 fn gain(m: &crate::export::Monster, weights: &Stats, stat: Stat, value: f64) -> f64 {
-    let (i, v) = stats::fiche(m, stat, value);
+    let (f, v) = stats::fiche(m, stat, value);
     let mut delta = [0.0; 8];
-    delta[i] = v;
+    delta[f] = v;
     stats::score_gain(m, &delta, weights)
 }
 
@@ -134,7 +117,7 @@ pub fn grind_suggestion(
         })
         .filter(|c| c.0 > 1e-9)
         .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, stat, margin)| format!("meule {} +{margin}", stat_label(stat)))
+        .map(|(_, stat, margin)| format!("meule {} +{margin}", stat.name()))
 }
 
 /// La gemme légendaire qui gagne le plus en remplaçant une sub : ni la main stat, ni l'innée, ni
@@ -173,9 +156,9 @@ pub fn gem_suggestion(m: &crate::export::Monster, rune: &Rune, weights: &Stats) 
         let old = rune.subs[k];
         format!(
             "gemme {} {} → {} {value}",
-            stat_label(old.stat),
+            old.stat.name(),
             old.value,
-            stat_label(stat)
+            stat.name()
         )
     })
 }
@@ -244,7 +227,7 @@ pub fn build(account: &Account, bestiary: &Bestiary, assignments: &[Assignment])
                     set: stats::set_name(r.set_id).unwrap_or("?").to_string(),
                     stars: r.stars,
                     upgrade: r.upgrade,
-                    main: format!("{} {}", stat_label(main.stat), main.value),
+                    main: format!("{} {}", main.stat.name(), main.value),
                     origin,
                     grind: grind_suggestion(m, r, weights),
                     gem: gem_suggestion(m, r, weights),
@@ -265,7 +248,7 @@ pub fn build(account: &Account, bestiary: &Bestiary, assignments: &[Assignment])
                 SearchOutcome::NoBuild { reason } => Some(format!("Aucun build : {reason}")),
             },
             runes,
-            stats: std::array::from_fn(|i| (NAMES[i], fiche[i])),
+            stats: Fiche::ALL.map(|f| (f.name(), fiche[f])),
             combat_speed: speed,
             ticks: stats::ticks(speed),
             score: stats::score(m, &fiche, weights),

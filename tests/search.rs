@@ -1,6 +1,6 @@
 use swrayon::export::{self, Effect, Monster, Rune, Stat, Sub};
 use swrayon::search::{self, Criteria, SearchOutcome};
-use swrayon::stats::{self, ATK, CD, CR, HP, SPD, Stats};
+use swrayon::stats::{self, Fiche, Stats};
 
 fn monster() -> Monster {
     Monster {
@@ -9,17 +9,8 @@ fn monster() -> Monster {
         level: 40,
         stars: 6,
         element: 1,
-        hp: 10000.0,
-        atk: 800.0,
-        def: 500.0,
-        spd: 100.0,
-        crit_rate: 15.0,
-        crit_dmg: 50.0,
-        res: 15.0,
-        acc: 0.0,
-        artifact_hp: 1500.0,
-        artifact_atk: 0.0,
-        artifact_def: 0.0,
+        base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
+        artifact: [1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     }
 }
 
@@ -78,10 +69,10 @@ fn fixture(seed: u64) -> Vec<Rune> {
     out
 }
 
-fn value(m: &Monster, fiche: &Stats, c: &Criteria, i: usize) -> f64 {
-    fiche[i]
-        + if i == SPD {
-            m.spd * c.lead_spd_pct / 100.0
+fn value(m: &Monster, fiche: &Stats, c: &Criteria, f: Fiche) -> f64 {
+    fiche[f]
+        + if f == Fiche::Spd {
+            m.base[Fiche::Spd] * c.lead_spd_pct / 100.0
         } else {
             0.0
         }
@@ -108,10 +99,10 @@ fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool) -> bool {
         return false;
     }
     let fiche = stats::fiche_stats(m, build);
-    (0..8).all(|i| {
-        let v = value(m, &fiche, c, i);
-        (!with_min || c.min[i].is_none_or(|lo| v >= lo - 1e-9))
-            && c.max[i].is_none_or(|hi| v <= hi + 1e-9)
+    Fiche::ALL.into_iter().all(|f| {
+        let v = value(m, &fiche, c, f);
+        (!with_min || c.min[f].is_none_or(|lo| v >= lo - 1e-9))
+            && c.max[f].is_none_or(|hi| v <= hi + 1e-9)
     })
 }
 
@@ -145,15 +136,15 @@ fn criteria_cases() -> Vec<Criteria> {
     let w =
         stats::stats_from_names([("SPD", 3.0), ("CR", 1.0), ("CD", 1.0), ("ATK", 1.0)]).unwrap();
     let mut min_cr = [None; 8];
-    min_cr[CR] = Some(60.0);
+    min_cr[Fiche::Cr] = Some(60.0);
     let mut min_spd_hp = [None; 8];
-    min_spd_hp[SPD] = Some(175.0);
-    min_spd_hp[HP] = Some(14000.0);
+    min_spd_hp[Fiche::Spd] = Some(175.0);
+    min_spd_hp[Fiche::Hp] = Some(14000.0);
     let mut max_spd = [None; 8];
-    max_spd[SPD] = Some(200.0);
+    max_spd[Fiche::Spd] = Some(200.0);
     let mut min_spd_cd = [None; 8];
-    min_spd_cd[SPD] = Some(150.0);
-    min_spd_cd[CD] = Some(110.0);
+    min_spd_cd[Fiche::Spd] = Some(150.0);
+    min_spd_cd[Fiche::Cd] = Some(110.0);
     vec![
         Criteria {
             weights: w,
@@ -224,11 +215,11 @@ fn matches_brute_force() {
                 (SearchOutcome::Impossible { blocking }, None) => {
                     impossible += 1;
                     for (name, requested, max) in blocking {
-                        let i = stats::stat_index(name).unwrap();
-                        assert_eq!(c.min[i], Some(requested));
+                        let f = Fiche::from_name(name).unwrap();
+                        assert_eq!(c.min[f], Some(requested));
                         let mut expected = f64::MIN;
                         brute(&runes, &m, &c, false, |b| {
-                            expected = expected.max(value(&m, &stats::fiche_stats(&m, b), &c, i));
+                            expected = expected.max(value(&m, &stats::fiche_stats(&m, b), &c, f));
                         });
                         assert!(
                             (max - expected).abs() < 1e-9,
@@ -273,10 +264,10 @@ fn respects_sets_and_reports_max_speed() {
 
     let mut max_spd = f64::MIN;
     brute(&runes, &m, &c, false, |b| {
-        max_spd = max_spd.max(stats::fiche_stats(&m, b)[SPD]);
+        max_spd = max_spd.max(stats::fiche_stats(&m, b)[Fiche::Spd]);
     });
-    c.min[SPD] = Some(max_spd + 1.0);
-    c.min[CD] = Some(0.0);
+    c.min[Fiche::Spd] = Some(max_spd + 1.0);
+    c.min[Fiche::Cd] = Some(0.0);
     assert_eq!(
         search::best_build(&m, &pool, &c),
         SearchOutcome::Impossible {
@@ -297,8 +288,8 @@ fn empty_slot_is_no_build() {
             reason: "aucune rune ne convient en slot 2".into()
         }
     );
-    assert_eq!(search::main_stat("ATK%"), Some(Stat::AtkPct));
-    assert_eq!(search::main_stat("VIT"), None);
+    assert_eq!(Stat::from_name("ATK%"), Some(Stat::AtkPct));
+    assert_eq!(Stat::from_name("VIT"), None);
 }
 
 #[test]
@@ -325,7 +316,7 @@ fn real_export_benchmark() {
             .unwrap(),
         ..Default::default()
     };
-    c.min[CR] = Some(70.0);
+    c.min[Fiche::Cr] = Some(70.0);
     let start = std::time::Instant::now();
     let outcome = search::best_build(m, &pool, &c);
     let elapsed = start.elapsed();
@@ -342,7 +333,10 @@ fn real_export_benchmark() {
         let fiche = stats::fiche_stats(m, &build);
         println!(
             "fiche : SPD {:.0}, CR {:.0}, CD {:.0}, ATK {:.0}",
-            fiche[SPD], fiche[CR], fiche[CD], fiche[ATK]
+            fiche[Fiche::Spd],
+            fiche[Fiche::Cr],
+            fiche[Fiche::Cd],
+            fiche[Fiche::Atk]
         );
     }
     assert!(elapsed.as_secs_f64() < 5.0, "trop lent : {elapsed:?}");

@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use crate::stats::{Fiche, Stats};
+
 /// Stat d'une rune, avec l'id d'effet de l'export comme discriminant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(try_from = "u8")]
@@ -37,6 +39,35 @@ impl TryFrom<u8> for Stat {
             12 => Acc,
             _ => return Err(format!("id d'effet de rune inconnu : {id}")),
         })
+    }
+}
+
+impl Stat {
+    pub const ALL: [Stat; 11] = {
+        use Stat::*;
+        [Hp, HpPct, Atk, AtkPct, Def, DefPct, Spd, Cr, Cd, Res, Acc]
+    };
+
+    /// Nom dans le TOML et le rapport.
+    pub fn name(self) -> &'static str {
+        use Stat::*;
+        match self {
+            Hp => "HP",
+            HpPct => "HP%",
+            Atk => "ATK",
+            AtkPct => "ATK%",
+            Def => "DEF",
+            DefPct => "DEF%",
+            Spd => "SPD",
+            Cr => "CR",
+            Cd => "CD",
+            Res => "RES",
+            Acc => "ACC",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Stat> {
+        Stat::ALL.into_iter().find(|s| s.name() == name)
     }
 }
 
@@ -77,18 +108,10 @@ pub struct Monster {
     pub level: u8,
     pub stars: u8,
     pub element: u8,
-    pub hp: f64,
-    pub atk: f64,
-    pub def: f64,
-    pub spd: f64,
-    pub crit_rate: f64,
-    pub crit_dmg: f64,
-    pub res: f64,
-    pub acc: f64,
-    /// Stats fixes des artefacts équipés (main stat uniquement).
-    pub artifact_hp: f64,
-    pub artifact_atk: f64,
-    pub artifact_def: f64,
+    /// Stats de base (sans runes ni artefacts).
+    pub base: Stats,
+    /// Stats fixes des artefacts équipés (main stat uniquement) : PV, ATK et DEF seulement.
+    pub artifact: Stats,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -186,12 +209,12 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     let mut runes = Vec::new();
     let mut monsters = Vec::with_capacity(raw.unit_list.len());
     for unit in raw.unit_list {
-        let (mut artifact_hp, mut artifact_atk, mut artifact_def) = (0.0, 0.0, 0.0);
-        for artifact in &unit.artifacts {
-            match artifact.pri_effect[..] {
-                [100, v, ..] => artifact_hp += v as f64,
-                [101, v, ..] => artifact_atk += v as f64,
-                [102, v, ..] => artifact_def += v as f64,
+        let mut artifact = [0.0; 8];
+        for a in &unit.artifacts {
+            match a.pri_effect[..] {
+                [100, v, ..] => artifact[Fiche::Hp] += v as f64,
+                [101, v, ..] => artifact[Fiche::Atk] += v as f64,
+                [102, v, ..] => artifact[Fiche::Def] += v as f64,
                 _ => {}
             }
         }
@@ -201,17 +224,17 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
             level: unit.unit_level,
             stars: unit.class,
             element: unit.attribute,
-            hp: unit.con * 15.0,
-            atk: unit.atk,
-            def: unit.def,
-            spd: unit.spd,
-            crit_rate: unit.critical_rate,
-            crit_dmg: unit.critical_damage,
-            res: unit.resist,
-            acc: unit.accuracy,
-            artifact_hp,
-            artifact_atk,
-            artifact_def,
+            base: [
+                unit.con * 15.0,
+                unit.atk,
+                unit.def,
+                unit.spd,
+                unit.critical_rate,
+                unit.critical_damage,
+                unit.resist,
+                unit.accuracy,
+            ],
+            artifact,
         });
         for rune in unit.runes {
             runes.push(rune.into_rune()?);

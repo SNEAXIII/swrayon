@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use crate::config::{self, Config, Mode, SpeedTune};
 use crate::export::{Account, Monster, Rune};
 use crate::search::{self, Criteria, RuneId, SearchOutcome};
-use crate::stats::{self, SPD};
+use crate::stats::{self, Fiche};
 
 #[derive(Debug, Clone)]
 pub struct Assignment {
@@ -24,7 +24,7 @@ pub struct Assignment {
 
 /// Vitesse de combat : SPD de fiche (runes projetées, sets) plus le lead.
 pub fn combat_speed(m: &Monster, runes: &[&Rune], lead_pct: f64) -> f64 {
-    stats::fiche_stats(m, runes)[SPD] + m.spd * lead_pct / 100.0
+    stats::fiche_stats(m, runes)[Fiche::Spd] + m.base[Fiche::Spd] * lead_pct / 100.0
 }
 
 /// Runes `upgrade >= seuil`, hors runes des monstres exclus.
@@ -53,8 +53,8 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
         let m = &t.monster;
         let mut criteria = t.criteria.clone();
         // ponytail: une contrainte dont l'autre côté n'est pas encore runé est ignorée ici ;
-        // le mode équilibré revérifie tout (`config.teams`).
-        for st in t.team.iter().flat_map(|&i| &config.teams[i].speed_tunes) {
+        // le mode équilibré revérifie tout (`config.speed_tunes`).
+        for st in &config.speed_tunes {
             if st.faster == m.unit_id
                 && let Some(s) = speeds.get(&st.slower)
             {
@@ -165,9 +165,8 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
         speeds[&st.faster] >= speeds[&st.slower] + st.gap - EPS
     };
     let tunes: Vec<&SpeedTune> = config
-        .teams
+        .speed_tunes
         .iter()
-        .flat_map(|t| &t.speed_tunes)
         .filter(|st| holds(st, &speeds))
         .collect();
     let used: HashSet<RuneId> = out.iter().flat_map(|a| a.runes.iter().copied()).collect();

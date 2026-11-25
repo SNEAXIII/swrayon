@@ -3,7 +3,7 @@ use swrayon::bestiary::{Bestiary, Entry, Lead};
 use swrayon::config::{self, Config};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::search::{self, SearchOutcome};
-use swrayon::stats::{self, SPD};
+use swrayon::stats::{self, Fiche};
 
 fn monster(unit_id: u64, master_id: u32, element: u8, spd: f64) -> Monster {
     Monster {
@@ -12,17 +12,8 @@ fn monster(unit_id: u64, master_id: u32, element: u8, spd: f64) -> Monster {
         level: 40,
         stars: 6,
         element,
-        hp: 10000.0,
-        atk: 800.0,
-        def: 500.0,
-        spd,
-        crit_rate: 15.0,
-        crit_dmg: 50.0,
-        res: 15.0,
-        acc: 0.0,
-        artifact_hp: 0.0,
-        artifact_atk: 0.0,
-        artifact_def: 0.0,
+        base: [10000.0, 800.0, 500.0, spd, 15.0, 50.0, 15.0, 0.0],
+        artifact: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     }
 }
 
@@ -142,7 +133,7 @@ fn speed(account: &Account, a: &Assignment, m: &Monster) -> f64 {
         .iter()
         .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
         .collect();
-    stats::fiche_stats(m, &runes)[SPD] + m.spd * 0.24
+    stats::fiche_stats(m, &runes)[Fiche::Spd] + m.base[Fiche::Spd] * 0.24
 }
 
 #[test]
@@ -168,7 +159,7 @@ fn speed_tune_holds_on_combat_speed_with_lead() {
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
     assert_eq!(rica_speed, 266.0);
-    assert_eq!(pyro.criteria.min[SPD], Some(269.0));
+    assert_eq!(pyro.criteria.min[Fiche::Spd], Some(269.0));
     assert!(
         pyro_speed >= rica_speed + 3.0,
         "{pyro_speed} < {rica_speed} + 3"
@@ -180,7 +171,7 @@ fn speed_tune_holds_on_combat_speed_with_lead() {
         pyro.runes
     );
 
-    let st = &config.teams[0].speed_tunes[0];
+    let st = &config.speed_tunes[0];
     assert_eq!((st.faster, st.slower, st.gap), (2, 1, 3.0));
 }
 
@@ -250,7 +241,7 @@ speed_tune = ["Rica >= Pyro + 3"]
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
     assert_eq!(rica_speed, 266.0);
-    assert_eq!(pyro.criteria.max[SPD], Some(rica_speed - 3.0));
+    assert_eq!(pyro.criteria.max[Fiche::Spd], Some(rica_speed - 3.0));
     assert!(
         rica_speed >= pyro_speed + 3.0,
         "{rica_speed} < {pyro_speed} + 3"
@@ -381,7 +372,9 @@ fn balance_raises_second_monster_without_breaking_criteria() {
     assert!(rel[1] >= 0.5, "{rel:?}");
     // Rica garde juste assez de runes PV pour son minimum, et prend la Violent libre.
     let rica = get(&balanced, 1);
-    assert!(stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica))[0] >= 18500.0);
+    assert!(
+        stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica))[Fiche::Hp] >= 18500.0
+    );
     assert!(rica.runes.contains(&31), "{rica:?}");
 }
 

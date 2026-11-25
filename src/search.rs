@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use rayon::prelude::*;
 
 use crate::export::{Monster, Rune, Stat};
-use crate::stats::{self, NAMES, SPD, Stats};
+use crate::stats::{self, Fiche, Stats};
 
 pub type RuneId = u64;
 
@@ -19,11 +19,12 @@ pub struct Criteria {
     /// Combinaisons de sets acceptées, en ids (`stats::set_id`) : `[[13, 15]]` pour
     /// Violent + Will. Le build doit activer au moins ces sets. Vide = tout accepter.
     pub sets: Vec<Vec<u8>>,
-    /// Main stats autorisées en slots 2, 4 et 6 (`main_stat` lit les noms du TOML). Vide = toutes.
+    /// Main stats autorisées en slots 2, 4 et 6 (`Stat::from_name` lit les noms du TOML).
+    /// Vide = toutes.
     pub slot2: Vec<Stat>,
     pub slot4: Vec<Stat>,
     pub slot6: Vec<Stat>,
-    /// Sur les stats de fiche, indexés comme `Stats`. `SPD` porte sur la vitesse de combat.
+    /// Sur les stats de fiche, indexés par `Fiche`. `Fiche::Spd` porte sur la vitesse de combat.
     /// `None` = pas de limite.
     pub min: [Option<f64>; 8],
     pub max: [Option<f64>; 8],
@@ -46,34 +47,15 @@ pub enum SearchOutcome {
     NoBuild { reason: String },
 }
 
-/// Main stat depuis son nom de TOML : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD, RES, ACC.
-pub fn main_stat(name: &str) -> Option<Stat> {
-    use Stat::*;
-    Some(match name {
-        "HP" => Hp,
-        "HP%" => HpPct,
-        "ATK" => Atk,
-        "ATK%" => AtkPct,
-        "DEF" => Def,
-        "DEF%" => DefPct,
-        "SPD" => Spd,
-        "CR" => Cr,
-        "CD" => Cd,
-        "RES" => Res,
-        "ACC" => Acc,
-        _ => return None,
-    })
-}
-
 /// Tolérance des comparaisons de stats (sommes de f64 dans des ordres différents).
 const EPS: f64 = 1e-9;
 const NO_BUILD: &str = "aucun build ne respecte les sets, les main stats et les maximums";
 
 pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOutcome {
     let base = stats::fiche_stats(m, &[]);
-    let lead = m.spd * criteria.lead_spd_pct / 100.0;
+    let lead = m.base[Fiche::Spd] * criteria.lead_spd_pct / 100.0;
     // Les contraintes deviennent des écarts à la fiche sans runes.
-    let shift = |i: usize| base[i] + if i == SPD { lead } else { 0.0 };
+    let shift = |i: usize| base[i] + if i == Fiche::Spd as usize { lead } else { 0.0 };
     let bounds = |b: &[Option<f64>; 8]| -> Vec<(usize, f64)> {
         (0..8)
             .filter_map(|i| b[i].map(|v| (i, v - shift(i))))
@@ -114,7 +96,7 @@ pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOut
                 reason: NO_BUILD.into(),
             };
         };
-        all.push((NAMES[i], requested, shift(i) + value));
+        all.push((Fiche::ALL[i].name(), requested, shift(i) + value));
     }
     let blocking: Vec<_> = all.iter().copied().filter(|b| b.2 < b.1 - EPS).collect();
     SearchOutcome::Impossible {

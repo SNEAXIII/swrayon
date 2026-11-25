@@ -13,16 +13,9 @@ fn base_stats_and_artifact() {
         (m.unit_id, m.master_id, m.level, m.stars, m.element),
         (1001, 14105, 40, 6, 2)
     );
-    assert_eq!((m.hp, m.atk, m.def, m.spd), (9000.0, 800.0, 500.0, 103.0));
-    assert_eq!(
-        (m.crit_rate, m.crit_dmg, m.res, m.acc),
-        (15.0, 50.0, 15.0, 0.0)
-    );
-    assert_eq!(
-        (m.artifact_hp, m.artifact_atk, m.artifact_def),
-        (1500.0, 0.0, 0.0)
-    );
-    assert_eq!(account.monsters[1].artifact_hp, 0.0);
+    assert_eq!(m.base, [9000.0, 800.0, 500.0, 103.0, 15.0, 50.0, 15.0, 0.0]);
+    assert_eq!(m.artifact, [1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(account.monsters[1].artifact, [0.0; 8]);
 }
 
 #[test]

@@ -12,17 +12,8 @@ fn monster(unit_id: u64, master_id: u32) -> Monster {
         level: 40,
         stars: 6,
         element: 2,
-        hp: 10000.0,
-        atk: 800.0,
-        def: 500.0,
-        spd: 100.0,
-        crit_rate: 15.0,
-        crit_dmg: 50.0,
-        res: 15.0,
-        acc: 0.0,
-        artifact_hp: 0.0,
-        artifact_atk: 0.0,
-        artifact_def: 0.0,
+        base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
+        artifact: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     }
 }
 

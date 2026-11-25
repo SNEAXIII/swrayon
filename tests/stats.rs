@@ -1,5 +1,6 @@
+use swrayon::assign;
 use swrayon::export::{Effect, Monster, Rune, Stat, Sub};
-use swrayon::stats::{self, ATK, CR, HP, RES, SPD};
+use swrayon::stats::{self, Fiche};
 
 fn monster() -> Monster {
     Monster {
@@ -8,17 +9,8 @@ fn monster() -> Monster {
         level: 40,
         stars: 6,
         element: 1,
-        hp: 10000.0,
-        atk: 800.0,
-        def: 500.0,
-        spd: 100.0,
-        crit_rate: 15.0,
-        crit_dmg: 50.0,
-        res: 15.0,
-        acc: 0.0,
-        artifact_hp: 1500.0,
-        artifact_atk: 0.0,
-        artifact_def: 0.0,
+        base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
+        artifact: [1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
     }
 }
 
@@ -66,12 +58,12 @@ fn swift_build_with_spd_lead() {
     let refs: Vec<&Rune> = runes.iter().collect();
     assert_eq!(stats::active_sets(&refs), vec![3, 15]);
     let fiche = stats::fiche_stats(&m, &refs);
-    assert_eq!(fiche[SPD], 100.0 + 52.0 + 25.0);
-    assert_eq!(fiche[HP], 10000.0 + 2448.0 + 1500.0);
-    assert_eq!(fiche[ATK], 800.0 * 1.63 + 160.0);
-    let speed = stats::combat_speed(m.spd, 52.0, true, 24.0);
+    assert_eq!(fiche[Fiche::Spd], 100.0 + 52.0 + 25.0);
+    assert_eq!(fiche[Fiche::Hp], 10000.0 + 2448.0 + 1500.0);
+    assert_eq!(fiche[Fiche::Atk], 800.0 * 1.63 + 160.0);
+    // 100 × (1 + 25 % Swift + 24 % lead) + 52.
+    let speed = assign::combat_speed(&m, &refs, 24.0);
     assert!((speed - 201.0).abs() < 1e-9);
-    assert!((speed - (fiche[SPD] + m.spd * 0.24)).abs() < 1e-9);
 }
 
 #[test]
@@ -95,7 +87,7 @@ fn projects_a_plus_12_rune() {
     assert_eq!(stats::projected_main(&r).value, 51.0);
     let m = monster();
     r.stars = 6;
-    assert_eq!(stats::rune_stats(&m, &r)[SPD], 42.0);
+    assert_eq!(stats::rune_stats(&m, &r)[Fiche::Spd], 42.0);
 }
 
 #[test]
@@ -114,7 +106,7 @@ fn violent_build_has_no_fiche_bonus() {
         }
     }
     assert_eq!(stats::fiche_stats(&m, &refs), sum);
-    assert_eq!(sum[SPD], 152.0);
+    assert_eq!(sum[Fiche::Spd], 152.0);
 }
 
 #[test]
@@ -123,7 +115,7 @@ fn res_roll_counts_zero_without_res_weight() {
     let weights = stats::stats_from_names([("SPD", 3.0), ("ATK", 1.0)]).unwrap();
     let res = rune(1, 1, (Stat::Atk, 0.0), &[(Stat::Res, 8.0)]);
     let delta = stats::rune_stats(&m, &res);
-    assert_eq!(delta[RES], 8.0);
+    assert_eq!(delta[Fiche::Res], 8.0);
     assert_eq!(stats::score_gain(&m, &delta, &weights), 0.0);
     // Un roll moyen d'ATK% (6 %) pèse 0,75.
     let atk = rune(1, 1, (Stat::Atk, 0.0), &[(Stat::AtkPct, 6.0)]);
@@ -149,7 +141,7 @@ fn score_and_efficiency() {
     );
     assert!((stats::efficiency(&m, &[&r], &weights) - 1.0).abs() < 1e-9);
     let fiche = stats::fiche_stats(&m, &[&r]);
-    assert_eq!(fiche[CR], 21.0);
+    assert_eq!(fiche[Fiche::Cr], 21.0);
     // 3 × 5 + 2 × 1 + 1 × 1 ; PV (rune et artefact) sans poids.
     assert!((stats::score(&m, &fiche, &weights) - 18.0).abs() < 1e-9);
     assert!(stats::stats_from_names([("VIT", 1.0)]).is_err());
