@@ -1,0 +1,422 @@
+//! Lecture de `criteres.toml` (format imposé, clés en français) et résolution des noms contre
+//! le bestiaire et le compte. Le résultat, `Config`, ne contient plus que des `unit_id`.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+use crate::bestiary::Bestiary;
+use crate::export::{Account, Monster};
+use crate::search::{self, Criteria};
+use crate::stats::{self, NAMES, SPD};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Glouton,
+    Equilibre,
+}
+
+/// Contenu d'une équipe : décide quels leads s'appliquent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum Content {
+    #[serde(rename = "dungeon")]
+    Dungeon,
+    #[serde(rename = "arene")]
+    Arena,
+    #[serde(rename = "guilde")]
+    Guild,
+    #[serde(rename = "general")]
+    General,
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub threshold: u8,
+    pub mode: Mode,
+    /// `unit_id` des monstres exclus : ni runés, ni donneurs.
+    pub excluded: Vec<u64>,
+    /// Dans l'ordre du fichier (`assign::greedy` trie par priorité).
+    pub targets: Vec<Target>,
+    pub teams: Vec<Team>,
+}
+
+/// Un `[[monstre]]` résolu.
+#[derive(Debug, Clone)]
+pub struct Target {
+    pub monster: Monster,
+    /// Nom du bestiaire.
+    pub name: String,
+    pub priority: i64,
+    /// Index dans `Config::teams`.
+    pub team: Option<usize>,
+    /// Critères hors speed tune : `lead_spd_pct` posé, et `min`/`max` de `SPD` sur la vitesse
+    /// de combat (le min/max de fiche du TOML plus le lead, `ticks_max` compris).
+    pub criteria: Criteria,
+}
+
+#[derive(Debug, Clone)]
+pub struct Team {
+    pub name: String,
+    pub content: Content,
+    pub lead: Option<u64>,
+    pub members: Vec<u64>,
+    pub speed_tunes: Vec<SpeedTune>,
+}
+
+/// « `faster` >= `slower` + `gap` » sur la vitesse de combat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpeedTune {
+    pub text: String,
+    pub faster: u64,
+    pub slower: u64,
+    pub gap: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConfig {
+    #[serde(default = "default_threshold")]
+    seuil_amelioration: u8,
+    mode: Mode,
+    #[serde(default)]
+    exclus: Vec<String>,
+    #[serde(default)]
+    monstre: Vec<RawMonster>,
+    #[serde(default)]
+    equipe: Vec<RawTeam>,
+}
+
+fn default_threshold() -> u8 {
+    12
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMonster {
+    nom: String,
+    unit_id: Option<u64>,
+    priorite: i64,
+    #[serde(default)]
+    sets: Vec<Vec<String>>,
+    #[serde(default)]
+    slot2: Vec<String>,
+    #[serde(default)]
+    slot4: Vec<String>,
+    #[serde(default)]
+    slot6: Vec<String>,
+    #[serde(default)]
+    min: BTreeMap<String, f64>,
+    #[serde(default)]
+    max: BTreeMap<String, f64>,
+    #[serde(default)]
+    poids: BTreeMap<String, f64>,
+    ticks_max: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTeam {
+    nom: String,
+    contenu: Content,
+    lead: Option<String>,
+    membres: Vec<String>,
+    #[serde(default)]
+    speed_tune: Vec<String>,
+}
+
+pub fn load(
+    path: impl AsRef<std::path::Path>,
+    account: &Account,
+    bestiary: &Bestiary,
+) -> Result<Config, String> {
+    let path = path.as_ref();
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("Impossible de lire les critères {} : {e}", path.display()))?;
+    parse(&text, account, bestiary).map_err(|e| format!("{} : {e}", path.display()))
+}
+
+pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Config, String> {
+    let raw: RawConfig = toml::from_str(text).map_err(|e| format!("TOML invalide : {e}"))?;
+
+    let mut excluded = Vec::new();
+    for name in &raw.exclus {
+        // Un nom exclut tous les exemplaires du compte.
+        let found = candidates(name, account, bestiary)?;
+        excluded.extend(found.iter().map(|m| m.unit_id));
+    }
+
+    let mut targets = Vec::with_capacity(raw.monstre.len());
+    for r in &raw.monstre {
+        let monster = resolve(&r.nom, r.unit_id, account, bestiary)?.clone();
+        if excluded.contains(&monster.unit_id) {
+            return Err(format!("{} est à la fois exclu et à runer", r.nom));
+        }
+        if targets
+            .iter()
+            .any(|t: &Target| t.monster.unit_id == monster.unit_id)
+        {
+            return Err(format!("{} est déclaré deux fois dans [[monstre]]", r.nom));
+        }
+        targets.push(Target {
+            name: bestiary
+                .name(monster.master_id)
+                .unwrap_or(&r.nom)
+                .to_string(),
+            monster,
+            priority: r.priorite,
+            team: None,
+            criteria: criteria(r).map_err(|e| format!("[[monstre]] {} : {e}", r.nom))?,
+        });
+    }
+
+    let mut teams = Vec::with_capacity(raw.equipe.len());
+    for (ti, r) in raw.equipe.iter().enumerate() {
+        let ctx = |e: String| format!("[[equipe]] {} : {e}", r.nom);
+        let member = |name: &str| {
+            let found: Vec<usize> = (0..raw.monstre.len())
+                .filter(|&i| raw.monstre[i].nom.eq_ignore_ascii_case(name.trim()))
+                .collect();
+            match found[..] {
+                [i] => Ok(i),
+                [] => Err(ctx(format!("{name} n'est pas déclaré dans [[monstre]]"))),
+                _ => Err(ctx(format!("{name} désigne plusieurs [[monstre]]"))),
+            }
+        };
+        let mut members = Vec::new();
+        for name in &r.membres {
+            let i = member(name)?;
+            if let Some(other) = targets[i].team {
+                return Err(ctx(format!(
+                    "{name} appartient déjà à l'équipe {}",
+                    raw.equipe[other].nom
+                )));
+            }
+            targets[i].team = Some(ti);
+            members.push(i);
+        }
+        let in_team = |name: &str| {
+            let i = member(name)?;
+            if members.contains(&i) {
+                Ok(i)
+            } else {
+                Err(ctx(format!("{name} n'est pas membre de l'équipe")))
+            }
+        };
+
+        let lead = r.lead.as_deref().map(in_team).transpose()?;
+        if let Some(l) = lead {
+            let lead_monster = &targets[l].monster;
+            if let Some(skill) = bestiary.lead(lead_monster.master_id) {
+                for &i in &members {
+                    let pct = lead_spd_pct(skill, r.contenu, targets[i].monster.element);
+                    targets[i].criteria.lead_spd_pct = pct;
+                }
+            }
+        }
+
+        let mut speed_tunes = Vec::new();
+        for text in &r.speed_tune {
+            let (a, b, gap) = parse_speed_tune(text).ok_or_else(|| {
+                ctx(format!(
+                    "speed tune « {text} » illisible (attendu : « A >= B » ou « A >= B + 3 »)"
+                ))
+            })?;
+            let (a, b) = (in_team(a)?, in_team(b)?);
+            if a == b {
+                return Err(ctx(format!(
+                    "speed tune « {text} » : un monstre contre lui-même"
+                )));
+            }
+            speed_tunes.push(SpeedTune {
+                text: text.clone(),
+                faster: targets[a].monster.unit_id,
+                slower: targets[b].monster.unit_id,
+                gap: gap as f64,
+            });
+        }
+
+        teams.push(Team {
+            name: r.nom.clone(),
+            content: r.contenu,
+            lead: lead.map(|l| targets[l].monster.unit_id),
+            members: members
+                .iter()
+                .map(|&i| targets[i].monster.unit_id)
+                .collect(),
+            speed_tunes,
+        });
+    }
+
+    // Min/max SPD du TOML sur la fiche → vitesse de combat ; `ticks_max` en est un minimum.
+    for (t, r) in targets.iter_mut().zip(&raw.monstre) {
+        let c = &mut t.criteria;
+        let lead = t.monster.spd * c.lead_spd_pct / 100.0;
+        c.min[SPD] = c.min[SPD].map(|v| v + lead);
+        c.max[SPD] = c.max[SPD].map(|v| v + lead);
+        if let Some(n) = r.ticks_max {
+            tighten_min(c, stats::min_speed_for_ticks(n) as f64);
+        }
+    }
+
+    Ok(Config {
+        threshold: raw.seuil_amelioration,
+        mode: raw.mode,
+        excluded,
+        targets,
+        teams,
+    })
+}
+
+pub fn tighten_min(c: &mut Criteria, v: f64) {
+    c.min[SPD] = Some(c.min[SPD].map_or(v, |m| m.max(v)));
+}
+
+pub fn tighten_max(c: &mut Criteria, v: f64) {
+    c.max[SPD] = Some(c.max[SPD].map_or(v, |m| m.min(v)));
+}
+
+fn criteria(r: &RawMonster) -> Result<Criteria, String> {
+    if r.ticks_max == Some(0) {
+        return Err("ticks_max doit valoir au moins 1".into());
+    }
+    let sets = r
+        .sets
+        .iter()
+        .map(|combo| {
+            combo
+                .iter()
+                .map(|s| stats::set_id(s).ok_or_else(|| format!("set inconnu : {s}")))
+                .collect()
+        })
+        .collect::<Result<_, String>>()?;
+    let mains = |names: &[String]| {
+        names
+            .iter()
+            .map(|n| {
+                search::main_stat(n).ok_or_else(|| {
+                    format!("main stat inconnue : {n} (attendu : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD, RES, ACC)")
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()
+    };
+    let bounds = |map: &BTreeMap<String, f64>| {
+        let mut out = [None; 8];
+        for (name, &v) in map {
+            let i = stats::stat_index(name).ok_or_else(|| {
+                format!("stat inconnue : {name} (attendu : {})", NAMES.join(", "))
+            })?;
+            out[i] = Some(v);
+        }
+        Ok::<_, String>(out)
+    };
+    Ok(Criteria {
+        sets,
+        slot2: mains(&r.slot2)?,
+        slot4: mains(&r.slot4)?,
+        slot6: mains(&r.slot6)?,
+        min: bounds(&r.min)?,
+        max: bounds(&r.max)?,
+        weights: stats::stats_from_names(r.poids.iter().map(|(k, &v)| (k.as_str(), v)))?,
+        lead_spd_pct: 0.0,
+    })
+}
+
+/// Monstres du compte qui portent ce nom (au moins un, sinon erreur).
+fn candidates<'a>(
+    name: &str,
+    account: &'a Account,
+    bestiary: &Bestiary,
+) -> Result<Vec<&'a Monster>, String> {
+    let masters = bestiary.find(name.trim());
+    if masters.is_empty() {
+        return Err(format!("monstre inconnu du bestiaire : {name}"));
+    }
+    let found: Vec<&Monster> = account
+        .monsters
+        .iter()
+        .filter(|m| masters.contains(&m.master_id))
+        .collect();
+    if found.is_empty() {
+        return Err(format!("{name} n'est pas dans le compte"));
+    }
+    Ok(found)
+}
+
+/// Un monstre par son nom ; `unit_id` départage les doublons.
+fn resolve<'a>(
+    name: &str,
+    unit_id: Option<u64>,
+    account: &'a Account,
+    bestiary: &Bestiary,
+) -> Result<&'a Monster, String> {
+    let found = candidates(name, account, bestiary)?;
+    match (unit_id, &found[..]) {
+        (Some(id), _) => found
+            .iter()
+            .find(|m| m.unit_id == id)
+            .copied()
+            .ok_or_else(|| format!("aucun {name} du compte n'a l'unit_id {id}")),
+        (None, [m]) => Ok(m),
+        (None, _) => {
+            let list: Vec<String> = found
+                .iter()
+                .map(|m| {
+                    format!(
+                        "  unit_id {} : {}, niveau {}, {}★",
+                        m.unit_id,
+                        element_name(m.element),
+                        m.level,
+                        m.stars
+                    )
+                })
+                .collect();
+            Err(format!(
+                "{name} désigne plusieurs monstres du compte, précisez unit_id :\n{}",
+                list.join("\n")
+            ))
+        }
+    }
+}
+
+/// Nom SWARFARM d'un élément de l'export.
+pub fn element_name(id: u8) -> &'static str {
+    match id {
+        1 => "Water",
+        2 => "Fire",
+        3 => "Wind",
+        4 => "Light",
+        5 => "Dark",
+        _ => "?",
+    }
+}
+
+/// Pourcentage de lead SPD que reçoit un membre d'élément `element` (0 si le lead ne touche
+/// pas la vitesse ou ne s'applique pas à ce contenu).
+pub fn lead_spd_pct(lead: &crate::bestiary::Lead, content: Content, element: u8) -> f64 {
+    let applies = match lead.area.as_str() {
+        "General" => true,
+        "Dungeon" => content == Content::Dungeon,
+        "Arena" => content == Content::Arena,
+        "Guild" => content == Content::Guild,
+        "Element" => lead.element.as_deref() == Some(element_name(element)),
+        _ => false,
+    };
+    if applies && lead.stat == "Attack Speed" {
+        lead.amount
+    } else {
+        0.0
+    }
+}
+
+/// `^(.+?) >= (.+?)(?: \+ (\d+))?$` sans dépendance regex.
+fn parse_speed_tune(s: &str) -> Option<(&str, &str, u32)> {
+    let (a, rest) = s.split_once(" >= ")?;
+    let (b, gap) = match rest.rsplit_once(" + ") {
+        Some((b, n)) if !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => {
+            (b, n.parse().ok()?)
+        }
+        _ => (rest, 0),
+    };
+    (!a.trim().is_empty() && !b.trim().is_empty()).then_some((a.trim(), b.trim(), gap))
+}
