@@ -40,6 +40,7 @@ fn rune(slot: u8, set_id: u8, main: (Stat, f64), subs: &[(Stat, f64)]) -> Rune {
                 stat,
                 value,
                 gem: false,
+                grind: 0.0,
             })
             .collect(),
         owner: None,

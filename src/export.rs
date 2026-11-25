@@ -52,6 +52,8 @@ pub struct Sub {
     /// Valeur meule comprise.
     pub value: f64,
     pub gem: bool,
+    /// Part de `value` apportée par la meule.
+    pub grind: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,6 +168,7 @@ impl RawRune {
                     stat,
                     value: value + grind,
                     gem: gem != 0,
+                    grind,
                 })
                 .collect(),
             owner: (self.occupied_type == 1).then_some(self.occupied_id),

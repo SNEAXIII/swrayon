@@ -1,8 +1,7 @@
-use swrayon::assign::{self, Assignment};
+use swrayon::assign;
 use swrayon::bestiary::Bestiary;
 use swrayon::config::{self, Mode};
-use swrayon::export;
-use swrayon::search::SearchOutcome;
+use swrayon::{export, report};
 
 const USAGE: &str = "Usage : swrayon bestiaire | swrayon run <criteres.toml> [--export <fichier>]";
 const BESTIARY: &str = "data/bestiary.json";
@@ -29,6 +28,7 @@ fn bestiaire() -> Result<(), String> {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    let start = std::time::Instant::now();
     let (criteria_path, export_path) = match args {
         [c] => (c, default_export()?),
         [c, flag, e] if flag == "--export" => (c, e.into()),
@@ -42,7 +42,18 @@ fn run(args: &[String]) -> Result<(), String> {
             "Le mode équilibré n'est pas encore disponible : utilisez mode = \"glouton\"".into(),
         );
     }
-    print_assignments(&assign::greedy(&account, &config));
+    let report = report::build(&account, &bestiary, &assign::greedy(&account, &config));
+    print!("{}", report::render(&report));
+
+    let out = std::path::Path::new(criteria_path).with_file_name("resultat.json");
+    let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    std::fs::write(&out, json)
+        .map_err(|e| format!("Impossible d'écrire {} : {e}", out.display()))?;
+    println!(
+        "Résultat écrit dans {} — calculé en {:.2} s",
+        out.display(),
+        start.elapsed().as_secs_f64()
+    );
     Ok(())
 }
 
@@ -59,22 +70,5 @@ fn default_export() -> Result<std::path::PathBuf, String> {
         [p] => Ok(p.clone()),
         [] => Err("Aucun export .json dans data/ : précisez --export <fichier>".into()),
         _ => Err("Plusieurs exports .json dans data/ : précisez --export <fichier>".into()),
-    }
-}
-
-// ponytail: affichage minimal, remplacé par le rapport complet (tâche 6).
-fn print_assignments(assignments: &[Assignment]) {
-    for a in assignments {
-        match &a.outcome {
-            SearchOutcome::Found { score, .. } => println!("{} : score {score:.1}", a.name),
-            SearchOutcome::Impossible { blocking } => {
-                let why: Vec<String> = blocking
-                    .iter()
-                    .map(|(stat, asked, max)| format!("{stat} ≥ {asked:.0} demandé, {max:.0} max"))
-                    .collect();
-                println!("{} : impossible ({})", a.name, why.join(", "));
-            }
-            SearchOutcome::NoBuild { reason } => println!("{} : aucun build ({reason})", a.name),
-        }
     }
 }

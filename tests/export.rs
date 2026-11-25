@@ -58,8 +58,13 @@ fn runes_owner_and_subs() {
     );
     // [8, 15, 0, 4] : SPD 15 meulé de 4.
     assert_eq!(
-        (r.subs[0].stat, r.subs[0].value, r.subs[0].gem),
-        (Stat::Spd, 19.0, false)
+        (
+            r.subs[0].stat,
+            r.subs[0].value,
+            r.subs[0].gem,
+            r.subs[0].grind
+        ),
+        (Stat::Spd, 19.0, false, 4.0)
     );
     assert!(r.subs[2].gem);
 

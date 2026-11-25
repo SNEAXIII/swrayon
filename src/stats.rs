@@ -53,7 +53,7 @@ pub fn base_stats(m: &Monster) -> Stats {
 }
 
 /// Stat de fiche touchée par un effet, et l'apport en points de fiche.
-fn fiche(m: &Monster, stat: Stat, value: f64) -> (usize, f64) {
+pub fn fiche(m: &Monster, stat: Stat, value: f64) -> (usize, f64) {
     use Stat::*;
     match stat {
         Hp => (HP, value),

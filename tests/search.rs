@@ -56,6 +56,7 @@ fn fixture(seed: u64) -> Vec<Rune> {
                     stat: subs[rng.next(subs.len())],
                     value: 4.0 + rng.next(20) as f64,
                     gem: false,
+                    grind: 0.0,
                 })
                 .collect();
             out.push(Rune {

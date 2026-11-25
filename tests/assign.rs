@@ -51,6 +51,7 @@ fn sub(stat: Stat, value: f64) -> Sub {
         stat,
         value,
         gem: false,
+        grind: 0.0,
     }
 }
 
