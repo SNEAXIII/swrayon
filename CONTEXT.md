@@ -30,6 +30,11 @@ Le rang d'un monstre dans le groupe : un monstre plus prioritaire se sert avant 
 Les monstres qui combattent ensemble : ils partagent un lead et des contraintes de speed tune.
 _Avoid_: team, compo
 
+**Contenu**:
+Le mode de jeu déclaré par une équipe (dungeon, arène, guilde, général) ; il décide quels leads
+s'appliquent.
+_Avoid_: mode, zone
+
 **Exclusion**:
 Un monstre dont l'outil ne touche ni ne prend les runes.
 _Avoid_: lock, verrou
