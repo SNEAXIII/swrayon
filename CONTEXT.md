@@ -35,8 +35,7 @@ Un monstre dont l'outil ne touche ni ne prend les runes.
 _Avoid_: lock, verrou
 
 **Vitesse de combat**:
-La vitesse de base plus les runes, les artefacts, le lead et les compétences d'invocateur ; c'est
-sur elle que portent le speed tune et les tickrates.
+La vitesse de base plus les runes, les artefacts et le lead ; c'est sur elle que portent le speed tune et les tickrates.
 _Avoid_: speed, SPD affichée
 
 **Speed tune**:

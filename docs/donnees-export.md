@@ -13,7 +13,7 @@ Relevé sur un vrai export SWEX le 2026-11-25. Le fichier est rangé dans `data/
 | `world_arena_rune_equip_list` | 141 runes RTA sur 30 monstres | ignorée |
 | `world_arena_artifact_equip_list` | artefacts RTA | ignorée |
 | `guildsiege_defense_deck_*` | vide sur ce compte | ignorée |
-| `wizard_skill_list` | 20 compétences d'invocateur, toutes niveau 20 | ★ bonus du compte |
+| `wizard_skill_list` | 20 compétences d'invocateur, toutes niveau 20 | à préciser |
 | `deco_list` | 14 décorations avec `master_id` et `level` (tours) | à vérifier : encore actives ? |
 | `relics[]` | 3 reliques, portées par aucun monstre | ignorée |
 | `rune_lock_list` | 661 verrous en jeu (`lock_type` 1/3/4) | ignorée |
@@ -28,14 +28,17 @@ Relevé sur un vrai export SWEX le 2026-11-25. Le fichier est rangé dans `data/
 |---|---|---|---|---|---|---|
 | Runes 6★ ≥ +12 | 290 | 125 | 346 | 121 | 281 | 98 |
 
+Le seuil +12 est le défaut du pool et se règle : les 849 runes à +9 ou moins n'ont pas tous leurs
+procs de substats.
+
 Sans filtre, ça fait ~4·10¹⁴ combinaisons pour **un** monstre. La recherche ne tient que grâce à
 l'élagage : main stats imposées en 2/4/6, sets, minimums, et branch & bound sur le score. Machine
 cible : i7-13620H, 16 threads.
 
 ## Caveats
 
-- La correspondance `skill_id` → effet (vitesse = 14 selon sw-forge) et `master_id` des
-  décorations → tour reste à établir pendant le dev.
+- Le totem n'existe plus en jeu, même si sw-forge le place encore en `skill_id` 14. Aucun bonus de
+  vitesse du compte n'entre dans la vitesse de combat.
 - Les runes anciennes ont `class` 15/16 : le nombre d'étoiles est `class % 10`.
 
 ## Sources

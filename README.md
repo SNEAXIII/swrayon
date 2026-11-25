@@ -7,7 +7,8 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 
 - Entrée : export SWEX JSON. Seules les runes sont optimisées (projetées en +15) ; les artefacts
   équipés comptent dans les stats.
-- Pool : tout le compte sauf les monstres exclus ; les runes RTA sont ignorées.
+- Pool : tout le compte sauf les monstres exclus, à partir de +12 (réglable) ; les runes RTA sont
+  ignorées.
 - Critères par monstre : minimums, sets, main stats, score pondéré en rolls, priorité. Un
   minimum impossible est signalé avec la meilleure valeur atteignable.
 - Speed tune V1 : contraintes « A ≥ B + n » et paliers de tickrate, avec lead et tours.
