@@ -23,8 +23,8 @@ pas (plusieurs monstres d'un coup, speed tune) sans refaire en moins bien ce qu'
 ## Caveats
 
 - La gestion de runes dédiée au World Arena existe depuis le patch 5.2.4 (février 2020), et le
-  Siege a eu la sienne en 8.7.3. Les clés exactes de ces équipements dans l'export restent à
-  vérifier sur un vrai export.
+  Siege a eu la sienne en 8.7.3. L'export les range à part (`world_arena_rune_equip_list`,
+  `guildsiege_defense_deck_*`) : vérifié le 2026-11-25.
 - Le Sky Tribe Totem n'existe plus en jeu. Certains wikis le décrivent encore : ils sont périmés.
 - Le mode équilibré ne garantit pas l'optimum global : c'est un raccourci assumé.
 
