@@ -133,7 +133,7 @@ fn speed(account: &Account, a: &Assignment, m: &Monster) -> f64 {
         .iter()
         .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
         .collect();
-    assign::combat_speed(m, &runes, a.criteria.spd_bonus_pct)
+    assign::combat_speed(m, &runes, &a.criteria)
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
             };
             stats::score(
                 &t.monster,
-                &stats::fiche_stats(&t.monster, &runes_of(account, a)),
+                &search::fiche(&t.monster, &runes_of(account, a), &t.criteria),
                 &t.criteria.weights,
             ) / solo
         })
@@ -444,7 +444,8 @@ fn balance_raises_second_monster_without_breaking_criteria() {
     // Rica garde juste assez de runes PV pour son minimum, et prend la Violent libre.
     let rica = get(&balanced, 1);
     assert!(
-        stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica))[Fiche::Hp] >= 18500.0
+        stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica), None)[Fiche::Hp]
+            >= 18500.0
     );
     assert!(rica.runes.contains(&31), "{rica:?}");
 }
@@ -484,4 +485,66 @@ fn balance_keeps_speed_tunes() {
         pyro_speed >= rica_speed + 3.0,
         "{pyro_speed} < {rica_speed} + 3"
     );
+}
+
+#[test]
+fn speed_tune_without_gap_follows_position() {
+    // Rica est à gauche de Pyro : à vitesse égale, Rica joue d'abord.
+    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml")
+        .unwrap()
+        .replace(
+            "speed_tune = [\"Pyro >= Rica + 3\"]",
+            "speed_tune = [\"Rica >= Pyro\", \"Pyro >= Rica\", \"Pyro >= Rica + 0\"]",
+        );
+    let config = config::parse(&toml, &account(), &bestiary()).unwrap();
+    let tunes: Vec<_> = config
+        .speed_tunes
+        .iter()
+        .map(|st| (st.faster, st.slower, st.gap))
+        .collect();
+    assert_eq!(tunes, [(1, 2, 0.0), (2, 1, 1.0), (2, 1, 0.0)]);
+}
+
+#[test]
+fn current_runes_without_search() {
+    let toml = "mode = \"glouton\"
+[[monstre]]
+nom = \"Veromos\"
+priorite = 1
+poids = { SPD = 1 }
+[[monstre]]
+nom = \"Rica\"
+priorite = 2
+";
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::current(&account, &config);
+    let veromos = get(&result, 4);
+    assert_eq!(veromos.runes, [41, 42, 43, 44, 45, 46]);
+    assert!(
+        matches!(veromos.outcome, SearchOutcome::Found { runes, .. } if runes == [41, 42, 43, 44, 45, 46])
+    );
+    assert_eq!(
+        get(&result, 1).outcome,
+        SearchOutcome::NoBuild {
+            reason: "0 runes en place sur 6".into()
+        }
+    );
+
+    let r = swrayon::report::build(&account, &bestiary(), &config.teams, &result);
+    assert_eq!(r.removal_cost, 0);
+    assert!(r.donors.is_empty());
+    assert!(
+        r.monsters[0]
+            .runes
+            .iter()
+            .all(|r| r.origin == "déjà en place")
+    );
+}
+
+#[test]
+fn intangible_is_not_a_requested_set() {
+    let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\nsets = [[\"Intangible\"]]\n";
+    let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
+    assert!(err.contains("Intangible ne se demande pas"), "{err}");
 }

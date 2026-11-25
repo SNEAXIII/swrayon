@@ -9,7 +9,7 @@ use crate::assign::{self, Assignment};
 use crate::bestiary::Bestiary;
 use crate::config::Team;
 use crate::export::{Account, Rune, Stat};
-use crate::search::SearchOutcome;
+use crate::search::{self, SearchOutcome};
 use crate::stats::{self, Fiche, Stats};
 use crate::turns::{self, TurnOrder};
 
@@ -39,6 +39,9 @@ pub struct MonsterReport {
     pub problem: Option<String>,
     /// Triées par slot.
     pub runes: Vec<RuneReport>,
+    /// Sets activés, une entrée par activation ; « Rage (Intangible) » pour celui que complète
+    /// l'Intangible.
+    pub sets: Vec<String>,
     /// Stats de fiche, dans l'ordre de `Fiche::ALL`.
     pub stats: [(&'static str, f64); 8],
     pub combat_speed: f64,
@@ -131,13 +134,18 @@ pub fn grind_suggestion(
         .map(|(_, stat, margin)| format!("meule {} +{margin}", stat.name()))
 }
 
-/// La gemme légendaire qui gagne le plus en remplaçant une sub : ni la main stat, ni l'innée, ni
-/// une stat déjà sur la rune (sauf regemmer la sub gemmée), et seulement la sub gemmée s'il y en a.
+/// La gemme légendaire qui gagne le plus en remplaçant une sub de PV, d'ATK ou de DEF fixes, de
+/// RES ou d'ACC : ni la main stat, ni l'innée, ni une stat déjà sur la rune (sauf regemmer la sub
+/// gemmée), et seulement la sub gemmée s'il y en a.
 pub fn gem_suggestion(m: &crate::export::Monster, rune: &Rune, weights: &Stats) -> Option<String> {
     let gemmed = rune.subs.iter().position(|s| s.gem);
     let mut best: Option<(f64, usize, Stat, f64)> = None;
     for (k, old) in rune.subs.iter().enumerate() {
-        if gemmed.is_some_and(|g| g != k) {
+        let replaceable = matches!(
+            old.stat,
+            Stat::Hp | Stat::Atk | Stat::Def | Stat::Res | Stat::Acc
+        );
+        if !replaceable || gemmed.is_some_and(|g| g != k) {
             continue;
         }
         for &(stat, value) in GEM {
@@ -251,8 +259,17 @@ pub fn build(
             })
             .collect();
 
-        let fiche = stats::fiche_stats(m, &worn);
-        let speed = assign::combat_speed(m, &worn, a.criteria.spd_bonus_pct);
+        let joker = search::joker(m, &worn, &a.criteria);
+        let fiche = stats::fiche_stats(m, &worn, joker);
+        let speed = assign::combat_speed(m, &worn, &a.criteria);
+        let active = stats::active_sets(&worn, joker);
+        let mut sets: Vec<String> = active
+            .iter()
+            .map(|&s| stats::set_name(s).unwrap_or("?").to_string())
+            .collect();
+        if let Some(i) = joker.and_then(|j| active.iter().position(|&s| s == j)) {
+            sets[i].push_str(" (Intangible)");
+        }
         monsters.push(MonsterReport {
             unit_id: a.unit_id,
             name: a.name.clone(),
@@ -264,6 +281,7 @@ pub fn build(
                 SearchOutcome::NoBuild { reason } => Some(format!("Aucun build : {reason}")),
             },
             runes,
+            sets,
             stats: Fiche::ALL.map(|f| (f.name(), fiche[f])),
             combat_speed: speed,
             ticks: stats::ticks(speed),
@@ -338,6 +356,12 @@ pub fn render(report: &Report) -> String {
         if let Some(p) = &m.problem {
             let _ = writeln!(out, "   {p} (garde ses runes actuelles)");
         }
+        let sets = if m.sets.is_empty() {
+            "aucun".to_string()
+        } else {
+            m.sets.join(", ")
+        };
+        let _ = writeln!(out, "   Sets : {sets}");
         let stats: Vec<String> = m.stats.iter().map(|(n, v)| format!("{n} {v:.0}")).collect();
         let _ = writeln!(out, "   {}", stats.join(" · "));
         let _ = writeln!(

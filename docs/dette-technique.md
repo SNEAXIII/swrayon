@@ -14,7 +14,7 @@ y compris ce qui n'est pas encore codé.
 | Runes < +12 hors pool, subs non projetées | une rune +9 prometteuse est ignorée | si le pool +12 devient trop court |
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
 | Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |
-| Intangible ne sert pas de joker | un build Intangible est sous-évalué | si tu en joues |
+| Joker Intangible : set choisi sur le score et les sets demandés, sans regarder les minimums | un build qui ne tiendrait ses minimums qu'avec un autre choix est écarté ; le « max atteignable » d'un `Impossible` peut venir d'un autre choix | si un build Intangible manque |
 | Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
 | Glouton : un speed tune vers un monstre pas encore runé attend | l'ordre de priorité décide qui porte la contrainte | si une contrainte casse sans raison |
 | Score : pas d'EHP ni de dégâts d'un skill | un tank ou un nuker se règle par poids | si les poids ne suffisent plus |

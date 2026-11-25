@@ -1,6 +1,6 @@
 //! Stats de fiche, score et vitesse de combat : fonctions pures sur les types de l'export.
 //!
-//! Tout est additif pour la recherche : fiche = `fiche_stats(m, &[])` (base et artefacts),
+//! Tout est additif pour la recherche : fiche = `fiche_stats(m, &[], None)` (base et artefacts),
 //! plus Σ `rune_stats`, plus `set_bonus`. Le score l'est aussi : score d'un build = Σ
 //! `score_gain` des runes, plus celui des bonus de set, plus celui des artefacts.
 
@@ -133,7 +133,7 @@ pub fn rune_stats(m: &Monster, rune: &Rune) -> Stats {
 
 /// (id, nom, pièces).
 // ponytail: les bonus d'équipe de Fight, Determination, Enhance, Accuracy et Tolerance sont
-// ignorés ; Intangible ne complète aucun set (pas de joker).
+// ignorés.
 pub const SETS: &[(u8, &str, usize)] = &[
     (1, "Energy", 2),
     (2, "Guard", 2),
@@ -160,6 +160,10 @@ pub const SETS: &[(u8, &str, usize)] = &[
     (25, "Intangible", 2),
 ];
 
+/// Le set joker : une rune Intangible compte comme une pièce d'un autre set. Un build n'en porte
+/// qu'une ; elle ne forme jamais de set à elle seule.
+pub const INTANGIBLE: u8 = 25;
+
 pub fn set_id(name: &str) -> Option<u8> {
     SETS.iter()
         .find(|s| s.1.eq_ignore_ascii_case(name))
@@ -170,18 +174,68 @@ pub fn set_name(id: u8) -> Option<&'static str> {
     SETS.iter().find(|s| s.0 == id).map(|s| s.1)
 }
 
-/// Les sets activés, un id par activation (deux paires d'Energy → `[1, 1]`), triés par id.
-pub fn active_sets(runes: &[&Rune]) -> Vec<u8> {
+/// Pièces pour activer un set (2 si inconnu).
+pub fn set_pieces(id: u8) -> usize {
+    SETS.iter().find(|s| s.0 == id).map_or(2, |s| s.2)
+}
+
+/// Pièces par set. Les runes Intangible ne comptent pas pour elles-mêmes : s'il y en a, une seule
+/// compte comme une pièce de `joker`.
+fn set_counts(runes: &[&Rune], joker: Option<u8>) -> [usize; 256] {
     let mut counts = [0usize; 256];
     for r in runes {
         counts[r.set_id as usize] += 1;
     }
+    let has_joker = std::mem::take(&mut counts[INTANGIBLE as usize]) > 0;
+    if let (true, Some(j)) = (has_joker, joker) {
+        counts[j as usize] += 1;
+    }
+    counts
+}
+
+/// Les sets activés, un id par activation (deux paires d'Energy → `[1, 1]`), triés par id.
+/// `joker` : le set que complète la rune Intangible (`best_joker`), s'il y en a une.
+pub fn active_sets(runes: &[&Rune], joker: Option<u8>) -> Vec<u8> {
+    let counts = set_counts(runes, joker);
     let mut out = Vec::new();
     for (id, &n) in counts.iter().enumerate().filter(|(_, n)| **n > 0) {
-        let pieces = SETS.iter().find(|s| s.0 as usize == id).map_or(2, |s| s.2);
-        out.extend(std::iter::repeat_n(id as u8, n / pieces));
+        out.extend(std::iter::repeat_n(id as u8, n / set_pieces(id as u8)));
     }
     out
+}
+
+/// Le set que complète la rune Intangible d'un build : parmi les sets du build, celui qui donne
+/// le meilleur `obj` (sur les bonus de set), en respectant une des combinaisons `combos` (ids
+/// comme `Criteria::sets` ; vide = toutes). Sans combinaison respectée, le meilleur `obj` seul.
+/// À égalité, le plus petit id. `None` sans rune Intangible.
+// ponytail: le choix ignore les minimums et maximums ; un build qui ne les tiendrait qu'avec un
+// autre choix est écarté. Les relances d'`Impossible` choisissent sur la stat relancée : le « max
+// atteignable » affiché peut venir d'un choix que la recherche principale ne ferait pas.
+pub fn best_joker(
+    m: &Monster,
+    runes: &[&Rune],
+    combos: &[Vec<u8>],
+    obj: impl Fn(&Stats) -> f64,
+) -> Option<u8> {
+    if !runes.iter().any(|r| r.set_id == INTANGIBLE) {
+        return None;
+    }
+    // (combinaison respectée, objectif, set) ; ids croissants, donc `>` garde le plus petit.
+    let mut best: Option<(bool, f64, u8)> = None;
+    for s in (0..=u8::MAX).filter(|&s| s != INTANGIBLE && runes.iter().any(|r| r.set_id == s)) {
+        let counts = set_counts(runes, Some(s));
+        let ok = combos.is_empty()
+            || combos.iter().any(|c| {
+                c.iter().all(|&x| {
+                    counts[x as usize] >= set_pieces(x) * c.iter().filter(|&&y| y == x).count()
+                })
+            });
+        let value = obj(&set_bonus(m, &active_sets(runes, Some(s))));
+        if best.is_none_or(|b| if ok == b.0 { value > b.1 + 1e-9 } else { ok }) {
+            best = Some((ok, value, s));
+        }
+    }
+    best.map(|b| b.2)
 }
 
 /// Bonus de fiche des sets activés (sortie de `active_sets`).
@@ -203,13 +257,13 @@ pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
     out
 }
 
-/// Stats de fiche : base + artefacts + runes projetées + bonus de set.
-/// `fiche_stats(m, &[])` donne la base avec artefacts.
-pub fn fiche_stats(m: &Monster, runes: &[&Rune]) -> Stats {
+/// Stats de fiche : base + artefacts + runes projetées + bonus de set, l'Intangible comptant pour
+/// `joker`. `fiche_stats(m, &[], None)` donne la base avec artefacts.
+pub fn fiche_stats(m: &Monster, runes: &[&Rune], joker: Option<u8>) -> Stats {
     let mut out = m.base;
     let parts = std::iter::once(m.artifact)
         .chain(runes.iter().map(|r| rune_stats(m, r)))
-        .chain(std::iter::once(set_bonus(m, &active_sets(runes))));
+        .chain(std::iter::once(set_bonus(m, &active_sets(runes, joker))));
     for part in parts {
         for (o, p) in out.iter_mut().zip(part) {
             *o += p;

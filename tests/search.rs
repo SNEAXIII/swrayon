@@ -26,11 +26,11 @@ impl Lcg {
     }
 }
 
-/// 4 runes par slot, sets parmi Violent, Will, Swift, Energy, Blade, Rage.
+/// 4 runes par slot, sets parmi Violent, Will, Swift, Energy, Blade, Rage et Intangible.
 fn fixture(seed: u64) -> Vec<Rune> {
     use Stat::*;
     let mut rng = Lcg(seed);
-    let sets = [13, 15, 3, 1, 4, 5];
+    let sets = [13, 15, 3, 1, 4, 5, stats::INTANGIBLE];
     let flex = [HpPct, AtkPct, DefPct, Spd, Cr, Cd, Res, Acc];
     let subs = [Hp, HpPct, Atk, AtkPct, Def, DefPct, Spd, Cr, Cd, Res, Acc];
     let mut out = Vec::new();
@@ -78,8 +78,26 @@ fn value(m: &Monster, fiche: &Stats, c: &Criteria, f: Fiche) -> f64 {
     }
 }
 
+/// Choix de l'Intangible : comme la recherche, sur le score (`None`) ou sur une stat (relances
+/// par minimum).
+fn joker(m: &Monster, build: &[&Rune], c: &Criteria, obj: Option<Fiche>) -> Option<u8> {
+    match obj {
+        None => search::joker(m, build, c),
+        Some(f) => stats::best_joker(m, build, &c.sets, |s| s[f]),
+    }
+}
+
 /// Le build respecte-t-il les critères ? `with_min = false` ignore les minimums.
-fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool) -> bool {
+fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool, obj: Option<Fiche>) -> bool {
+    if build
+        .iter()
+        .filter(|r| r.set_id == stats::INTANGIBLE)
+        .count()
+        > 1
+    {
+        return false;
+    }
+    let joker = joker(m, build, c, obj);
     let mains = [(2, &c.slot2), (4, &c.slot4), (6, &c.slot6)];
     if build.iter().any(|r| {
         mains
@@ -88,7 +106,7 @@ fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool) -> bool {
     }) {
         return false;
     }
-    let active = stats::active_sets(build);
+    let active = stats::active_sets(build, joker);
     let combo_ok = |combo: &Vec<u8>| {
         combo.iter().all(|s| {
             let want = combo.iter().filter(|x| *x == s).count();
@@ -98,7 +116,7 @@ fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool) -> bool {
     if !c.sets.is_empty() && !c.sets.iter().any(combo_ok) {
         return false;
     }
-    let fiche = stats::fiche_stats(m, build);
+    let fiche = stats::fiche_stats(m, build, joker);
     Fiche::ALL.into_iter().all(|f| {
         let v = value(m, &fiche, c, f);
         (!with_min || c.min[f].is_none_or(|lo| v >= lo - 1e-9))
@@ -106,16 +124,27 @@ fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool) -> bool {
     })
 }
 
-/// Recherche exhaustive naïve : appelle `f` sur chaque build valide (minimums selon `with_min`).
-fn brute(runes: &[Rune], m: &Monster, c: &Criteria, with_min: bool, mut f: impl FnMut(&[&Rune])) {
+/// Recherche exhaustive naïve : appelle `f` sur chaque build valide (minimums selon `with_min`)
+/// et sa fiche, l'Intangible choisi selon `obj` (voir `joker`).
+fn brute(
+    runes: &[Rune],
+    m: &Monster,
+    c: &Criteria,
+    with_min: bool,
+    obj: Option<Fiche>,
+    mut f: impl FnMut(&[&Rune], Stats),
+) {
     let by_slot: Vec<Vec<&Rune>> = (1..=6)
         .map(|s| runes.iter().filter(|r| r.slot == s).collect())
         .collect();
     let mut idx = [0usize; 6];
     loop {
         let build: Vec<&Rune> = (0..6).map(|k| by_slot[k][idx[k]]).collect();
-        if valid(m, &build, c, with_min) {
-            f(&build);
+        if valid(m, &build, c, with_min, obj) {
+            f(
+                &build,
+                stats::fiche_stats(m, &build, joker(m, &build, c, obj)),
+            );
         }
         let mut k = 0;
         while k < 6 {
@@ -148,6 +177,8 @@ fn criteria_cases() -> Vec<Criteria> {
     // Bornes fractionnaires (min/max de fiche plus un lead), avec 24,5 % de bonus : les vitesses
     // tombent sur x,5. Max 200,6 : 200,5 ne passe pas (201). Min 155,6 sans poids SPD, pour qu'il
     // morde : 155,5 passe (156).
+    let mut crossed = [None; 8];
+    crossed[Fiche::Spd] = Some(210.0);
     let mut max_frac = [None; 8];
     max_frac[Fiche::Spd] = Some(200.6);
     let mut min_frac = [None; 8];
@@ -202,20 +233,29 @@ fn criteria_cases() -> Vec<Criteria> {
             weights: w,
             ..Default::default()
         },
+        // Minimum au-dessus du maximum (speed tunes contradictoires) : Impossible, avec le max
+        // atteignable sous le plafond.
+        Criteria {
+            weights: w,
+            min: crossed,
+            max: max_spd,
+            spd_bonus_pct: 24.5,
+            ..Default::default()
+        },
     ]
 }
 
 #[test]
 fn matches_brute_force() {
     let m = monster();
-    let (mut found, mut impossible) = (0, 0);
+    let (mut found, mut impossible, mut jokers) = (0, 0, 0);
     for seed in 0..40 {
         let runes = fixture(seed);
         let pool: Vec<&Rune> = runes.iter().collect();
         for c in criteria_cases() {
             let mut best: Option<f64> = None;
-            brute(&runes, &m, &c, true, |b| {
-                let s = stats::score(&m, &stats::fiche_stats(&m, b), &c.weights);
+            brute(&runes, &m, &c, true, None, |_, fiche| {
+                let s = stats::score(&m, &fiche, &c.weights);
                 best = Some(best.map_or(s, |x: f64| x.max(s)));
             });
             match (search::best_build(&m, &pool, &c), best) {
@@ -229,7 +269,13 @@ fn matches_brute_force() {
                         .iter()
                         .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                         .collect();
-                    assert!(valid(&m, &build, &c, true), "seed {seed}: build invalide");
+                    assert!(
+                        valid(&m, &build, &c, true, None),
+                        "seed {seed}: build invalide"
+                    );
+                    if search::joker(&m, &build, &c).is_some() {
+                        jokers += 1;
+                    }
                 }
                 (SearchOutcome::Impossible { blocking }, None) => {
                     impossible += 1;
@@ -237,8 +283,8 @@ fn matches_brute_force() {
                         let f = Fiche::from_name(name).unwrap();
                         assert_eq!(c.min[f], Some(requested));
                         let mut expected = f64::MIN;
-                        brute(&runes, &m, &c, false, |b| {
-                            expected = expected.max(value(&m, &stats::fiche_stats(&m, b), &c, f));
+                        brute(&runes, &m, &c, false, Some(f), |_, fiche| {
+                            expected = expected.max(value(&m, &fiche, &c, f));
                         });
                         assert!(
                             (max - expected).abs() < 1e-9,
@@ -248,24 +294,24 @@ fn matches_brute_force() {
                 }
                 (SearchOutcome::NoBuild { .. }, None) => {
                     let mut any = false;
-                    brute(&runes, &m, &c, false, |_| any = true);
+                    brute(&runes, &m, &c, false, None, |_, _| any = true);
                     assert!(!any, "seed {seed}: NoBuild alors qu'un build existe");
                 }
                 (got, expected) => panic!("seed {seed}: {got:?} vs {expected:?}"),
             }
         }
     }
-    // Les cas couvrent bien les deux issues.
+    // Les cas couvrent bien les deux issues, et des builds avec un Intangible.
     assert!(
-        found > 20 && impossible > 5,
-        "found {found}, impossible {impossible}"
+        found > 20 && impossible > 5 && jokers > 5,
+        "found {found}, impossible {impossible}, jokers {jokers}"
     );
 }
 
 #[test]
 fn respects_sets_and_reports_max_speed() {
     let m = monster();
-    let runes = fixture(7);
+    let runes = fixture(13);
     let pool: Vec<&Rune> = runes.iter().collect();
     let mut c = Criteria {
         sets: vec![vec![13, 15]],
@@ -279,11 +325,14 @@ fn respects_sets_and_reports_max_speed() {
         .iter()
         .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
         .collect();
-    assert_eq!(stats::active_sets(&build), vec![13, 15]);
+    assert_eq!(
+        stats::active_sets(&build, search::joker(&m, &build, &c)),
+        vec![13, 15]
+    );
 
     let mut max_spd = f64::MIN;
-    brute(&runes, &m, &c, false, |b| {
-        max_spd = max_spd.max(stats::fiche_stats(&m, b)[Fiche::Spd]);
+    brute(&runes, &m, &c, false, Some(Fiche::Spd), |_, fiche| {
+        max_spd = max_spd.max(fiche[Fiche::Spd]);
     });
     c.min[Fiche::Spd] = Some(max_spd + 1.0);
     c.min[Fiche::Cd] = Some(0.0);
@@ -349,7 +398,7 @@ fn real_export_benchmark() {
             .iter()
             .map(|id| pool.iter().copied().find(|r| r.id == *id).unwrap())
             .collect();
-        let fiche = stats::fiche_stats(m, &build);
+        let fiche = search::fiche(m, &build, &c);
         println!(
             "fiche : SPD {:.0}, CR {:.0}, CD {:.0}, ATK {:.0}",
             fiche[Fiche::Spd],

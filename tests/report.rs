@@ -126,12 +126,33 @@ fn gem_replaces_unweighted_sub() {
     // Rien ne gagne sans poids.
     assert_eq!(report::gem_suggestion(&m, &r, &[0.0; 8]), None);
 
-    // Une rune déjà gemmée ne regemme que sa sub gemmée.
+    // Une rune déjà gemmée ne regemme que sa sub gemmée, et une sub CR ne se remplace pas.
     let mut gemmed = r.clone();
     gemmed.subs[1].gem = true;
+    assert_eq!(report::gem_suggestion(&m, &gemmed, &weights), None);
+    gemmed.subs[1].gem = false;
+    gemmed.subs[0].gem = true;
     assert_eq!(
         report::gem_suggestion(&m, &gemmed, &weights).as_deref(),
-        Some("gemme CR 6 → CR 9")
+        Some("gemme RES 8 → ACC 11")
+    );
+}
+
+#[test]
+fn gem_never_replaces_a_spd_sub() {
+    let m = monster(1, 1);
+    // SPD sans poids : remplacer SPD 4 par CD 10 gagnerait, mais SPD ne se remplace jamais,
+    // gemmée ou non. Seule la sub DEF fixe peut céder sa place.
+    let weights = stats::stats_from_names([("CD", 1.0)]).unwrap();
+    let mut r = rune(1, 2, 6, vec![sub(Stat::Spd, 4.0)], None);
+    assert_eq!(report::gem_suggestion(&m, &r, &weights), None);
+    r.subs[0].gem = true;
+    assert_eq!(report::gem_suggestion(&m, &r, &weights), None);
+    r.subs.push(sub(Stat::Def, 10.0));
+    r.subs[0].gem = false;
+    assert_eq!(
+        report::gem_suggestion(&m, &r, &weights).as_deref(),
+        Some("gemme DEF 10 → CD 10")
     );
 }
 

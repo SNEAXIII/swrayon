@@ -28,7 +28,11 @@ fn speed(base: f64, runes: f64) -> u32 {
         subs: vec![],
         owner: None,
     };
-    assign::combat_speed(&m, &[&rune], 15.0) as u32
+    let c = swrayon::search::Criteria {
+        spd_bonus_pct: 15.0,
+        ..Default::default()
+    };
+    assign::combat_speed(&m, &[&rune], &c) as u32
 }
 
 /// Valeurs par défaut de GAC : Prilea, Teshar, Konamiya, Luna, Homunculus (unit_id 1 à 5).

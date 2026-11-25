@@ -20,6 +20,7 @@ Comment le jeu décide qui joue, et ce que swrayon en simule. Relevé le 2026-11
 | Gain de barre par tick | `0,07 × vitesse de combat` % (raid 4,5 %, RTA 1,5 % : non gérés) |
 | Qui joue | le monstre dont la barre atteint 100 %, la plus haute en premier |
 | Égalité parfaite | le plus à gauche ; entre deux équipes, l'attaquant |
+| Égalité de vitesse entre alliés | le plus à gauche joue d'abord |
 | Après un tour | la barre repart de 0 (le surplus est perdu) |
 | Entre deux tours | un tick passe |
 | Full boost (Konamiya) | la cible reçoit +100 % au tick suivant |
@@ -34,6 +35,9 @@ monstres se règle avec des speed tunes.
   ticks à 7 % et affiche l'ordre des tours et le premier cut.
 - L'optimiseur cherche avec les speed tunes, y compris face à une vitesse fixe (`"A >= 170"`). Le
   simulateur vérifie le résultat après coup.
+- Un speed tune sans écart (`"A >= B"`) suit l'ordre de `membres` : écart de 0 si A est placé
+  avant B (à vitesse égale, A joue déjà d'abord), de 1 si A est placé après B. Un écart écrit
+  (`"A >= B + 0"`, `"A >= B + 3"`) reste tel quel.
 - Boosts partiels, buff de vitesse, retraits de barre : voir la [dette technique](dette-technique.md).
 
 ## Sources

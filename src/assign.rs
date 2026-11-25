@@ -22,11 +22,11 @@ pub struct Assignment {
     pub runes: Vec<RuneId>,
 }
 
-/// Vitesse de combat : `ceil(SPD de fiche (runes projetées, sets) + base × bonus / 100)`, où
-/// `bonus_pct` est le bonus du compte plus le lead.
-pub fn combat_speed(m: &Monster, runes: &[&Rune], bonus_pct: f64) -> f64 {
+/// Vitesse de combat : `ceil(SPD de fiche (runes projetées, sets, Intangible compris) + base ×
+/// bonus / 100)`, où le bonus `c.spd_bonus_pct` est celui du compte plus le lead.
+pub fn combat_speed(m: &Monster, runes: &[&Rune], c: &Criteria) -> f64 {
     stats::ceil_speed(
-        stats::fiche_stats(m, runes)[Fiche::Spd] + m.base[Fiche::Spd] * bonus_pct / 100.0,
+        search::fiche(m, runes, c)[Fiche::Spd] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0,
     )
 }
 
@@ -84,7 +84,7 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
         pool.retain(|r| !runes.contains(&r.id));
         taken.extend(&runes);
         let worn: Vec<&Rune> = runes.iter().map(|id| by_id[id]).collect();
-        speeds.insert(m.unit_id, combat_speed(m, &worn, criteria.spd_bonus_pct));
+        speeds.insert(m.unit_id, combat_speed(m, &worn, &criteria));
 
         out.push(Assignment {
             unit_id: m.unit_id,
@@ -95,6 +95,45 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
         });
     }
     out
+}
+
+/// Les runes en place des monstres des critères, sans recherche, par priorité croissante. Un
+/// monstre sans ses 6 runes ressort en `NoBuild`.
+pub fn current(account: &Account, config: &Config) -> Vec<Assignment> {
+    let mut order: Vec<_> = config.targets.iter().collect();
+    order.sort_by_key(|t| t.priority);
+    order
+        .into_iter()
+        .map(|t| {
+            let m = &t.monster;
+            let mut worn: Vec<&Rune> = account
+                .runes
+                .iter()
+                .filter(|r| r.owner == Some(m.unit_id))
+                .collect();
+            worn.sort_by_key(|r| r.slot);
+            let outcome = match <[&Rune; 6]>::try_from(&worn[..]) {
+                Ok(build) => SearchOutcome::Found {
+                    runes: build.map(|r| r.id),
+                    score: stats::score(
+                        m,
+                        &search::fiche(m, &worn, &t.criteria),
+                        &t.criteria.weights,
+                    ),
+                },
+                Err(_) => SearchOutcome::NoBuild {
+                    reason: format!("{} runes en place sur 6", worn.len()),
+                },
+            };
+            Assignment {
+                unit_id: m.unit_id,
+                name: t.name.clone(),
+                outcome,
+                criteria: t.criteria.clone(),
+                runes: worn.iter().map(|r| r.id).collect(),
+            }
+        })
+        .collect()
 }
 
 /// Répartition du mode de `config` : glouton, puis `balance` en mode équilibré.
@@ -161,7 +200,7 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
         .map(|a| {
             let worn: Vec<&Rune> = a.runes.iter().map(|id| by_id[id]).collect();
             let m = &target(a.unit_id).monster;
-            (a.unit_id, combat_speed(m, &worn, a.criteria.spd_bonus_pct))
+            (a.unit_id, combat_speed(m, &worn, &a.criteria))
         })
         .collect();
     let holds = |st: &SpeedTune, speeds: &HashMap<u64, f64>| {
@@ -251,9 +290,7 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
 /// ses seules 6 runes, pour garder les règles au même endroit.
 fn evaluate(m: &Monster, c: &search::Criteria, build: &[&Rune; 6]) -> Option<(f64, f64)> {
     match search::best_build(m, build, c) {
-        SearchOutcome::Found { score, .. } => {
-            Some((score, combat_speed(m, build, c.spd_bonus_pct)))
-        }
+        SearchOutcome::Found { score, .. } => Some((score, combat_speed(m, build, c))),
         _ => None,
     }
 }

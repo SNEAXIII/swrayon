@@ -3,14 +3,15 @@
 //!
 //! Tout repose sur l'additivité de `stats` : chaque rune apporte des `Stats` fixes et un score
 //! fixe, les bonus de set s'ajoutent sur les feuilles. Les bornes hautes ajoutent le meilleur
-//! bonus de set encore possible, donc l'élagage reste exact.
+//! bonus de set encore possible, donc l'élagage reste exact. Une rune Intangible (au plus une
+//! par build) complète le set choisi par `stats::best_joker`, décidé sur la feuille.
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use rayon::prelude::*;
 
 use crate::export::{Monster, Rune, Stat};
-use crate::stats::{self, Fiche, Stats};
+use crate::stats::{self, Fiche, INTANGIBLE, Stats};
 
 pub type RuneId = u64;
 
@@ -50,9 +51,21 @@ pub enum SearchOutcome {
 /// Tolérance des comparaisons de stats (sommes de f64 dans des ordres différents).
 const EPS: f64 = 1e-9;
 const NO_BUILD: &str = "aucun build ne respecte les sets, les main stats et les maximums";
+const J: usize = INTANGIBLE as usize;
+
+/// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur score
+/// parmi les sets qui respectent les combinaisons demandées.
+pub fn joker(m: &Monster, runes: &[&Rune], c: &Criteria) -> Option<u8> {
+    stats::best_joker(m, runes, &c.sets, |s| stats::score_gain(m, s, &c.weights))
+}
+
+/// Stats de fiche d'un build, Intangible compris (`joker`).
+pub fn fiche(m: &Monster, runes: &[&Rune], c: &Criteria) -> Stats {
+    stats::fiche_stats(m, runes, joker(m, runes, c))
+}
 
 pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOutcome {
-    let base = stats::fiche_stats(m, &[]);
+    let base = stats::fiche_stats(m, &[], None);
     let bonus = m.base[Fiche::Spd] * criteria.spd_bonus_pct / 100.0;
     // Les contraintes deviennent des écarts à la fiche sans runes.
     let shift = |i: usize| base[i] + if i == Fiche::Spd as usize { bonus } else { 0.0 };
@@ -77,14 +90,23 @@ pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOut
     let weights = criteria.weights;
 
     let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
-    let found =
-        Problem::new(m, pool, criteria, &score_of, lo.clone(), hi.clone()).map(|p| p.solve());
+    // Un minimum au-dessus du maximum de la même stat : aucun build, inutile de chercher.
+    let crossed = lo
+        .iter()
+        .any(|&(i, v)| hi.iter().any(|&(j, w)| i == j && v > w + EPS));
+    let found = Problem::new(m, pool, criteria, &score_of, lo.clone(), hi.clone()).map(|p| {
+        if crossed {
+            None
+        } else {
+            p.solve(f64::INFINITY)
+        }
+    });
     match found {
         Err(reason) => return SearchOutcome::NoBuild { reason },
         Ok(Some((_, idx))) => {
             let mut runes: Vec<&Rune> = idx.iter().map(|&i| pool[i]).collect();
             runes.sort_by_key(|r| r.slot);
-            let score = stats::score(m, &stats::fiche_stats(m, &runes), &weights);
+            let score = stats::score(m, &fiche(m, &runes, criteria), &weights);
             return SearchOutcome::Found {
                 runes: std::array::from_fn(|k| runes[k].id),
                 score,
@@ -102,7 +124,20 @@ pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOut
     let mut all = Vec::new();
     for (i, requested) in (0..8).filter_map(|i| criteria.min[i].map(|v| (i, v))) {
         let stat_of = |s: &Stats| s[i];
-        let best = Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone()).map(|p| p.solve());
+        // Sous un maximum de la même stat, l'atteindre suffit : rien ne fera mieux (pour `SPD`,
+        // une valeur dont l'arrondi l'atteint).
+        let stop = hi
+            .iter()
+            .find(|h| h.0 == i)
+            .map_or(f64::INFINITY, |&(_, v)| {
+                if i == Fiche::Spd as usize {
+                    v - 1.0 + 3.0 * EPS
+                } else {
+                    v - EPS
+                }
+            });
+        let best =
+            Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone()).map(|p| p.solve(stop));
         let Ok(Some((value, _))) = best else {
             return SearchOutcome::NoBuild {
                 reason: NO_BUILD.into(),
@@ -154,6 +189,9 @@ struct Problem {
     /// Contraintes (stat, écart) sur la somme runes + sets.
     lo: Vec<(usize, f64)>,
     hi: Vec<(usize, f64)>,
+    /// L'objectif est linéaire : sa pente par stat, et le plafond `hi` de chaque stat.
+    grad: Stats,
+    cap: Stats,
 }
 
 #[derive(Clone)]
@@ -222,7 +260,7 @@ impl Problem {
         if needs.is_empty() {
             return Err("aucune combinaison de sets ne tient en 6 runes".into());
         }
-        // Si chaque combinaison occupe les 6 runes, seules leurs runes servent.
+        // Si chaque combinaison occupe les 6 runes, seules leurs runes servent, plus l'Intangible.
         let full = !c.sets.is_empty() && needs.iter().all(|n| n.1 == 6);
         let in_combos = |s: u8| needs.iter().any(|n| n.0.iter().any(|x| x.0 == s));
 
@@ -239,7 +277,7 @@ impl Problem {
                     .enumerate()
                     .filter(|(_, r)| r.slot == slot)
                     .filter(|(_, r)| filter.is_empty() || filter.contains(&r.main.stat))
-                    .filter(|(_, r)| !full || in_combos(r.set_id))
+                    .filter(|(_, r)| !full || in_combos(r.set_id) || r.set_id == INTANGIBLE)
                     .map(|(idx, r)| {
                         let stats = stats::rune_stats(m, r);
                         Cand {
@@ -284,6 +322,31 @@ impl Problem {
         // Meilleur bonus d'un set 4 pièces / 2 pièces présent dans le pool, par dimension
         // (objectif, puis les 8 stats).
         let present: Vec<usize> = (0..256).filter(|&s| avail[0][s] > 0).collect();
+
+        // Une stat dont chaque apport (runes, sets) est entier n'a que des sommes entières : ses
+        // bornes s'arrondissent sans rien perdre (la vitesse sous un speed tune, surtout).
+        let integral = |x: f64| (x - x.round()).abs() < EPS;
+        let whole: [bool; 8] = std::array::from_fn(|i| {
+            by_slot.iter().flatten().all(|c| integral(c.stats[i]))
+                && present.iter().all(|&s| integral(set_stats[s][i]))
+        });
+        let mut lo = lo;
+        let mut hi = hi;
+        for (_, v) in lo.iter_mut().filter(|b| whole[b.0]) {
+            *v = (*v - EPS).ceil();
+        }
+        for (_, v) in hi.iter_mut().filter(|b| whole[b.0]) {
+            *v = (*v + EPS).floor();
+        }
+        let grad: Stats = std::array::from_fn(|i| {
+            let mut e = [0.0; 8];
+            e[i] = 1.0;
+            obj(&e)
+        });
+        let mut cap = [f64::INFINITY; 8];
+        for &(i, v) in &hi {
+            cap[i] = cap[i].min(v);
+        }
         let dim = |s: usize, d: usize| {
             if d == 0 {
                 set_value[s]
@@ -327,11 +390,14 @@ impl Problem {
             set_stats,
             lo,
             hi,
+            grad,
+            cap,
         })
     }
 
-    /// Meilleur build : (objectif runes + sets, indices dans le pool).
-    fn solve(&self) -> Option<(f64, [usize; 6])> {
+    /// Meilleur build : (objectif runes + sets, indices dans le pool). La recherche s'arrête dès
+    /// qu'un build atteint `stop`.
+    fn solve(&self, stop: f64) -> Option<(f64, [usize; 6])> {
         let best = AtomicU64::new(key(f64::NEG_INFINITY));
         let start = State {
             counts: [0; 256],
@@ -349,21 +415,27 @@ impl Problem {
                 for (k, ci) in [(0, ab / n1), (1, ab % n1)] {
                     let (ub_value, ub) = self.set_bound(k, &st.counts)?;
                     let c = &self.slots[k][ci];
+                    if c.set == INTANGIBLE && st.counts[J] > 0 {
+                        return None;
+                    }
                     let rest = self.suf_value[k + 1] + ub_value;
-                    if st.value + c.value + rest <= unkey(best.load(Relaxed))
+                    let known = unkey(best.load(Relaxed));
+                    if known >= stop
+                        || st.value + c.value + rest <= known
+                        || self.capped(k, &st.partial, c, &ub) <= known + EPS
                         || !self.stats_ok(k, &st.partial, c, &ub)
                     {
                         return None;
                     }
                     st.push(k, c);
                 }
-                self.dfs(2, &mut st, &best);
+                self.dfs(2, &mut st, &best, stop);
                 st.best
             })
             .reduce_with(|a, b| if b.0 > a.0 { b } else { a })
     }
 
-    fn dfs(&self, k: usize, st: &mut State, best: &AtomicU64) {
+    fn dfs(&self, k: usize, st: &mut State, best: &AtomicU64, stop: f64) {
         if k == 6 {
             self.leaf(st, best);
             return;
@@ -374,18 +446,40 @@ impl Problem {
         let rest = self.suf_value[k + 1] + ub_value;
         for c in &self.slots[k] {
             // Candidats triés : aucun des suivants ne fera mieux.
-            if st.value + c.value + rest <= unkey(best.load(Relaxed)) {
+            let known = unkey(best.load(Relaxed));
+            if known >= stop || st.value + c.value + rest <= known {
                 break;
             }
-            if !self.stats_ok(k, &st.partial, c, &ub) {
+            if (c.set == INTANGIBLE && st.counts[J] > 0)
+                || self.capped(k, &st.partial, c, &ub) <= known + EPS
+                || !self.stats_ok(k, &st.partial, c, &ub)
+            {
                 continue;
             }
             let saved = (st.partial, st.value);
             st.push(k, c);
-            self.dfs(k + 1, st, best);
+            self.dfs(k + 1, st, best, stop);
             (st.partial, st.value) = saved;
             st.counts[c.set as usize] -= 1;
         }
+    }
+
+    /// Borne haute de l'objectif une fois `c` posé en slot k, par stat : au plus son maximum
+    /// atteignable, et au plus son plafond. Elle complète celle des meilleurs candidats par slot,
+    /// qui ignore les plafonds.
+    fn capped(&self, k: usize, partial: &Stats, c: &Cand, set_ub: &Stats) -> f64 {
+        (0..8)
+            .map(|i| {
+                let g = self.grad[i];
+                let now = partial[i] + c.stats[i];
+                if g > 0.0 {
+                    g * (now + self.suf_max[k + 1][i] + set_ub[i]).min(self.cap[i])
+                } else {
+                    // Les bonus de set ne baissent jamais une stat.
+                    g * (now + self.suf_min[k + 1][i])
+                }
+            })
+            .sum()
     }
 
     /// Minimums encore atteignables et maximums pas encore dépassés une fois `c` posé en slot k.
@@ -401,17 +495,24 @@ impl Problem {
     }
 
     /// Borne haute des bonus de set sur les combinaisons encore réalisables depuis le slot k,
-    /// ou `None` s'il n'en reste aucune.
+    /// ou `None` s'il n'en reste aucune. Un Intangible posé, ou encore possible, peut combler une
+    /// pièce manquante de n'importe quel set.
     fn set_bound(&self, k: usize, counts: &[u8; 256]) -> Option<(f64, Stats)> {
+        let placed = counts[J] > 0;
+        let joker = u8::from(placed || self.avail[k][J] > 0);
         let mut out: Option<(f64, Stats)> = None;
         for combo in &self.combos {
-            let mut missing = 0;
+            let (mut missing, mut spare) = (0, joker);
             let feasible = combo.need.iter().all(|&(s, n)| {
                 let lack = n.saturating_sub(counts[s as usize]);
                 missing += lack as usize;
-                lack <= self.avail[k][s as usize]
+                let short = lack.saturating_sub(self.avail[k][s as usize]);
+                let ok = short <= spare;
+                spare = spare.saturating_sub(short);
+                ok
             });
-            if !feasible || missing > 6 - k {
+            // Posé, l'Intangible comble une pièce sans prendre de slot.
+            if !feasible || missing > 6 - k + usize::from(placed) {
                 continue;
             }
             let o = out.get_or_insert((f64::MIN, [f64::MIN; 8]));
@@ -423,21 +524,23 @@ impl Problem {
         out
     }
 
-    fn leaf(&self, st: &mut State, best: &AtomicU64) {
-        let ok = |s: u8, n: u8| st.counts[s as usize] >= n;
+    /// Objectif et fiche d'une feuille avec ces comptes de pièces, ou `None` si aucune
+    /// combinaison n'est respectée.
+    fn with_sets(&self, st: &State, counts: &[u8; 256]) -> Option<(f64, Stats)> {
+        let ok = |s: u8, n: u8| counts[s as usize] >= n;
         if !self
             .combos
             .iter()
             .any(|c| c.need.iter().all(|&(s, n)| ok(s, n)))
         {
-            return;
+            return None;
         }
         let (mut total, mut fiche) = (st.value, st.partial);
         for (k, &s) in st.sets.iter().enumerate() {
             if st.sets[..k].contains(&s) {
                 continue;
             }
-            let n = (st.counts[s as usize] / self.pieces[s as usize]) as f64;
+            let n = (counts[s as usize] / self.pieces[s as usize]) as f64;
             if n > 0.0 {
                 total += n * self.set_value[s as usize];
                 for (f, b) in fiche.iter_mut().zip(self.set_stats[s as usize]) {
@@ -445,6 +548,35 @@ impl Problem {
                 }
             }
         }
+        Some((total, fiche))
+    }
+
+    fn leaf(&self, st: &mut State, best: &AtomicU64) {
+        let chosen = if st.counts[J] == 0 {
+            self.with_sets(st, &st.counts)
+        } else {
+            // L'Intangible complète le set qui donne le meilleur objectif, comme
+            // `stats::best_joker` (à égalité, le plus petit id).
+            let mut counts = st.counts;
+            counts[J] = 0;
+            let mut out: Option<(f64, Stats, u8)> = None;
+            for (k, &s) in st.sets.iter().enumerate() {
+                if s == INTANGIBLE || st.sets[..k].contains(&s) {
+                    continue;
+                }
+                counts[s as usize] += 1;
+                if let Some((t, f)) = self.with_sets(st, &counts)
+                    && out.is_none_or(|o| t > o.0 + EPS || (t >= o.0 - EPS && s < o.2))
+                {
+                    out = Some((t, f, s));
+                }
+                counts[s as usize] -= 1;
+            }
+            out.map(|(t, f, _)| (t, f))
+        };
+        let Some((total, fiche)) = chosen else {
+            return;
+        };
         if self.lo.iter().any(|&(i, v)| fiche[i] < v - EPS)
             || self.hi.iter().any(|&(i, v)| fiche[i] > v + EPS)
             || total <= unkey(best.load(Relaxed))

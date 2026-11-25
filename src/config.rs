@@ -204,7 +204,7 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
         for text in &r.speed_tune {
             let speed = parse_speed_tune(text)
                 .filter(|(a, _, _)| a.eq_ignore_ascii_case(r.nom.trim()))
-                .and_then(|(_, b, gap)| fixed_speed(b, gap))
+                .and_then(|(_, b, gap)| fixed_speed(b, gap.unwrap_or(0)))
                 .ok_or_else(|| {
                     format!(
                         "[[monstre]] {} : speed tune « {text} » : seule une vitesse fixe \
@@ -272,7 +272,7 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                 ))
             })?;
             let a = in_team(a)?;
-            if let Some(speed) = fixed_speed(b, gap) {
+            if let Some(speed) = fixed_speed(b, gap.unwrap_or(0)) {
                 fixed.push((a, speed));
                 continue;
             }
@@ -282,6 +282,10 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                     "speed tune « {text} » : un monstre contre lui-même"
                 )));
             }
+            // Sans écart : à vitesse égale, le plus à gauche joue d'abord, donc 0 si A est
+            // placé avant B, 1 sinon.
+            let position = |i: usize| members.iter().position(|&x| x == i);
+            let gap = gap.unwrap_or(u32::from(position(a) > position(b)));
             speed_tunes.push(SpeedTune {
                 faster: targets[a].monster.unit_id,
                 slower: targets[b].monster.unit_id,
@@ -358,7 +362,14 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
         .map(|combo| {
             combo
                 .iter()
-                .map(|s| stats::set_id(s).ok_or_else(|| format!("set inconnu : {s}")))
+                .map(|s| match stats::set_id(s) {
+                    Some(stats::INTANGIBLE) => Err(
+                        "Intangible ne se demande pas : une rune Intangible complète déjà n'importe quel set"
+                            .to_string(),
+                    ),
+                    Some(id) => Ok(id),
+                    None => Err(format!("set inconnu : {s}")),
+                })
                 .collect()
         })
         .collect::<Result<_, String>>()?;
@@ -486,14 +497,15 @@ fn fixed_speed(right: &str, gap: u32) -> Option<f64> {
     right.parse::<u32>().ok().map(|v| v as f64 + gap as f64)
 }
 
-/// `^(.+?) >= (.+?)(?: \+ (\d+))?$` sans dépendance regex.
-fn parse_speed_tune(s: &str) -> Option<(&str, &str, u32)> {
+/// `^(.+?) >= (.+?)(?: \+ (\d+))?$` sans dépendance regex ; l'écart vaut `None` s'il n'est pas
+/// écrit.
+fn parse_speed_tune(s: &str) -> Option<(&str, &str, Option<u32>)> {
     let (a, rest) = s.split_once(" >= ")?;
     let (b, gap) = match rest.rsplit_once(" + ") {
         Some((b, n)) if !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => {
-            (b, n.parse().ok()?)
+            (b, Some(n.parse().ok()?))
         }
-        _ => (rest, 0),
+        _ => (rest, None),
     };
     (!a.trim().is_empty() && !b.trim().is_empty()).then_some((a.trim(), b.trim(), gap))
 }
