@@ -1,0 +1,472 @@
+{
+ "command": "HubUserLogin",
+ "unit_list": [
+  {
+   "unit_id": 1001,
+   "wizard_id": 1,
+   "unit_master_id": 14105,
+   "unit_level": 40,
+   "class": 6,
+   "con": 600,
+   "atk": 800,
+   "def": 500,
+   "spd": 103,
+   "resist": 15,
+   "accuracy": 0,
+   "critical_rate": 15,
+   "critical_damage": 50,
+   "runes": [
+    {
+     "rune_id": 901,
+     "occupied_type": 1,
+     "occupied_id": 1001,
+     "slot_no": 1,
+     "rank": 5,
+     "class": 6,
+     "set_id": 13,
+     "upgrade_limit": 15,
+     "upgrade_curr": 15,
+     "pri_eff": [
+      3,
+      160
+     ],
+     "prefix_eff": [
+      11,
+      8
+     ],
+     "sec_eff": [
+      [
+       8,
+       15,
+       0,
+       4
+      ],
+      [
+       12,
+       13,
+       0,
+       0
+      ],
+      [
+       9,
+       6,
+       1,
+       0
+      ],
+      [
+       10,
+       4,
+       0,
+       0
+      ]
+     ],
+     "extra": 5
+    },
+    {
+     "rune_id": 902,
+     "occupied_type": 1,
+     "occupied_id": 1001,
+     "slot_no": 2,
+     "rank": 5,
+     "class": 6,
+     "set_id": 13,
+     "upgrade_limit": 15,
+     "upgrade_curr": 15,
+     "pri_eff": [
+      8,
+      42
+     ],
+     "prefix_eff": [
+      0,
+      0
+     ],
+     "sec_eff": [
+      [
+       8,
+       10,
+       0,
+       0
+      ],
+      [
+       9,
+       6,
+       0,
+       0
+      ],
+      [
+       2,
+       5,
+       0,
+       3
+      ],
+      [
+       12,
+       7,
+       0,
+       0
+      ]
+     ],
+     "extra": 5
+    },
+    {
+     "rune_id": 903,
+     "occupied_type": 1,
+     "occupied_id": 1001,
+     "slot_no": 3,
+     "rank": 5,
+     "class": 6,
+     "set_id": 13,
+     "upgrade_limit": 15,
+     "upgrade_curr": 15,
+     "pri_eff": [
+      5,
+      160
+     ],
+     "prefix_eff": [
+      0,
+      0
+     ],
+     "sec_eff": [
+      [
+       8,
+       10,
+       0,
+       0
+      ],
+      [
+       9,
+       6,
+       0,
+       0
+      ],
+      [
+       2,
+       5,
+       0,
+       3
+      ],
+      [
+       12,
+       7,
+       0,
+       0
+      ]
+     ],
+     "extra": 5
+    },
+    {
+     "rune_id": 904,
+     "occupied_type": 1,
+     "occupied_id": 1001,
+     "slot_no": 4,
+     "rank": 5,
+     "class": 6,
+     "set_id": 13,
+     "upgrade_limit": 15,
+     "upgrade_curr": 15,
+     "pri_eff": [
+      10,
+      80
+     ],
+     "prefix_eff": [
+      0,
+      0
+     ],
+     "sec_eff": [
+      [
+       8,
+       10,
+       0,
+       0
+      ],
+      [
+       9,
+       6,
+       0,
+       0
+      ],
+      [
+       2,
+       5,
+       0,
+       3
+      ],
+      [
+       12,
+       7,
+       0,
+       0
+      ]
+     ],
+     "extra": 5
+    },
+    {
+     "rune_id": 905,
+     "occupied_type": 1,
+     "occupied_id": 1001,
+     "slot_no": 5,
+     "rank": 5,
+     "class": 6,
+     "set_id": 13,
+     "upgrade_limit": 15,
+     "upgrade_curr": 15,
+     "pri_eff": [
+      1,
+      2448
+     ],
+     "prefix_eff": [
+      0,
+      0
+     ],
+     "sec_eff": [
+      [
+       8,
+       10,
+       0,
+       0
+      ],
+      [
+       9,
+       6,
+       0,
+       0
+      ],
+      [
+       2,
+       5,
+       0,
+       3
+      ],
+      [
+       12,
+       7,
+       0,
+       0
+      ]
+     ],
+     "extra": 5
+    },
+    {
+     "rune_id": 906,
+     "occupied_type": 1,
+     "occupied_id": 1001,
+     "slot_no": 6,
+     "rank": 5,
+     "class": 6,
+     "set_id": 13,
+     "upgrade_limit": 15,
+     "upgrade_curr": 15,
+     "pri_eff": [
+      4,
+      63
+     ],
+     "prefix_eff": [
+      0,
+      0
+     ],
+     "sec_eff": [
+      [
+       8,
+       10,
+       0,
+       0
+      ],
+      [
+       9,
+       6,
+       0,
+       0
+      ],
+      [
+       2,
+       5,
+       0,
+       3
+      ],
+      [
+       12,
+       7,
+       0,
+       0
+      ]
+     ],
+     "extra": 5
+    }
+   ],
+   "attribute": 2,
+   "artifacts": [
+    {
+     "rid": 5001,
+     "occupied_id": 1001,
+     "slot": 1,
+     "type": 1,
+     "attribute": 2,
+     "rank": 5,
+     "level": 15,
+     "pri_effect": [
+      100,
+      1500,
+      15,
+      0,
+      0
+     ],
+     "sec_effects": [
+      [
+       209,
+       2,
+       0,
+       0,
+       0
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "unit_id": 1002,
+   "wizard_id": 1,
+   "unit_master_id": 13413,
+   "unit_level": 35,
+   "class": 5,
+   "con": 400,
+   "atk": 600,
+   "def": 700,
+   "spd": 99,
+   "resist": 40,
+   "accuracy": 25,
+   "critical_rate": 15,
+   "critical_damage": 50,
+   "runes": [],
+   "attribute": 3,
+   "artifacts": []
+  }
+ ],
+ "runes": [
+  {
+   "rune_id": 801,
+   "occupied_type": 2,
+   "occupied_id": 0,
+   "slot_no": 2,
+   "rank": 5,
+   "class": 6,
+   "set_id": 3,
+   "upgrade_limit": 15,
+   "upgrade_curr": 15,
+   "pri_eff": [
+    8,
+    42
+   ],
+   "prefix_eff": [
+    0,
+    0
+   ],
+   "sec_eff": [
+    [
+     4,
+     12,
+     0,
+     0
+    ],
+    [
+     9,
+     9,
+     0,
+     0
+    ],
+    [
+     10,
+     7,
+     0,
+     0
+    ],
+    [
+     11,
+     4,
+     0,
+     0
+    ]
+   ],
+   "extra": 5
+  },
+  {
+   "rune_id": 802,
+   "occupied_type": 2,
+   "occupied_id": 0,
+   "slot_no": 4,
+   "rank": 5,
+   "class": 6,
+   "set_id": 5,
+   "upgrade_limit": 15,
+   "upgrade_curr": 9,
+   "pri_eff": [
+    10,
+    80
+   ],
+   "prefix_eff": [
+    0,
+    0
+   ],
+   "sec_eff": [
+    [
+     8,
+     5,
+     0,
+     0
+    ],
+    [
+     9,
+     6,
+     0,
+     0
+    ]
+   ],
+   "extra": 5
+  },
+  {
+   "rune_id": 803,
+   "occupied_type": 2,
+   "occupied_id": 0,
+   "slot_no": 6,
+   "rank": 5,
+   "class": 15,
+   "set_id": 1,
+   "upgrade_limit": 15,
+   "upgrade_curr": 15,
+   "pri_eff": [
+    2,
+    51
+   ],
+   "prefix_eff": [
+    0,
+    0
+   ],
+   "sec_eff": [
+    [
+     8,
+     6,
+     0,
+     0
+    ],
+    [
+     4,
+     5,
+     0,
+     0
+    ],
+    [
+     6,
+     7,
+     0,
+     0
+    ],
+    [
+     11,
+     8,
+     0,
+     0
+    ]
+   ],
+   "extra": 5
+  }
+ ]
+}

@@ -18,6 +18,13 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - Résultat : provenance de chaque rune, coût de retrait par monstre, liste des donneurs.
 - CLI native en Rust + rayon, critères dans un fichier TOML.
 
+## Utilisation
+
+1. Dépose ton export SWEX dans `data/` (ignoré par git : il contient ton jeton de session).
+2. `cargo run --release -- bestiaire` récupère une fois les noms et les leads (SWARFARM).
+3. Copie [`criteres.exemple.toml`](criteres.exemple.toml) dans `data/criteres.toml` et adapte-le.
+4. `cargo run --release -- run data/criteres.toml`
+
 ## Fiches
 
 - [Périmètre V1](docs/perimetre.md)

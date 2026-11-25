@@ -1,0 +1,61 @@
+# Modèle de critères pour swrayon. Copie-le (par exemple dans data/criteres.toml), adapte-le,
+# puis lance : cargo run --release -- run data/criteres.toml
+# Le résultat s'affiche et s'écrit dans resultat.json, à côté de ce fichier.
+
+# Niveau minimum d'une rune pour entrer dans le pool (12 par défaut). Main stat projetée en +15.
+seuil_amelioration = 12
+
+# "glouton" : par priorité, chaque monstre prend son meilleur build parmi les runes restantes.
+# "equilibre" : le glouton, puis des échanges de runes pour relever les moins prioritaires.
+mode = "glouton"
+
+# Monstres auxquels l'outil ne touche pas : ni runés, ni donneurs. Un nom exclut tous ses
+# exemplaires du compte.
+exclus = ["Tarq"]
+
+# Un bloc [[monstre]] par monstre à runer.
+# Stats de min / max / poids : HP, ATK, DEF, SPD, CR, CD, RES, ACC (valeurs de la fiche en jeu,
+# sans lead). Main stats de slot2 / slot4 / slot6 : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD,
+# RES, ACC. Sets : Energy, Guard, Swift, Blade, Rage, Focus, Endure, Fatal, Despair, Vampire,
+# Violent, Nemesis, Will, Shield, Revenge, Destroy, Fight, Determination, Enhance, Accuracy,
+# Tolerance, Seal, Intangible.
+
+[[monstre]]
+nom = "Belladeon"            # nom SWARFARM (nom éveillé), insensible à la casse
+# unit_id = 123456789        # seulement si tu as plusieurs exemplaires : l'erreur liste les unit_id
+priorite = 1                 # 1 se sert en premier
+# Combinaisons de sets acceptées (une seule suffit). Vide ou absent = sets libres.
+sets = [["Violent", "Will"], ["Swift", "Will"]]
+slot2 = ["SPD"]              # absent = toutes les main stats
+min = { RES = 60 }           # minimums durs ; si impossible, le résultat dit lequel bloque
+# max = { SPD = 250 }        # plafonds
+# Poids du score, en rolls : SPD = 3 veut dire qu'un roll de SPD vaut 3 rolls d'une stat à 1.
+# Une stat sans poids compte zéro.
+poids = { SPD = 3, HP = 1, DEF = 1, RES = 1 }
+
+[[monstre]]
+nom = "Jamire"
+priorite = 2
+sets = [["Violent", "Will"], ["Swift", "Will"]]
+slot2 = ["SPD"]
+poids = { SPD = 3, HP = 1, ATK = 1 }
+
+[[monstre]]
+nom = "Lushen"
+priorite = 3
+sets = [["Fatal", "Blade"], ["Rage", "Blade"]]
+slot2 = ["ATK%"]
+slot4 = ["CD"]
+slot6 = ["ATK%"]
+min = { CR = 75 }
+poids = { ATK = 2, CD = 2, CR = 1, SPD = 1 }
+ticks_max = 9                # joue en au plus 9 ticks (minimum de vitesse de combat)
+
+# Une équipe regroupe des monstres qui jouent ensemble : un lead et des speed tunes.
+[[equipe]]
+nom = "giants"
+contenu = "dungeon"          # dungeon | arene | guilde | general : décide si le lead s'applique
+lead = "Jamire"              # optionnel ; doit être membre de l'équipe
+membres = ["Belladeon", "Jamire", "Lushen"]
+# Sur la vitesse de combat (lead compris) : « A >= B » ou « A >= B + écart ».
+speed_tune = ["Belladeon >= Jamire + 3", "Jamire >= Lushen"]
