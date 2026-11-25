@@ -1,7 +1,7 @@
 # swrayon
 
-Optimiseur qui affecte automatiquement les runes et artefacts d'un compte Summoners War à un
-groupe de monstres, selon des critères et une priorité par monstre.
+Optimiseur qui affecte automatiquement les runes d'un compte Summoners War à un groupe de
+monstres, selon des critères et une priorité par monstre.
 
 ## Language
 
@@ -14,7 +14,8 @@ Le fichier JSON produit par SW Exporter (SWEX) : monstres, runes, artefacts, bon
 _Avoid_: dump, save
 
 **Build**:
-Les 6 runes et 2 artefacts affectés à un monstre par l'outil.
+Les 6 runes affectées à un monstre par l'outil. Les artefacts équipés comptent dans ses stats
+mais n'en font pas partie.
 _Avoid_: set (réservé aux sets de runes), équipement
 
 **Critères**:
@@ -30,13 +31,28 @@ Les monstres qui combattent ensemble : ils partagent un lead et des contraintes 
 _Avoid_: team, compo
 
 **Exclusion**:
-Un monstre dont l'outil ne touche ni ne prend les runes et artefacts.
+Un monstre dont l'outil ne touche ni ne prend les runes.
 _Avoid_: lock, verrou
 
 **Vitesse de combat**:
-La vitesse de base plus les runes, le lead et les tours ; c'est sur elle que portent le speed tune
-et les tickrates.
+La vitesse de base plus les runes, les artefacts, le lead et les compétences d'invocateur ; c'est
+sur elle que portent le speed tune et les tickrates.
 _Avoid_: speed, SPD affichée
 
 **Speed tune**:
 Une contrainte d'ordre de vitesse de combat entre deux monstres d'une équipe (« A ≥ B + 3 »).
+
+**Donneur**:
+Un monstre hors du groupe dont au moins une rune a été prise pour un build.
+_Avoid_: victime, source
+
+**Coût de retrait**:
+Le mana à payer pour retirer de leurs porteurs actuels les runes d'un build.
+
+**Mode glouton**:
+Répartition où chaque monstre, dans l'ordre strict des priorités, prend son meilleur build parmi les
+runes restantes.
+
+**Mode équilibré**:
+Répartition qui part du mode glouton puis échange des runes entre monstres tant que la somme
+pondérée par la priorité des scores relatifs augmente.
