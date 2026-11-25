@@ -24,6 +24,15 @@ natif (pas de navigateur), rapide à écrire pour un outil à formulaires et tab
   retrait, tableau des 6 runes), puis les donneurs et le coût total. `resultat.json` est toujours
   écrit à côté du TOML.
 - La GUI rouvre le **dernier export et le dernier TOML** (persistance d'eframe).
+- **Disposition** : une barre du haut (export, TOML, mode, seuil, exclusions, Enregistrer,
+  Calculer, Mettre à jour le bestiaire) et trois onglets : Monstres (liste + éditeur), Équipes,
+  Résultat.
+- **Priorité** : l'ordre de la liste, réglé par ▲/▼ ; l'enregistrement renumérote de 1 à N.
+- **Édition d'un monstre** : combinaisons de sets en listes déroulantes (+/−), main stats des
+  slots 2/4/6 en cases à cocher, grille min / max / poids sur les 8 stats (vide = pas de
+  contrainte), `ticks_max` facultatif.
+- **Calculer** enregistre d'abord le TOML, puis calcule ; les erreurs s'affichent en rouge, avec
+  le même message que la CLI.
 - **Test** : un aller-retour TOML → état de la GUI → TOML qui redonne les mêmes critères. Le reste
   se vérifie en lançant l'appli.
 
