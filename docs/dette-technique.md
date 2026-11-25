@@ -1,0 +1,44 @@
+# Dette technique
+
+[← README](../README.md)
+
+Ce qui est repoussé ou simplifié exprès. Dans le code, chaque raccourci porte un commentaire
+`// ponytail:` qui nomme sa limite ; `/ponytail-debt` les relève. Ici, la liste vue d'ensemble,
+y compris ce qui n'est pas encore codé.
+
+## Moteur
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Artefacts non optimisés ([piste](piste-artefacts.md)) | seule leur main stat compte | un monstre qui ne passe ses minimums qu'avec un autre artefact |
+| Runes < +12 hors pool, subs non projetées | une rune +9 prometteuse est ignorée | si le pool +12 devient trop court |
+| Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
+| Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |
+| Intangible ne sert pas de joker | un build Intangible est sous-évalué | si tu en joues |
+| Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
+| Glouton : un speed tune vers un monstre pas encore runé attend | l'ordre de priorité décide qui porte la contrainte | si une contrainte casse sans raison |
+| Score : pas d'EHP ni de dégâts d'un skill | un tank ou un nuker se règle par poids | si les poids ne suffisent plus |
+| Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
+
+## Rapport
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Coût de retrait par étoiles (1 000 à 50 000) | table non vérifiée en jeu | dès qu'un chiffre semble faux |
+| Meules et gemmes : valeurs max de mémoire, inventaire ignoré | une suggestion peut viser une pierre que tu n'as pas | lire `rune_craft_item_list` |
+| Pas de liste ordonnée des déplacements | tu appliques les builds à la main | si appliquer 10 builds devient pénible |
+
+## Tours et speed tune
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Seuls les **full boosts** (+100 %) sont simulés | pas de boost partiel, de buff de vitesse (+30 %), de retrait de barre, ni d'effets comme Leo | la prochaine étape après la GUI |
+| Tick à 7 % pour tous les contenus | faux en raid (4,5 %) et en RTA (1,5 %) | si tu tunes du raid ou de la RTA |
+| Le simulateur vérifie après coup, la recherche ne s'en sert pas | l'optimiseur suit les speed tunes, pas la simulation | si les speed tunes ne suffisent pas à éviter les cuts |
+| Bonus de vitesse du compte fixe (15 % par défaut, réglable) | pas lu dans l'export | si la compétence change |
+
+## Bestiaire
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Recherche linéaire sur ~3 000 entrées | négligeable aujourd'hui | si le chargement ralentit |

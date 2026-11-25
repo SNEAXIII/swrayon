@@ -37,8 +37,8 @@ cible : i7-13620H, 16 threads.
 
 ## Caveats
 
-- Le totem n'existe plus en jeu, même si sw-forge le place encore en `skill_id` 14. Aucun bonus de
-  vitesse du compte n'entre dans la vitesse de combat.
+- Le bonus de vitesse de l'ancien totem vit dans les compétences d'invocateur (`skill_id` 14,
+  niveau 20 sur ce compte). swrayon prend 15 % par défaut, réglable par `bonus_vitesse`.
 - Les runes anciennes ont `class` 15/16 : le nombre d'étoiles est `class % 10`.
 
 ## Sources

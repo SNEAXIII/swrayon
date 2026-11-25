@@ -12,7 +12,8 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - Critères par monstre : minimums, sets, main stats, score pondéré en rolls, priorité. Un
   minimum impossible est signalé avec la meilleure valeur atteignable.
 - Speed tune V1 : contraintes « A ≥ B + n » (plafonds compris) et paliers de tickrate, sur la
-  vitesse de combat avec le lead du contenu de l'équipe. Pas de bonus de vitesse du compte.
+  vitesse de combat (bonus du compte 15 %, lead, arrondi `ceil`) ; simulation des tours avec
+  full boosts pour repérer les cuts.
 - Noms et leads : bestiaire SWARFARM mis en cache.
 - Répartition : mode glouton ou mode équilibré.
 - Résultat : provenance de chaque rune, coût de retrait par monstre, liste des donneurs.
@@ -33,5 +34,7 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - [Leads et données des monstres](docs/leads.md)
 - [Interface](docs/interface.md)
 - [GUI](docs/gui.md)
+- [Ticks, tours et cuts](docs/tours.md)
+- [Dette technique](docs/dette-technique.md)
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet

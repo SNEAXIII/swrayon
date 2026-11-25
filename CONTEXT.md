@@ -40,7 +40,7 @@ Un monstre dont l'outil ne touche ni ne prend les runes.
 _Avoid_: lock, verrou
 
 **Vitesse de combat**:
-La vitesse de base plus les runes, les artefacts et le lead ; c'est sur elle que portent le speed tune et les tickrates.
+`ceil(base × (1 + bonus du compte + lead + Swift) + runes)` ; c'est sur elle que portent le speed tune et les tickrates.
 _Avoid_: speed, SPD affichée
 
 **Speed tune**:
@@ -73,3 +73,10 @@ Le score d'un build divisé par le score maximum théorique sur les mêmes stats
 **Tickrate**:
 Le nombre de ticks qu'il faut à un monstre pour remplir sa barre d'attaque, fonction de sa vitesse de
 combat.
+
+**Cut**:
+Un ennemi qui joue après le premier tour d'une équipe et avant que chacun de ses monstres ait joué
+une fois.
+
+**Full boost**:
+Un skill qui remplit de 100 % la barre d'attaque d'un allié ou de toute l'équipe (Konamiya).

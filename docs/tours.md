@@ -1,0 +1,43 @@
+# Ticks, tours et cuts
+
+[← README](../README.md)
+
+Comment le jeu décide qui joue, et ce que swrayon en simule. Relevé le 2026-11-25.
+
+## Vitesse de combat
+
+`ceil(base × (1 + bonus du compte + lead + 0,25 si Swift) + vitesse des runes)`
+
+- **Bonus du compte** : 15 % de vitesse. C'est l'ancien Sky Tribe Totem : le bâtiment n'existe
+  plus, mais son effet est passé dans les compétences d'invocateur (patch 8.1.4). Il est réglable
+  par `bonus_vitesse` (15 par défaut).
+- **Arrondi** : `ceil` de l'expression entière, comme GAC et Ellia's Wiki.
+
+## Tours
+
+| Règle | Valeur |
+|---|---|
+| Gain de barre par tick | `0,07 × vitesse de combat` % (raid 4,5 %, RTA 1,5 % : non gérés) |
+| Qui joue | le monstre dont la barre atteint 100 %, la plus haute en premier |
+| Égalité parfaite | le plus à gauche ; entre deux équipes, l'attaquant |
+| Après un tour | la barre repart de 0 (le surplus est perdu) |
+| Entre deux tours | un tick passe |
+| Full boost (Konamiya) | la cible reçoit +100 % au tick suivant |
+
+**Cut** : un ennemi joue après le premier tour de ton équipe et avant que chacun de tes monstres
+ait joué une fois. Pour l'éviter : le booster doit dépasser tous les ennemis, et l'ordre entre tes
+monstres se règle avec des speed tunes.
+
+## Ce que swrayon fait
+
+- ★ Une équipe déclare ses ennemis par leur vitesse et ses full boosts. Le simulateur rejoue les
+  ticks à 7 % et affiche l'ordre des tours et le premier cut.
+- L'optimiseur cherche avec les speed tunes, y compris face à une vitesse fixe (`"A >= 170"`). Le
+  simulateur vérifie le résultat après coup.
+- Boosts partiels, buff de vitesse, retraits de barre : voir la [dette technique](dette-technique.md).
+
+## Sources
+
+- [GAC - Giant Abyss Calculator](https://ringularitty.github.io/swtoolbox/gac.html), et son code [calculations.js](https://github.com/RINGULARITTY/swtoolbox) : `Math.ceil(base * (1 + totemSpd / 100) + runeSpd)`, `totemSpd: 15`, tick `7/100`, barre remise à 0 après un tour, Konamiya donne +100 au tick suivant
+- [Attack Bar, Ellia's Wiki](https://elliabot.neocities.org/game_mechanics/attack_bar/) : formule avec `ceil`, ticks 7 % / 4,5 % / 1,5 %, égalités
+- [SWGT, Speed Tick Bracket Calculator](https://swgt.io/controllers/faq/view?faqEntryID=39)
