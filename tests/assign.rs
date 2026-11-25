@@ -133,7 +133,7 @@ fn speed(account: &Account, a: &Assignment, m: &Monster) -> f64 {
         .iter()
         .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
         .collect();
-    stats::fiche_stats(m, &runes)[Fiche::Spd] + m.base[Fiche::Spd] * 0.24
+    assign::combat_speed(m, &runes, a.criteria.spd_bonus_pct)
 }
 
 #[test]
@@ -152,14 +152,16 @@ fn priority_monster_gets_contested_rune() {
 fn speed_tune_holds_on_combat_speed_with_lead() {
     let (account, config, result) = run();
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
-    assert_eq!(rica.criteria.lead_spd_pct, 24.0);
-    assert_eq!(pyro.criteria.lead_spd_pct, 24.0);
-    assert_eq!(get(&result, 3).criteria.lead_spd_pct, 0.0);
+    // Bonus du compte (15 % par défaut) plus le lead.
+    assert_eq!(rica.criteria.spd_bonus_pct, 39.0);
+    assert_eq!(pyro.criteria.spd_bonus_pct, 39.0);
+    assert_eq!(get(&result, 3).criteria.spd_bonus_pct, 15.0);
 
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
-    assert_eq!(rica_speed, 266.0);
-    assert_eq!(pyro.criteria.min[Fiche::Spd], Some(269.0));
+    // 100 × 1,39 + 142 de runes.
+    assert_eq!(rica_speed, 281.0);
+    assert_eq!(pyro.criteria.min[Fiche::Spd], Some(284.0));
     assert!(
         pyro_speed >= rica_speed + 3.0,
         "{pyro_speed} < {rica_speed} + 3"
@@ -240,14 +242,83 @@ speed_tune = ["Rica >= Pyro + 3"]
     );
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
-    assert_eq!(rica_speed, 266.0);
+    assert_eq!(rica_speed, 281.0);
     assert_eq!(pyro.criteria.max[Fiche::Spd], Some(rica_speed - 3.0));
     assert!(
         rica_speed >= pyro_speed + 3.0,
         "{rica_speed} < {pyro_speed} + 3"
     );
-    // Sans le max, Pyro (poids SPD, 115 de base) aurait atteint 274,6.
-    assert!(pyro_speed < 274.0, "{pyro_speed}");
+    // Sans le max, Pyro (poids SPD, 115 de base) aurait atteint ceil(291,85).
+    assert!(pyro_speed < 291.0, "{pyro_speed}");
+}
+
+/// Pyro (115 de base, +17,25 de bonus du compte) ne veut que des PV ; chaque rune SPD lui coûte
+/// 30 % de PV. 3 runes SPD donnent 177,25, soit 178 arrondi : sans l'arrondi, il faudrait la rune
+/// SPD du slot 2 (189,25), qui coûte 93 %.
+#[test]
+fn fixed_speed_is_a_combat_speed_minimum() {
+    let monster = "mode = \"glouton\"
+exclus = [\"Veromos\"]
+                   [[monstre]]
+nom = \"Pyro\"
+priorite = 1
+poids = { HP = 1 }
+";
+    let team = "[[equipe]]
+nom = \"e\"
+contenu = \"arene\"
+membres = [\"Pyro\"]
+";
+    let account = account();
+    for toml in [
+        format!(
+            "{monster}speed_tune = [\"Pyro >= 178\"]
+"
+        ),
+        format!(
+            "{monster}{team}speed_tune = [\"Pyro >= 170 + 8\"]
+"
+        ),
+    ] {
+        let config = config::parse(&toml, &account, &bestiary()).unwrap();
+        assert!(config.speed_tunes.is_empty());
+        let result = assign::greedy(&account, &config);
+        let pyro = get(&result, 2);
+        assert_eq!(pyro.criteria.min[Fiche::Spd], Some(178.0), "{toml}");
+        assert_eq!(speed(&account, pyro, &account.monsters[1]), 178.0, "{toml}");
+        assert!(
+            !pyro.runes.iter().any(|id| [12, 22, 52].contains(id)),
+            "{pyro:?}"
+        );
+    }
+
+    let toml = format!(
+        "{monster}speed_tune = [\"Pyro >= Rica\"]
+"
+    );
+    let err = config::parse(&toml, &account, &bestiary()).unwrap_err();
+    assert!(err.contains("seule une vitesse fixe"), "{err}");
+}
+
+#[test]
+fn team_reads_enemies_and_boosts() {
+    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml").unwrap()
+        + "ennemis = [169, 90]
+boosts = [\"Rica -> tous\", \"Pyro -> Rica\"]
+";
+    let config = config::parse(&toml, &account(), &bestiary()).unwrap();
+    let team = &config.teams[0];
+    assert_eq!(
+        (team.name.as_str(), &team.members[..]),
+        ("arene", &[1, 2][..])
+    );
+    assert_eq!(team.enemies, [169, 90]);
+    let boosts: Vec<_> = team.boosts.iter().map(|b| (b.booster, b.target)).collect();
+    assert_eq!(boosts, [(1, None), (2, Some(1))]);
+
+    let bad = toml.replace("\"Pyro -> Rica\"", "\"Pyro -> Lushen\"");
+    let err = config::parse(&bad, &account(), &bestiary()).unwrap_err();
+    assert!(err.contains("Lushen n'est pas membre de l'équipe"), "{err}");
 }
 
 #[test]

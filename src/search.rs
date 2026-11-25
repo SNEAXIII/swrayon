@@ -24,13 +24,13 @@ pub struct Criteria {
     pub slot2: Vec<Stat>,
     pub slot4: Vec<Stat>,
     pub slot6: Vec<Stat>,
-    /// Sur les stats de fiche, indexés par `Fiche`. `Fiche::Spd` porte sur la vitesse de combat.
-    /// `None` = pas de limite.
+    /// Sur les stats de fiche, indexés par `Fiche`. `Fiche::Spd` porte sur la vitesse de combat
+    /// arrondie (`stats::ceil_speed`). `None` = pas de limite.
     pub min: [Option<f64>; 8],
     pub max: [Option<f64>; 8],
     pub weights: Stats,
-    /// Lead SPD en pourcent (24 pour 24 %), 0 sans lead.
-    pub lead_spd_pct: f64,
+    /// Bonus de vitesse en pourcent de la base : bonus du compte plus lead (15 + 24 = 39).
+    pub spd_bonus_pct: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,7 +38,7 @@ pub enum SearchOutcome {
     /// Runes rangées par slot (1 à 6) ; `score` = `stats::score` de la fiche.
     Found { runes: [RuneId; 6], score: f64 },
     /// (stat, demandé, max atteignable) pour chaque minimum inatteignable seul, max sur la même
-    /// échelle que le minimum (vitesse de combat pour `SPD`). Si chaque minimum est atteignable
+    /// échelle que le minimum (vitesse de combat arrondie pour `SPD`). Si chaque minimum est atteignable
     /// seul mais pas tous ensemble, tous les minimums sont listés, avec max ≥ demandé.
     Impossible {
         blocking: Vec<(&'static str, f64, f64)>,
@@ -53,15 +53,27 @@ const NO_BUILD: &str = "aucun build ne respecte les sets, les main stats et les 
 
 pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOutcome {
     let base = stats::fiche_stats(m, &[]);
-    let lead = m.base[Fiche::Spd] * criteria.lead_spd_pct / 100.0;
+    let bonus = m.base[Fiche::Spd] * criteria.spd_bonus_pct / 100.0;
     // Les contraintes deviennent des écarts à la fiche sans runes.
-    let shift = |i: usize| base[i] + if i == Fiche::Spd as usize { lead } else { 0.0 };
-    let bounds = |b: &[Option<f64>; 8]| -> Vec<(usize, f64)> {
+    let shift = |i: usize| base[i] + if i == Fiche::Spd as usize { bonus } else { 0.0 };
+    // La vitesse arrondie x' = ceil(x) : x' ≥ v ⇔ x > ⌈v⌉ − 1, x' ≤ v ⇔ x ≤ ⌊v⌋ (à EPS près,
+    // `ceil_speed` comprise ; la recherche compare à EPS près elle aussi).
+    let spd_lo = |v: f64| stats::ceil_speed(v) - 1.0 + 3.0 * EPS;
+    let spd_hi = |v: f64| (v + EPS).floor();
+    let bounds = |b: &[Option<f64>; 8], spd: &dyn Fn(f64) -> f64| -> Vec<(usize, f64)> {
         (0..8)
-            .filter_map(|i| b[i].map(|v| (i, v - shift(i))))
+            .filter_map(|i| {
+                b[i].map(|v| {
+                    let v = if i == Fiche::Spd as usize { spd(v) } else { v };
+                    (i, v - shift(i))
+                })
+            })
             .collect()
     };
-    let (lo, hi) = (bounds(&criteria.min), bounds(&criteria.max));
+    let (lo, hi) = (
+        bounds(&criteria.min, &spd_lo),
+        bounds(&criteria.max, &spd_hi),
+    );
     let weights = criteria.weights;
 
     let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
@@ -96,7 +108,13 @@ pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOut
                 reason: NO_BUILD.into(),
             };
         };
-        all.push((Fiche::ALL[i].name(), requested, shift(i) + value));
+        let max = shift(i) + value;
+        let max = if i == Fiche::Spd as usize {
+            stats::ceil_speed(max)
+        } else {
+            max
+        };
+        all.push((Fiche::ALL[i].name(), requested, max));
     }
     let blocking: Vec<_> = all.iter().copied().filter(|b| b.2 < b.1 - EPS).collect();
     SearchOutcome::Impossible {

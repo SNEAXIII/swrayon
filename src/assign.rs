@@ -14,7 +14,7 @@ pub struct Assignment {
     pub unit_id: u64,
     pub name: String,
     pub outcome: SearchOutcome,
-    /// Critères passés à `best_build`, speed tunes compris (`lead_spd_pct` y est). Après
+    /// Critères passés à `best_build`, speed tunes compris (`spd_bonus_pct` y est). Après
     /// `balance`, les bornes SPD des speed tunes sont celles du glouton (les tunes sont
     /// revérifiés sur les vitesses réelles, pas sur ces bornes).
     pub criteria: Criteria,
@@ -22,9 +22,12 @@ pub struct Assignment {
     pub runes: Vec<RuneId>,
 }
 
-/// Vitesse de combat : SPD de fiche (runes projetées, sets) plus le lead.
-pub fn combat_speed(m: &Monster, runes: &[&Rune], lead_pct: f64) -> f64 {
-    stats::fiche_stats(m, runes)[Fiche::Spd] + m.base[Fiche::Spd] * lead_pct / 100.0
+/// Vitesse de combat : `ceil(SPD de fiche (runes projetées, sets) + base × bonus / 100)`, où
+/// `bonus_pct` est le bonus du compte plus le lead.
+pub fn combat_speed(m: &Monster, runes: &[&Rune], bonus_pct: f64) -> f64 {
+    stats::ceil_speed(
+        stats::fiche_stats(m, runes)[Fiche::Spd] + m.base[Fiche::Spd] * bonus_pct / 100.0,
+    )
 }
 
 /// Runes `upgrade >= seuil`, hors runes des monstres exclus.
@@ -81,7 +84,7 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
         pool.retain(|r| !runes.contains(&r.id));
         taken.extend(&runes);
         let worn: Vec<&Rune> = runes.iter().map(|id| by_id[id]).collect();
-        speeds.insert(m.unit_id, combat_speed(m, &worn, criteria.lead_spd_pct));
+        speeds.insert(m.unit_id, combat_speed(m, &worn, criteria.spd_bonus_pct));
 
         out.push(Assignment {
             unit_id: m.unit_id,
@@ -158,7 +161,7 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
         .map(|a| {
             let worn: Vec<&Rune> = a.runes.iter().map(|id| by_id[id]).collect();
             let m = &target(a.unit_id).monster;
-            (a.unit_id, combat_speed(m, &worn, a.criteria.lead_spd_pct))
+            (a.unit_id, combat_speed(m, &worn, a.criteria.spd_bonus_pct))
         })
         .collect();
     let holds = |st: &SpeedTune, speeds: &HashMap<u64, f64>| {
@@ -248,7 +251,9 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
 /// ses seules 6 runes, pour garder les règles au même endroit.
 fn evaluate(m: &Monster, c: &search::Criteria, build: &[&Rune; 6]) -> Option<(f64, f64)> {
     match search::best_build(m, build, c) {
-        SearchOutcome::Found { score, .. } => Some((score, combat_speed(m, build, c.lead_spd_pct))),
+        SearchOutcome::Found { score, .. } => {
+            Some((score, combat_speed(m, build, c.spd_bonus_pct)))
+        }
         _ => None,
     }
 }

@@ -40,6 +40,27 @@ pub struct Config {
     pub targets: Vec<Target>,
     /// Speed tunes de toutes les équipes, dans l'ordre du fichier.
     pub speed_tunes: Vec<SpeedTune>,
+    /// Dans l'ordre du fichier.
+    pub teams: Vec<Team>,
+}
+
+/// Une `[[equipe]]` résolue, pour le simulateur de tours.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Team {
+    pub name: String,
+    /// `unit_id` dans l'ordre du TOML : la position à gauche dans le jeu.
+    pub members: Vec<u64>,
+    /// Vitesses de combat des ennemis, dans l'ordre du TOML.
+    pub enemies: Vec<u32>,
+    pub boosts: Vec<Boost>,
+}
+
+/// Full boost (+100 %) que `booster` donne à chacun de ses tours.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Boost {
+    pub booster: u64,
+    /// `None` : tous les autres membres de l'équipe.
+    pub target: Option<u64>,
 }
 
 /// Un `[[monstre]]` résolu.
@@ -49,8 +70,9 @@ pub struct Target {
     /// Nom du bestiaire.
     pub name: String,
     pub priority: i64,
-    /// Critères hors speed tune : `lead_spd_pct` posé, et `min`/`max` de `SPD` sur la vitesse
-    /// de combat (le min/max de fiche du TOML plus le lead, `ticks_max` compris).
+    /// Critères hors speed tune entre monstres : `spd_bonus_pct` posé, et `min`/`max` de `SPD`
+    /// sur la vitesse de combat (le min/max de fiche du TOML plus le bonus et le lead,
+    /// `ticks_max` et vitesses fixes compris).
     pub criteria: Criteria,
 }
 
@@ -67,6 +89,8 @@ pub struct SpeedTune {
 struct RawConfig {
     #[serde(default = "default_threshold")]
     seuil_amelioration: u8,
+    #[serde(default = "default_speed_bonus")]
+    bonus_vitesse: f64,
     mode: Mode,
     #[serde(default)]
     exclus: Vec<String>,
@@ -78,6 +102,11 @@ struct RawConfig {
 
 fn default_threshold() -> u8 {
     12
+}
+
+// ponytail: bonus de vitesse du compte fixe (15 % par défaut, réglable), pas lu dans l'export.
+fn default_speed_bonus() -> f64 {
+    15.0
 }
 
 #[derive(Deserialize)]
@@ -101,6 +130,9 @@ struct RawMonster {
     #[serde(default)]
     poids: BTreeMap<String, f64>,
     ticks_max: Option<u32>,
+    /// Vitesses fixes seulement : « Nom >= 170 ».
+    #[serde(default)]
+    speed_tune: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +144,10 @@ struct RawTeam {
     membres: Vec<String>,
     #[serde(default)]
     speed_tune: Vec<String>,
+    #[serde(default)]
+    ennemis: Vec<u32>,
+    #[serde(default)]
+    boosts: Vec<String>,
 }
 
 pub fn load(
@@ -154,13 +190,37 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                 .to_string(),
             monster,
             priority: r.priorite,
-            criteria: criteria(r).map_err(|e| format!("[[monstre]] {} : {e}", r.nom))?,
+            criteria: Criteria {
+                spd_bonus_pct: raw.bonus_vitesse,
+                ..criteria(r).map_err(|e| format!("[[monstre]] {} : {e}", r.nom))?
+            },
         });
+    }
+
+    // Vitesses fixes (index dans `targets`, vitesse de combat), posées après la conversion des
+    // min/max de fiche.
+    let mut fixed: Vec<(usize, f64)> = Vec::new();
+    for (i, r) in raw.monstre.iter().enumerate() {
+        for text in &r.speed_tune {
+            let speed = parse_speed_tune(text)
+                .filter(|(a, _, _)| a.eq_ignore_ascii_case(r.nom.trim()))
+                .and_then(|(_, b, gap)| fixed_speed(b, gap))
+                .ok_or_else(|| {
+                    format!(
+                        "[[monstre]] {} : speed tune « {text} » : seule une vitesse fixe \
+                         (« {} >= 170 ») va ici ; entre deux monstres, il va dans [[equipe]]",
+                        r.nom,
+                        r.nom.trim()
+                    )
+                })?;
+            fixed.push((i, speed));
+        }
     }
 
     // Équipe de chaque `[[monstre]]`, index dans `raw.equipe`.
     let mut team_of: Vec<Option<usize>> = vec![None; targets.len()];
     let mut speed_tunes = Vec::new();
+    let mut teams = Vec::with_capacity(raw.equipe.len());
     for (ti, r) in raw.equipe.iter().enumerate() {
         let ctx = |e: String| format!("[[equipe]] {} : {e}", r.nom);
         let member = |name: &str| {
@@ -200,7 +260,7 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
             if let Some(skill) = bestiary.lead(lead_monster.master_id) {
                 for &i in &members {
                     let pct = lead_spd_pct(skill, r.contenu, targets[i].monster.element);
-                    targets[i].criteria.lead_spd_pct = pct;
+                    targets[i].criteria.spd_bonus_pct += pct;
                 }
             }
         }
@@ -211,7 +271,12 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                     "speed tune « {text} » illisible (attendu : « A >= B » ou « A >= B + 3 »)"
                 ))
             })?;
-            let (a, b) = (in_team(a)?, in_team(b)?);
+            let a = in_team(a)?;
+            if let Some(speed) = fixed_speed(b, gap) {
+                fixed.push((a, speed));
+                continue;
+            }
+            let b = in_team(b)?;
             if a == b {
                 return Err(ctx(format!(
                     "speed tune « {text} » : un monstre contre lui-même"
@@ -223,17 +288,46 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
                 gap: gap as f64,
             });
         }
+
+        let unit = |i: usize| targets[i].monster.unit_id;
+        let mut boosts = Vec::with_capacity(r.boosts.len());
+        for text in &r.boosts {
+            let (a, b) = text.split_once(" -> ").ok_or_else(|| {
+                ctx(format!(
+                    "boost « {text} » illisible (attendu : « A -> B » ou « A -> tous »)"
+                ))
+            })?;
+            let target = if b.trim().eq_ignore_ascii_case("tous") {
+                None
+            } else {
+                Some(unit(in_team(b)?))
+            };
+            boosts.push(Boost {
+                booster: unit(in_team(a)?),
+                target,
+            });
+        }
+        teams.push(Team {
+            name: r.nom.clone(),
+            members: members.iter().map(|&i| unit(i)).collect(),
+            enemies: r.ennemis.clone(),
+            boosts,
+        });
     }
 
-    // Min/max SPD du TOML sur la fiche → vitesse de combat ; `ticks_max` en est un minimum.
+    // Min/max SPD du TOML sur la fiche → vitesse de combat ; `ticks_max` et les vitesses fixes
+    // en sont des minimums.
     for (t, r) in targets.iter_mut().zip(&raw.monstre) {
         let c = &mut t.criteria;
-        let lead = t.monster.base[Fiche::Spd] * c.lead_spd_pct / 100.0;
-        c.min[Fiche::Spd] = c.min[Fiche::Spd].map(|v| v + lead);
-        c.max[Fiche::Spd] = c.max[Fiche::Spd].map(|v| v + lead);
+        let bonus = t.monster.base[Fiche::Spd] * c.spd_bonus_pct / 100.0;
+        c.min[Fiche::Spd] = c.min[Fiche::Spd].map(|v| v + bonus);
+        c.max[Fiche::Spd] = c.max[Fiche::Spd].map(|v| v + bonus);
         if let Some(n) = r.ticks_max {
             tighten_min(c, stats::min_speed_for_ticks(n) as f64);
         }
+    }
+    for (i, speed) in fixed {
+        tighten_min(&mut targets[i].criteria, speed);
     }
 
     Ok(Config {
@@ -242,6 +336,7 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
         excluded,
         targets,
         speed_tunes,
+        teams,
     })
 }
 
@@ -295,7 +390,7 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
         min: bounds(&r.min)?,
         max: bounds(&r.max)?,
         weights: stats::stats_from_names(r.poids.iter().map(|(k, &v)| (k.as_str(), v)))?,
-        lead_spd_pct: 0.0,
+        spd_bonus_pct: 0.0,
     })
 }
 
@@ -384,6 +479,11 @@ pub fn lead_spd_pct(lead: &crate::bestiary::Lead, content: Content, element: u8)
     } else {
         0.0
     }
+}
+
+/// Droite d'un speed tune lue comme une vitesse de combat fixe (« A >= 170 »), écart compris.
+fn fixed_speed(right: &str, gap: u32) -> Option<f64> {
+    right.parse::<u32>().ok().map(|v| v as f64 + gap as f64)
 }
 
 /// `^(.+?) >= (.+?)(?: \+ (\d+))?$` sans dépendance regex.

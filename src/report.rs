@@ -7,17 +7,28 @@ use serde::Serialize;
 
 use crate::assign::{self, Assignment};
 use crate::bestiary::Bestiary;
+use crate::config::Team;
 use crate::export::{Account, Rune, Stat};
 use crate::search::SearchOutcome;
 use crate::stats::{self, Fiche, Stats};
+use crate::turns::{self, TurnOrder};
 
 #[derive(Debug, Serialize)]
 pub struct Report {
     /// Dans l'ordre de traitement (priorité).
     pub monsters: Vec<MonsterReport>,
+    /// Ordre des tours de chaque équipe, dans l'ordre du fichier.
+    pub teams: Vec<TeamReport>,
     pub donors: Vec<Donor>,
     /// Somme des coûts de retrait des monstres.
     pub removal_cost: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TeamReport {
+    pub name: String,
+    #[serde(flatten)]
+    pub order: TurnOrder,
 }
 
 #[derive(Debug, Serialize)]
@@ -181,7 +192,12 @@ pub fn impossible_text(blocking: &[(&str, f64, f64)]) -> String {
     parts.join(", ")
 }
 
-pub fn build(account: &Account, bestiary: &Bestiary, assignments: &[Assignment]) -> Report {
+pub fn build(
+    account: &Account,
+    bestiary: &Bestiary,
+    teams: &[Team],
+    assignments: &[Assignment],
+) -> Report {
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let monster = |unit_id: u64| account.monsters.iter().find(|m| m.unit_id == unit_id);
     let name = |unit_id: u64| {
@@ -236,7 +252,7 @@ pub fn build(account: &Account, bestiary: &Bestiary, assignments: &[Assignment])
             .collect();
 
         let fiche = stats::fiche_stats(m, &worn);
-        let speed = assign::combat_speed(m, &worn, a.criteria.lead_spd_pct);
+        let speed = assign::combat_speed(m, &worn, a.criteria.spd_bonus_pct);
         monsters.push(MonsterReport {
             unit_id: a.unit_id,
             name: a.name.clone(),
@@ -266,9 +282,30 @@ pub fn build(account: &Account, bestiary: &Bestiary, assignments: &[Assignment])
         })
         .collect();
     donors.sort_by(|a, b| b.runes.cmp(&a.runes).then_with(|| a.name.cmp(&b.name)));
+    let teams = teams
+        .iter()
+        .map(|t| {
+            let speeds: Vec<(String, u32)> = t
+                .members
+                .iter()
+                .map(|&u| {
+                    let m = monsters
+                        .iter()
+                        .find(|m| m.unit_id == u)
+                        .expect("membre d'équipe présent dans la répartition");
+                    (m.name.clone(), m.combat_speed as u32)
+                })
+                .collect();
+            TeamReport {
+                name: t.name.clone(),
+                order: turns::simulate(t, &speeds),
+            }
+        })
+        .collect();
     Report {
         removal_cost: monsters.iter().map(|m| m.removal_cost).sum(),
         monsters,
+        teams,
         donors,
     }
 }
@@ -332,6 +369,21 @@ pub fn render(report: &Report) -> String {
                 r.origin,
                 tips.join(" · ")
             );
+        }
+        out.push('\n');
+    }
+    for t in &report.teams {
+        let turns: Vec<String> = t
+            .order
+            .turns
+            .iter()
+            .map(|(tick, name)| format!("{name} ({tick})"))
+            .collect();
+        let _ = writeln!(out, "== Équipe {}", t.name);
+        let _ = writeln!(out, "   Ordre des tours (tick) : {}", turns.join(", "));
+        match &t.order.cut {
+            Some(cut) => _ = writeln!(out, "   Cut : {cut}"),
+            None => out.push_str("   Aucun cut\n"),
         }
         out.push('\n');
     }

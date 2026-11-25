@@ -261,6 +261,14 @@ pub fn efficiency(m: &Monster, runes: &[&Rune], weights: &Stats) -> f64 {
     if max > 0.0 { got / max } else { 0.0 }
 }
 
+/// Vitesse de combat arrondie au-dessus, sans compter le bruit de flottant (1e-9) : 170,000…1
+/// reste 170.
+pub fn ceil_speed(x: f64) -> f64 {
+    (x - 1e-9).ceil()
+}
+
+/// Ticks pour remplir la barre, sur une vitesse de combat (déjà arrondie).
+// ponytail: tick à 7 % pour tous les contenus ; faux en raid (4,5 %) et en RTA (1,5 %).
 pub fn ticks(speed: f64) -> u32 {
     (100.0 / (0.07 * speed)).ceil() as u32
 }

@@ -37,7 +37,12 @@ fn run(args: &[String]) -> Result<(), String> {
     let account = export::load(&export_path)?;
     let bestiary = Bestiary::load(BESTIARY)?;
     let config = config::load(criteria_path, &account, &bestiary)?;
-    let report = report::build(&account, &bestiary, &assign::run(&account, &config));
+    let report = report::build(
+        &account,
+        &bestiary,
+        &config.teams,
+        &assign::run(&account, &config),
+    );
     print!("{}", report::render(&report));
 
     let out = std::path::Path::new(criteria_path).with_file_name("resultat.json");

@@ -88,7 +88,7 @@ fn removal_cost_with_donor_and_internal_swap() {
         found(1, "Alpha", vec![21, 32, 40]),
         found(2, "Bravo", vec![11]),
     ];
-    let r = report::build(&account, &bestiary(), &assignments);
+    let r = report::build(&account, &bestiary(), &[], &assignments);
 
     // Alpha perd 11 (50 000) et 12 (25 000), prend 32 à Charlie (10 000) ; 21 compte chez Bravo.
     assert_eq!(r.monsters[0].removal_cost, 85_000);
@@ -176,7 +176,7 @@ fn impossible_line() {
     a.outcome = SearchOutcome::Impossible {
         blocking: vec![("SPD", 287.0, 279.0)],
     };
-    let text = report::render(&report::build(&account, &bestiary(), &[a]));
+    let text = report::render(&report::build(&account, &bestiary(), &[], &[a]));
     assert!(
         text.contains("Impossible : SPD ≥ 287 demandé, 279 max"),
         "{text}"

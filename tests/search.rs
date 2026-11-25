@@ -69,13 +69,13 @@ fn fixture(seed: u64) -> Vec<Rune> {
     out
 }
 
+/// Stat de fiche ; pour `SPD`, la vitesse de combat arrondie.
 fn value(m: &Monster, fiche: &Stats, c: &Criteria, f: Fiche) -> f64 {
-    fiche[f]
-        + if f == Fiche::Spd {
-            m.base[Fiche::Spd] * c.lead_spd_pct / 100.0
-        } else {
-            0.0
-        }
+    if f == Fiche::Spd {
+        stats::ceil_speed(fiche[f] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0)
+    } else {
+        fiche[f]
+    }
 }
 
 /// Le build respecte-t-il les critères ? `with_min = false` ignore les minimums.
@@ -145,7 +145,26 @@ fn criteria_cases() -> Vec<Criteria> {
     let mut min_spd_cd = [None; 8];
     min_spd_cd[Fiche::Spd] = Some(150.0);
     min_spd_cd[Fiche::Cd] = Some(110.0);
+    // Bornes fractionnaires (min/max de fiche plus un lead), avec 24,5 % de bonus : les vitesses
+    // tombent sur x,5. Max 200,6 : 200,5 ne passe pas (201). Min 155,6 sans poids SPD, pour qu'il
+    // morde : 155,5 passe (156).
+    let mut max_frac = [None; 8];
+    max_frac[Fiche::Spd] = Some(200.6);
+    let mut min_frac = [None; 8];
+    min_frac[Fiche::Spd] = Some(155.6);
     vec![
+        Criteria {
+            weights: w,
+            max: max_frac,
+            spd_bonus_pct: 24.5,
+            ..Default::default()
+        },
+        Criteria {
+            weights: stats::stats_from_names([("HP", 1.0), ("CD", 1.0)]).unwrap(),
+            min: min_frac,
+            spd_bonus_pct: 24.5,
+            ..Default::default()
+        },
         Criteria {
             weights: w,
             ..Default::default()
@@ -162,7 +181,7 @@ fn criteria_cases() -> Vec<Criteria> {
             weights: w,
             min: min_spd_hp,
             max: max_spd,
-            lead_spd_pct: 24.0,
+            spd_bonus_pct: 24.5, // vitesse fractionnaire avant arrondi
             ..Default::default()
         },
         Criteria {
