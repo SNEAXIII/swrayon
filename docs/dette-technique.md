@@ -22,7 +22,7 @@ y compris ce qui n'est pas encore codé.
 | `negliger` : ses runes en place sont gardées d'avance si elles passent ses critères et laissent une issue à son équipe | sa vitesse fixée peut écarter une meilleure solution qui l'aurait reruné | si un monstre négligé bloque son équipe |
 | Égalités départagées par l'ordre d'exploration (2e passe) | quand beaucoup de builds sont à égalité (vitesse coincée entre deux speed tunes), prouver qu'aucune branche placée avant n'en contient coûte cher : Teon en GB12, ~5 s sur 16 threads | si une team passe la minute ; une borne plus fine sur les sommes de SPD |
 | Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
-| Score : pas d'EHP ni de dégâts d'un skill comme objectif, seulement comme minimums ([fiche](ehp-degats.md)) | un produit de stats n'est pas additif rune par rune | si maximiser l'E.HP ou les dégâts devient le besoin |
+| Poids sur `EHP`, `EHP_D` et `DMG` : borne du score = part additive + stat dérivée sur les max atteignables ([fiche](ehp-degats.md)) | borne lâche, moins de coupes | si un monstre pondéré en E.HP ou en dégâts ralentit nettement |
 | Dégâts : ni élément, ni buffs, ni subs d'artefact de dégâts ; 3 % des skills non gérés (PV courants, dés…) | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
 | Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
 

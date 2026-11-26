@@ -2,8 +2,9 @@
 
 [← README](../README.md)
 
-> Statut : **décidé** le 2026-11-26. Trois nouveaux minimums par monstre : dégâts d'un skill en
-> coup critique, E.HP et E.HP D. La cible est déclarée par équipe.
+> Statut : **décidé** le 2026-11-26. Trois stats dérivées par monstre : dégâts d'un skill en coup
+> critique (`DMG`), `EHP` et `EHP_D`. Chacune prend un minimum et un poids dans le score. La cible
+> est déclarée par équipe.
 
 Critère : un minimum de dégâts doit pouvoir écarter un build, y compris pour un skill qui ne tape
 pas sur l'ATK : Luna S3 et Shamann S2 tapent sur les PV max de la cible, d'autres skills tapent sur
@@ -33,17 +34,34 @@ les PV, la DEF ou la SPD du monstre.
 
 | Sujet | Choix |
 |---|---|
-| Critères du monstre | ★ un skill (1, 2 ou 3) et un minimum de dégâts ; des minimums `ehp` et `ehp_d` |
+| Critères du monstre | ★ un skill (1, 2 ou 3) pour `DMG` ; `DMG`, `EHP` et `EHP_D` prennent `min` et `poids`, comme les 8 stats de fiche |
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
 | Stats utilisées | ★ stats de combat, lead de l'équipe compris, comme pour la vitesse. Les minimums de fiche restent sans lead |
 | Crit | ★ coup critique uniquement |
 | E.HP | ★ formule du jeu, avec et sans défense cassée |
 
-Pour la recherche, tous les coefficients sont positifs sur les stats du monstre, et les
-soustractions ne portent que sur la cible. Les dégâts croissent donc avec chaque stat, et la
-borne actuelle (le max atteignable de chaque stat) majore aussi les dégâts : le minimum élague
-sans nouvelle structure.
+## Dans le score
+
+`DMG`, `EHP` et `EHP_D` se comptent en rolls, comme les stats de fiche (voir [score](score.md)) :
+**1 roll = +8 % de leur valeur sans runes** (base et artefacts), comme 1 roll de PV% ou d'ATK%.
+
+`score = Σ poids(stat) × rolls(stat)`, sur les 8 stats de fiche et les 3 stats dérivées. Un roll
+de PV% seul donne donc environ 1 roll d'E.HP. Avec `poids EHP = 1`, une rune PV% sur un monstre
+riche en DEF vaut plus qu'une rune DEF% sur un monstre sans PV : c'est la synergie que les poids
+séparés de PV et de DEF ne voient pas.
+
+## Recherche
+
+Tous les coefficients sont positifs sur les stats du monstre, et les soustractions ne portent
+que sur la cible. Les trois stats dérivées croissent donc avec chaque stat.
+
+- **Minimum** : la stat dérivée calculée sur le max atteignable de chaque stat la majore. Si même
+  cette valeur reste sous le minimum, on coupe la branche, sans nouvelle structure.
+- **Poids** : le score n'est plus une somme rune par rune. La borne du score devient : la part
+  additive, plus la stat dérivée calculée sur les max atteignables. Elle reste juste, mais elle
+  est plus lâche, parce que le max de PV et le max de DEF ne vont pas ensemble. On coupe donc
+  moins de branches. À mesurer sur GB12 ; si c'est trop lent, il faudra resserrer la borne.
 
 Couverture : 4 051 skills SWARFARM ont une formule, et 3 930 (97 %) n'utilisent que les
 variables ci-dessus. Les autres (PV courants, nombre d'alliés, dés…) sont signalés comme non
