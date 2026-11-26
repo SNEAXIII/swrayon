@@ -68,6 +68,14 @@ fn runes_owner_and_subs() {
 }
 
 #[test]
+fn value_text_marks_percent_stats() {
+    assert_eq!(Stat::Spd.value_text(42.0), "SPD +42");
+    assert_eq!(Stat::AtkPct.value_text(14.0), "ATK +14 %");
+    assert_eq!(Stat::Cr.value_text(12.0), "CR +12 %");
+    assert_eq!(Stat::Hp.value_text(210.0), "HP +210");
+}
+
+#[test]
 fn missing_file_is_an_error() {
     assert!(export::load("tests/fixtures/absent.json").is_err());
 }

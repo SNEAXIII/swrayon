@@ -22,7 +22,8 @@ légendaire 6★.
 ## Score
 
 `score = Σ poids(stat) × rolls(stat)`. Seules les stats choisies dans les critères du monstre ont un
-poids. Toutes les autres comptent **zéro**, quelle que soit leur valeur.
+poids. `DMG`, `EHP` et `EHP_D` prennent aussi un poids, avec 1 roll = +8 % de leur valeur sans
+runes ([fiche](ehp-degats.md)). Toutes les autres comptent **zéro**, quelle que soit leur valeur.
 
 **Efficacité** affichée : le score du build divisé par le score maximum théorique, c'est-à-dire
 6 runes dont toutes les substats seraient des rolls max sur les stats pondérées. C'est un repère pour

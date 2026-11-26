@@ -133,7 +133,7 @@ fn speed(account: &Account, a: &Assignment, m: &Monster) -> f64 {
         .iter()
         .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
         .collect();
-    stats::fiche_stats(m, &runes)[Fiche::Spd] + m.base[Fiche::Spd] * 0.24
+    assign::combat_speed(m, &runes, &a.criteria)
 }
 
 #[test]
@@ -152,14 +152,16 @@ fn priority_monster_gets_contested_rune() {
 fn speed_tune_holds_on_combat_speed_with_lead() {
     let (account, config, result) = run();
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
-    assert_eq!(rica.criteria.lead_spd_pct, 24.0);
-    assert_eq!(pyro.criteria.lead_spd_pct, 24.0);
-    assert_eq!(get(&result, 3).criteria.lead_spd_pct, 0.0);
+    // Bonus du compte (15 % par défaut) plus le lead.
+    assert_eq!(rica.criteria.spd_bonus_pct, 39.0);
+    assert_eq!(pyro.criteria.spd_bonus_pct, 39.0);
+    assert_eq!(get(&result, 3).criteria.spd_bonus_pct, 15.0);
 
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
-    assert_eq!(rica_speed, 266.0);
-    assert_eq!(pyro.criteria.min[Fiche::Spd], Some(269.0));
+    // 100 × 1,39 + 142 de runes.
+    assert_eq!(rica_speed, 281.0);
+    assert_eq!(pyro.criteria.min[Fiche::Spd], Some(284.0));
     assert!(
         pyro_speed >= rica_speed + 3.0,
         "{pyro_speed} < {rica_speed} + 3"
@@ -240,14 +242,83 @@ speed_tune = ["Rica >= Pyro + 3"]
     );
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
-    assert_eq!(rica_speed, 266.0);
+    assert_eq!(rica_speed, 281.0);
     assert_eq!(pyro.criteria.max[Fiche::Spd], Some(rica_speed - 3.0));
     assert!(
         rica_speed >= pyro_speed + 3.0,
         "{rica_speed} < {pyro_speed} + 3"
     );
-    // Sans le max, Pyro (poids SPD, 115 de base) aurait atteint 274,6.
-    assert!(pyro_speed < 274.0, "{pyro_speed}");
+    // Sans le max, Pyro (poids SPD, 115 de base) aurait atteint ceil(291,85).
+    assert!(pyro_speed < 291.0, "{pyro_speed}");
+}
+
+/// Pyro (115 de base, +17,25 de bonus du compte) ne veut que des PV ; chaque rune SPD lui coûte
+/// 30 % de PV. 3 runes SPD donnent 177,25, soit 178 arrondi : sans l'arrondi, il faudrait la rune
+/// SPD du slot 2 (189,25), qui coûte 93 %.
+#[test]
+fn fixed_speed_is_a_combat_speed_minimum() {
+    let monster = "mode = \"glouton\"
+exclus = [\"Veromos\"]
+                   [[monstre]]
+nom = \"Pyro\"
+priorite = 1
+poids = { HP = 1 }
+";
+    let team = "[[equipe]]
+nom = \"e\"
+contenu = \"arene\"
+membres = [\"Pyro\"]
+";
+    let account = account();
+    for toml in [
+        format!(
+            "{monster}speed_tune = [\"Pyro >= 178\"]
+"
+        ),
+        format!(
+            "{monster}{team}speed_tune = [\"Pyro >= 170 + 8\"]
+"
+        ),
+    ] {
+        let config = config::parse(&toml, &account, &bestiary()).unwrap();
+        assert!(config.speed_tunes.is_empty());
+        let result = assign::greedy(&account, &config);
+        let pyro = get(&result, 2);
+        assert_eq!(pyro.criteria.min[Fiche::Spd], Some(178.0), "{toml}");
+        assert_eq!(speed(&account, pyro, &account.monsters[1]), 178.0, "{toml}");
+        assert!(
+            !pyro.runes.iter().any(|id| [12, 22, 52].contains(id)),
+            "{pyro:?}"
+        );
+    }
+
+    let toml = format!(
+        "{monster}speed_tune = [\"Pyro >= Rica\"]
+"
+    );
+    let err = config::parse(&toml, &account, &bestiary()).unwrap_err();
+    assert!(err.contains("seule une vitesse fixe"), "{err}");
+}
+
+#[test]
+fn team_reads_enemies_and_boosts() {
+    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml").unwrap()
+        + "ennemis = [169, 90]
+boosts = [\"Rica -> tous\", \"Pyro -> Rica\"]
+";
+    let config = config::parse(&toml, &account(), &bestiary()).unwrap();
+    let team = &config.teams[0];
+    assert_eq!(
+        (team.name.as_str(), &team.members[..]),
+        ("arene", &[1, 2][..])
+    );
+    assert_eq!(team.enemies, [169, 90]);
+    let boosts: Vec<_> = team.boosts.iter().map(|b| (b.booster, b.target)).collect();
+    assert_eq!(boosts, [(1, None), (2, Some(1))]);
+
+    let bad = toml.replace("\"Pyro -> Rica\"", "\"Pyro -> Lushen\"");
+    let err = config::parse(&bad, &account(), &bestiary()).unwrap_err();
+    assert!(err.contains("Lushen n'est pas membre de l'équipe"), "{err}");
 }
 
 #[test]
@@ -318,7 +389,7 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
             };
             stats::score(
                 &t.monster,
-                &stats::fiche_stats(&t.monster, &runes_of(account, a)),
+                &search::fiche(&t.monster, &runes_of(account, a), &t.criteria),
                 &t.criteria.weights,
             ) / solo
         })
@@ -350,7 +421,12 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
             continue;
         };
         let own = runes_of(account, a);
-        match search::best_build(&t.monster, &own, &t.criteria) {
+        // Les poids de la recherche : −1 partout pour un `negliger`.
+        let c = search::Criteria {
+            weights: a.criteria.weights,
+            ..t.criteria.clone()
+        };
+        match search::best_build(&t.monster, &own, &c) {
             SearchOutcome::Found { score: s, .. } => assert!((s - score).abs() < 1e-9, "{a:?}"),
             other => panic!("{} hors critères : {other:?}", a.name),
         }
@@ -373,13 +449,14 @@ fn balance_raises_second_monster_without_breaking_criteria() {
     // Rica garde juste assez de runes PV pour son minimum, et prend la Violent libre.
     let rica = get(&balanced, 1);
     assert!(
-        stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica))[Fiche::Hp] >= 18500.0
+        stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica), None)[Fiche::Hp]
+            >= 18500.0
     );
     assert!(rica.runes.contains(&31), "{rica:?}");
 }
 
 #[test]
-fn glouton_mode_leaves_greedy_unchanged() {
+fn glouton_alias_matches_greedy_without_conflict() {
     let (account, config) = balance_case("glouton");
     let greedy = assign::greedy(&account, &config);
     let result = assign::run(&account, &config);
@@ -413,4 +490,353 @@ fn balance_keeps_speed_tunes() {
         pyro_speed >= rica_speed + 3.0,
         "{pyro_speed} < {rica_speed} + 3"
     );
+}
+
+#[test]
+fn speed_tune_without_gap_follows_position() {
+    // Rica est à gauche de Pyro : à vitesse égale, Rica joue d'abord.
+    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml")
+        .unwrap()
+        .replace(
+            "speed_tune = [\"Pyro >= Rica + 3\"]",
+            "speed_tune = [\"Rica >= Pyro\", \"Pyro >= Rica\", \"Pyro >= Rica + 0\"]",
+        );
+    let config = config::parse(&toml, &account(), &bestiary()).unwrap();
+    let tunes: Vec<_> = config
+        .speed_tunes
+        .iter()
+        .map(|st| (st.faster, st.slower, st.gap))
+        .collect();
+    assert_eq!(tunes, [(1, 2, 0.0), (2, 1, 1.0), (2, 1, 0.0)]);
+}
+
+#[test]
+fn current_runes_without_search() {
+    let toml = "mode = \"glouton\"
+[[monstre]]
+nom = \"Veromos\"
+priorite = 1
+poids = { SPD = 1 }
+[[monstre]]
+nom = \"Rica\"
+priorite = 2
+";
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::current(&account, &config);
+    let veromos = get(&result, 4);
+    assert_eq!(veromos.runes, [41, 42, 43, 44, 45, 46]);
+    assert!(
+        matches!(veromos.outcome, SearchOutcome::Found { runes, .. } if runes == [41, 42, 43, 44, 45, 46])
+    );
+    assert_eq!(
+        get(&result, 1).outcome,
+        SearchOutcome::NoBuild {
+            reason: "0 runes en place sur 6".into()
+        }
+    );
+
+    let r = swrayon::report::build(&account, &bestiary(), &config.teams, &result);
+    assert_eq!(r.removal_cost, 0);
+    assert!(r.donors.is_empty());
+    assert!(
+        r.monsters[0]
+            .runes
+            .iter()
+            .all(|r| r.origin == "déjà en place")
+    );
+}
+
+#[test]
+fn intangible_is_not_a_requested_set() {
+    let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\nsets = [[\"Intangible\"]]\n";
+    let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
+    assert!(err.contains("Intangible ne se demande pas"), "{err}");
+}
+
+/// Rica (n°1, poids SPD) prend en glouton la rune 52 (slot 2, SPD +25) ; Pyro (n°2) ne tient
+/// plus alors ses 270 de vitesse, qui la demandent (275 avec, 265 sans). En priorité, Rica
+/// prend une rune SPD moins bonne et Pyro passe.
+#[test]
+fn priority_backtracks_where_greedy_leaves_the_second_impossible() {
+    let toml = r#"
+exclus = ["Veromos"]
+[[monstre]]
+nom = "Rica"
+priorite = 1
+poids = { SPD = 1 }
+[[monstre]]
+nom = "Pyro"
+priorite = 2
+poids = { HP = 1 }
+speed_tune = ["Pyro >= 270"]
+"#;
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let greedy = assign::greedy(&account, &config);
+    assert!(
+        matches!(get(&greedy, 2).outcome, SearchOutcome::Impossible { .. }),
+        "{:?}",
+        get(&greedy, 2)
+    );
+    let SearchOutcome::Found { score: alone, .. } = get(&greedy, 1).outcome else {
+        panic!("Rica sans build en glouton");
+    };
+
+    let result = assign::run(&account, &config);
+    assert_valid(&account, &config, &result);
+    let (rica, pyro) = (get(&result, 1), get(&result, 2));
+    let SearchOutcome::Found { score, .. } = rica.outcome else {
+        panic!("{rica:?}");
+    };
+    assert!(score < alone - 1e-9, "{score} vs {alone}");
+    assert!(
+        matches!(pyro.outcome, SearchOutcome::Found { .. }),
+        "{pyro:?}"
+    );
+    assert!(pyro.runes.contains(&52), "{pyro:?}");
+    assert!(speed(&account, pyro, &account.monsters[1]) >= 270.0);
+}
+
+/// Même conflit, avec Lushen (poids PV) entre les deux : les builds de Rica qui prennent la
+/// rune 52 laissent Pyro sans build. La vérification en avance les rejette sans faire chercher
+/// Lushen, qui n'essaie qu'un build ; le résultat reste l'optimum exact.
+#[test]
+fn look_ahead_rejects_a_head_build_without_issue() {
+    let toml = r#"
+exclus = ["Veromos"]
+[[monstre]]
+nom = "Rica"
+priorite = 1
+poids = { SPD = 1 }
+[[monstre]]
+nom = "Lushen"
+priorite = 2
+poids = { HP = 1 }
+[[monstre]]
+nom = "Pyro"
+priorite = 3
+poids = { HP = 1 }
+speed_tune = ["Pyro >= 270"]
+"#;
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::run(&account, &config);
+    assert_valid(&account, &config, &result);
+    let (rica, lushen, pyro) = (get(&result, 1), get(&result, 3), get(&result, 2));
+    assert!(rica.trace.rejected > 0, "{:?}", rica.trace);
+    assert_eq!(lushen.trace.tried, 1, "{:?}", lushen.trace);
+    assert!(pyro.runes.contains(&52), "{pyro:?}");
+
+    // Le résultat exact : Rica a son meilleur build sans la rune 52, Lushen le sien sur le reste.
+    let rica_t = &config.targets[0];
+    let pool: Vec<&Rune> = assign::pool(&account, &config)
+        .into_iter()
+        .filter(|r| r.id != 52)
+        .collect();
+    let SearchOutcome::Found { runes, .. } =
+        search::best_build(&rica_t.monster, &pool, &rica_t.criteria)
+    else {
+        panic!("Rica sans build sans la rune 52");
+    };
+    assert_eq!(rica.runes, runes.to_vec());
+    assert!(
+        lushen.runes.iter().all(|id| (31..=36).contains(id)),
+        "{lushen:?}"
+    );
+}
+
+/// Pyro (n°1, poids SPD) joue au tick 6, l'ennemi (200) au tick 8. En glouton, Rica (n°2, poids
+/// PV) prend les runes PV et joue après l'ennemi : cut. En priorité, elle garde assez de vitesse
+/// (200 ou plus) pour jouer avant lui.
+#[test]
+fn priority_avoids_a_cut_that_greedy_leaves() {
+    let toml = r#"
+exclus = ["Veromos"]
+[[monstre]]
+nom = "Pyro"
+priorite = 1
+poids = { SPD = 1 }
+[[monstre]]
+nom = "Rica"
+priorite = 2
+poids = { HP = 1 }
+[[equipe]]
+nom = "e"
+contenu = "arene"
+membres = ["Pyro", "Rica"]
+ennemis = [200]
+"#;
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let cut = |result: &[Assignment]| {
+        swrayon::report::build(&account, &bestiary(), &config.teams, result).teams[0]
+            .order
+            .cut
+            .clone()
+    };
+    let greedy = assign::greedy(&account, &config);
+    assert!(cut(&greedy).is_some());
+
+    let result = assign::run(&account, &config);
+    assert_valid(&account, &config, &result);
+    assert_eq!(cut(&result), None);
+    let rica = get(&result, 1);
+    let rica_speed = speed(&account, rica, &account.monsters[0]);
+    assert!((200.0..210.0).contains(&rica_speed), "{rica_speed}");
+    // Le plus de PV possible à cette vitesse : 3 runes PV, la rune SPD du slot 2.
+    assert_eq!(
+        rica.runes
+            .iter()
+            .filter(|id| (31..=36).contains(*id))
+            .count(),
+        3,
+        "{rica:?}"
+    );
+}
+
+/// Lushen porte les runes 11 à 16 (vitesse de combat 251).
+fn lushen_account() -> Account {
+    let mut account = account();
+    for r in account
+        .runes
+        .iter_mut()
+        .filter(|r| (11..=16).contains(&r.id))
+    {
+        r.owner = Some(3);
+    }
+    account
+}
+
+#[test]
+fn kept_monster_is_untouched_and_its_speed_binds() {
+    let toml = r#"
+exclus = ["Veromos"]
+[[monstre]]
+nom = "Lushen"
+runage = "garder"
+poids = { HP = 1 }
+[[monstre]]
+nom = "Rica"
+priorite = 1
+poids = { SPD = 1 }
+[[equipe]]
+nom = "e"
+contenu = "arene"
+membres = ["Lushen", "Rica"]
+speed_tune = ["Lushen >= Rica + 1"]
+"#;
+    let account = lushen_account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::run(&account, &config);
+    let lushen = get(&result, 3);
+    assert_eq!(lushen.runes, [11, 12, 13, 14, 15, 16]);
+    assert_eq!(speed(&account, lushen, &account.monsters[2]), 251.0);
+    let rica = get(&result, 1);
+    assert!(
+        !rica.runes.iter().any(|id| (11..=16).contains(id)),
+        "{rica:?}"
+    );
+    // Sans le plafond de 250, Rica (poids SPD) aurait pris la 52 : 257.
+    assert_eq!(speed(&account, rica, &account.monsters[0]), 247.0);
+
+    let r = swrayon::report::build(&account, &bestiary(), &config.teams, &result);
+    let lushen = r.monsters.iter().find(|m| m.unit_id == 3).unwrap();
+    assert!(lushen.runes.iter().all(|r| r.origin == "déjà en place"));
+    assert_eq!(lushen.removal_cost, 0);
+}
+
+#[test]
+fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
+    let toml = |rule: &str| {
+        let head = "exclus = [\"Veromos\"]\n[[monstre]]\nnom = \"Lushen\"\nrunage = \"negliger\"";
+        format!("{head}\n{rule}\n")
+    };
+    let account = lushen_account();
+    // Ses runes passent : il les garde.
+    let config = config::parse(
+        &toml("speed_tune = [\"Lushen >= 200\"]"),
+        &account,
+        &bestiary(),
+    )
+    .unwrap();
+    let result = assign::run(&account, &config);
+    assert_eq!(get(&result, 3).runes, [11, 12, 13, 14, 15, 16]);
+
+    // 25 048 PV avec elles, 30 000 demandés : le build le plus modeste qui passe. La rune 32
+    // (slot 2, PV% 63 + 30) suffit, pour moins de rolls que deux runes PV% 30 ailleurs.
+    let config = config::parse(&toml("min = { HP = 30000 }"), &account, &bestiary()).unwrap();
+    let result = assign::run(&account, &config);
+    assert_valid(&account, &config, &result);
+    let lushen = get(&result, 3);
+    assert!(
+        matches!(lushen.outcome, SearchOutcome::Found { .. }),
+        "{lushen:?}"
+    );
+    let runes = runes_of(&account, lushen);
+    assert!(stats::fiche_stats(&account.monsters[2], &runes, None)[Fiche::Hp] >= 30000.0);
+    let tanks: Vec<u64> = lushen
+        .runes
+        .iter()
+        .copied()
+        .filter(|id| (31..=36).contains(id))
+        .collect();
+    assert_eq!(tanks, [32], "{lushen:?}");
+}
+
+#[test]
+fn phenotype_sets_main_stats_and_runage() {
+    use swrayon::config::{Mode, Runage};
+    let toml = r#"
+[[monstre]]
+nom = "Rica"
+priorite = 1
+phenotype = "nuker"
+slot4 = ["CR"]
+[[monstre]]
+nom = "Pyro"
+phenotype = "trash_speed"
+[[monstre]]
+nom = "Lushen"
+phenotype = "trash"
+runage = "optimiser"
+priorite = 3
+"#;
+    let config = config::parse(toml, &account(), &bestiary()).unwrap();
+    assert_eq!(config.mode, Mode::Priorite);
+    let [rica, pyro, lushen] = &config.targets[..] else {
+        panic!("3 monstres attendus");
+    };
+    let c = &rica.criteria;
+    assert_eq!(
+        (&c.slot2[..], &c.slot4[..], &c.slot6[..], rica.runage),
+        (
+            &[Stat::AtkPct][..],
+            &[Stat::Cr][..],
+            &[Stat::AtkPct][..],
+            Runage::Optimiser
+        )
+    );
+    let c = &pyro.criteria;
+    assert_eq!(
+        (&c.slot2[..], c.slot4.len(), c.slot6.len(), pyro.runage),
+        (&[Stat::Spd][..], 0, 0, Runage::Negliger)
+    );
+    assert_eq!(lushen.runage, Runage::Optimiser);
+    assert!(lushen.criteria.slot2.is_empty());
+
+    let err = config::parse(
+        "[[monstre]]\nnom = \"Rica\"\nphenotype = \"swift_nuker\"\n",
+        &account(),
+        &bestiary(),
+    )
+    .unwrap_err();
+    assert!(err.contains("priorite manquante"), "{err}");
+    let config = config::parse(
+        "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\n",
+        &account(),
+        &bestiary(),
+    )
+    .unwrap();
+    assert_eq!(config.mode, Mode::Priorite);
 }

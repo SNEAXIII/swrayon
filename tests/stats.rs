@@ -1,6 +1,14 @@
 use swrayon::assign;
 use swrayon::export::{Effect, Monster, Rune, Stat, Sub};
+use swrayon::search::Criteria;
 use swrayon::stats::{self, Fiche};
+
+fn bonus(spd_bonus_pct: f64) -> Criteria {
+    Criteria {
+        spd_bonus_pct,
+        ..Default::default()
+    }
+}
 
 fn monster() -> Monster {
     Monster {
@@ -56,13 +64,13 @@ fn swift_build_with_spd_lead() {
     let m = monster();
     let runes = build(3);
     let refs: Vec<&Rune> = runes.iter().collect();
-    assert_eq!(stats::active_sets(&refs), vec![3, 15]);
-    let fiche = stats::fiche_stats(&m, &refs);
+    assert_eq!(stats::active_sets(&refs, None), vec![3, 15]);
+    let fiche = stats::fiche_stats(&m, &refs, None);
     assert_eq!(fiche[Fiche::Spd], 100.0 + 52.0 + 25.0);
     assert_eq!(fiche[Fiche::Hp], 10000.0 + 2448.0 + 1500.0);
     assert_eq!(fiche[Fiche::Atk], 800.0 * 1.63 + 160.0);
     // 100 × (1 + 25 % Swift + 24 % lead) + 52.
-    let speed = assign::combat_speed(&m, &refs, 24.0);
+    let speed = assign::combat_speed(&m, &refs, &bonus(24.0));
     assert!((speed - 201.0).abs() < 1e-9);
 }
 
@@ -95,17 +103,17 @@ fn violent_build_has_no_fiche_bonus() {
     let m = monster();
     let runes = build(13);
     let refs: Vec<&Rune> = runes.iter().collect();
-    let active = stats::active_sets(&refs);
+    let active = stats::active_sets(&refs, None);
     assert_eq!(active, vec![13, 15]);
     assert_eq!(stats::set_bonus(&m, &active), [0.0; 8]);
     // Additivité : fiche = base + artefacts + Σ apports des runes.
-    let mut sum = stats::fiche_stats(&m, &[]);
+    let mut sum = stats::fiche_stats(&m, &[], None);
     for r in &refs {
         for (s, v) in sum.iter_mut().zip(stats::rune_stats(&m, r)) {
             *s += v;
         }
     }
-    assert_eq!(stats::fiche_stats(&m, &refs), sum);
+    assert_eq!(stats::fiche_stats(&m, &refs, None), sum);
     assert_eq!(sum[Fiche::Spd], 152.0);
 }
 
@@ -140,9 +148,47 @@ fn score_and_efficiency() {
         ],
     );
     assert!((stats::efficiency(&m, &[&r], &weights) - 1.0).abs() < 1e-9);
-    let fiche = stats::fiche_stats(&m, &[&r]);
+    let fiche = stats::fiche_stats(&m, &[&r], None);
     assert_eq!(fiche[Fiche::Cr], 21.0);
     // 3 × 5 + 2 × 1 + 1 × 1 ; PV (rune et artefact) sans poids.
     assert!((stats::score(&m, &fiche, &weights) - 18.0).abs() < 1e-9);
     assert!(stats::stats_from_names([("VIT", 1.0)]).is_err());
+}
+
+#[test]
+fn intangible_completes_one_set() {
+    let m = monster();
+    let cd = stats::stats_from_names([("CD", 1.0)]).unwrap();
+    let score = |s: &stats::Stats| stats::score_gain(&m, s, &cd);
+    // 3 Rage + 1 Intangible + 2 Will : l'Intangible complète le Rage 4.
+    let mut runes = build(5);
+    runes[3].set_id = stats::INTANGIBLE;
+    let refs: Vec<&Rune> = runes.iter().collect();
+    let joker = stats::best_joker(&m, &refs, &[], score);
+    assert_eq!(joker, Some(5));
+    assert_eq!(stats::active_sets(&refs, joker), vec![5, 15]);
+    assert_eq!(stats::fiche_stats(&m, &refs, joker)[Fiche::Cd], 50.0 + 40.0);
+    // Une combinaison demandée l'emporte sur le score : avec 1 Will et 1 Energy, l'Intangible
+    // complète le Will si les critères le veulent.
+    let mut mixed = runes.clone();
+    mixed[5].set_id = 1;
+    let mixed: Vec<&Rune> = mixed.iter().collect();
+    assert_eq!(stats::best_joker(&m, &mixed, &[], score), Some(5));
+    assert_eq!(stats::best_joker(&m, &mixed, &[vec![15]], score), Some(15));
+
+    // Un deuxième Intangible ne compte pas : 2 Rage + 2 Intangible ne font pas un Rage 4.
+    runes[2].set_id = stats::INTANGIBLE;
+    let refs: Vec<&Rune> = runes.iter().collect();
+    assert_eq!(stats::active_sets(&refs, Some(5)), vec![15]);
+
+    // Swift complété par l'Intangible : la vitesse de combat en tient compte.
+    let mut runes = build(3);
+    runes[3].set_id = stats::INTANGIBLE;
+    let refs: Vec<&Rune> = runes.iter().collect();
+    let c = Criteria {
+        weights: stats::stats_from_names([("SPD", 1.0)]).unwrap(),
+        ..bonus(24.0)
+    };
+    // 100 × (1 + 25 % Swift + 24 % lead) + 52, comme un Swift 4 complet.
+    assert_eq!(assign::combat_speed(&m, &refs, &c), 201.0);
 }

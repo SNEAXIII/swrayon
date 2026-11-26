@@ -12,11 +12,11 @@ pas (plusieurs monstres d'un coup, speed tune) sans refaire en moins bien ce qu'
 | Artefacts | ★ ceux équipés comptent dans les stats, non optimisés ([piste](piste-artefacts.md)) | optimisation |
 | Pool | ★ tout le compte sauf les monstres exclus | — |
 | Runes RTA / Siege | ★ séparées en jeu, donc ignorées (voir caveat) | build RTA dédié |
-| Critères | ★ minimums durs, sets imposés, main stats slots 2/4/6, score pondéré | EHP, dégâts d'un skill |
-| Répartition | ★ mode glouton et mode équilibré (échanges locaux) | — |
-| Speed tune | ★ contraintes « A ≥ B + n » dans une équipe, paliers de tickrate | boosts de barre, buff de vitesse, simulation |
-| Lead / bonus | ★ lead choisi dans l'équipe ; pas de bonus de vitesse du compte (le totem n'existe plus) | — |
-| Meules / gemmes | ★ une suggestion par rune après la recherche, sans regarder l'inventaire | prise en compte de l'inventaire |
+| Critères | ★ minimums durs, sets imposés, main stats slots 2/4/6, score pondéré | E.HP et dégâts d'un skill en minimum et en poids ([fiche](ehp-degats.md)) |
+| Répartition | ★ mode priorité (exact, retour en arrière, simulation sans cut) et mode équilibré (échanges locaux) | — |
+| Speed tune | ★ contraintes « A ≥ B + n » dans une équipe, paliers de tickrate | boosts de barre, buff de vitesse |
+| Lead / bonus | ★ lead choisi dans l'équipe ; bonus de vitesse du compte de 15 % (ex-totem, réglable) | — |
+| Meules / gemmes | ★ une suggestion de meule par rune, sans regarder l'inventaire ; gemmes coupées | gemmes sûres (tâche 0e), inventaire |
 | Résultat | ★ build par monstre avec la provenance de chaque rune, stats finales, coût de retrait par monstre, liste des donneurs | liste ordonnée des déplacements |
 | Interface | ★ CLI native ([fiche](interface.md)) | Tauri sur le même moteur |
 
@@ -25,7 +25,8 @@ pas (plusieurs monstres d'un coup, speed tune) sans refaire en moins bien ce qu'
 - La gestion de runes dédiée au World Arena existe depuis le patch 5.2.4 (février 2020), et le
   Siege a eu la sienne en 8.7.3. L'export les range à part (`world_arena_rune_equip_list`,
   `guildsiege_defense_deck_*`) : vérifié le 2026-11-25.
-- Le Sky Tribe Totem n'existe plus en jeu. Certains wikis le décrivent encore : ils sont périmés.
+- Le bâtiment Sky Tribe Totem n'existe plus, mais son +15 % de vitesse vit dans les compétences
+  d'invocateur (patch 8.1.4) : voir [tours.md](tours.md).
 - Le mode équilibré ne garantit pas l'optimum global : c'est un raccourci assumé.
 
 ## Sources

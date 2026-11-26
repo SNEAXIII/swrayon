@@ -1,0 +1,9 @@
+[package]
+name = "swrayon-gui"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+swrayon = { path = ".." }
+eframe = { version = "=0.37.0", features = ["persistence"] }
+rfd = "=0.18.0"

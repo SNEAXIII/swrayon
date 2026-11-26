@@ -24,7 +24,14 @@ poids du score.
 _Avoid_: focus, profil, config
 
 **Priorité**:
-Le rang d'un monstre dans le groupe : un monstre plus prioritaire se sert avant ou pèse plus lourd.
+L'importance du runage d'un monstre : un monstre plus prioritaire se sert avant dans les runes ou
+pèse plus lourd. Sans rapport avec l'ordre de jeu, qui ne dépend que des vitesses et des positions.
+_Avoid_: ordre
+
+**Phénotype**:
+Un préréglage de rôle (nuker, swift nuker, trash, trash speed) qui fixe les main stats des slots
+2, 4 et 6 et le runage d'un monstre.
+_Avoid_: profil, preset, rôle
 
 **Équipe**:
 Les monstres qui combattent ensemble : ils partagent un lead et des contraintes de speed tune.
@@ -40,7 +47,7 @@ Un monstre dont l'outil ne touche ni ne prend les runes.
 _Avoid_: lock, verrou
 
 **Vitesse de combat**:
-La vitesse de base plus les runes, les artefacts et le lead ; c'est sur elle que portent le speed tune et les tickrates.
+`ceil(base × (1 + bonus du compte + lead + Swift) + runes)` ; c'est sur elle que portent le speed tune et les tickrates.
 _Avoid_: speed, SPD affichée
 
 **Speed tune**:
@@ -53,12 +60,19 @@ _Avoid_: victime, source
 **Coût de retrait**:
 Le mana à payer pour retirer de leurs porteurs actuels les runes d'un build.
 
-**Mode glouton**:
-Répartition où chaque monstre, dans l'ordre strict des priorités, prend son meilleur build parmi les
-runes restantes.
+**Runage**:
+Ce que l'outil fait des runes d'un monstre : `optimiser` (le meilleur build, par priorité),
+`garder` (ses runes en place, sans recherche) ou `negliger` (ses runes en place si elles passent
+ses critères, sinon le build le plus modeste qui les passe, après les monstres à optimiser).
+
+**Mode priorité**:
+Répartition exacte où chaque monstre à optimiser, dans l'ordre des priorités, prend son meilleur
+build parmi ceux qui laissent tous les suivants respecter leurs critères, leurs speed tunes et la
+simulation de leur équipe, sans cut. `glouton` en est l'ancien nom.
+_Avoid_: glouton
 
 **Mode équilibré**:
-Répartition qui part du mode glouton puis échange des runes entre monstres tant que la somme
+Répartition qui part du mode priorité puis échange des runes entre monstres tant que la somme
 pondérée par la priorité des scores relatifs augmente.
 
 **Roll**:
@@ -73,3 +87,10 @@ Le score d'un build divisé par le score maximum théorique sur les mêmes stats
 **Tickrate**:
 Le nombre de ticks qu'il faut à un monstre pour remplir sa barre d'attaque, fonction de sa vitesse de
 combat.
+
+**Cut**:
+Un ennemi qui joue après le premier tour d'une équipe et avant que chacun de ses monstres ait joué
+une fois.
+
+**Full boost**:
+Un skill qui remplit de 100 % la barre d'attaque d'un allié ou de toute l'équipe (Konamiya).

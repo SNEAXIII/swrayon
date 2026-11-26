@@ -1,0 +1,51 @@
+# Dette technique
+
+[← README](../README.md)
+
+Ce qui est repoussé ou simplifié exprès. Dans le code, chaque raccourci porte un commentaire
+`// ponytail:` qui nomme sa limite ; `/ponytail-debt` les relève. Ici, la liste vue d'ensemble,
+y compris ce qui n'est pas encore codé.
+
+## Moteur
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Artefacts non optimisés ([piste](piste-artefacts.md)) | seule leur main stat compte | un monstre qui ne passe ses minimums qu'avec un autre artefact |
+| Runes < +12 hors pool, subs non projetées | une rune +9 prometteuse est ignorée | si le pool +12 devient trop court |
+| Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
+| Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |
+| Joker Intangible : set choisi sur le score et les sets demandés, sans regarder les minimums | un build qui ne tiendrait ses minimums qu'avec un autre choix est écarté ; le « max atteignable » d'un `Impossible` peut venir d'un autre choix | si un build Intangible manque |
+| Mode priorité : complétion des vitesses d'équipe exhaustive | une vitesse sans issue coûte ~70^4 simulations quand plusieurs membres ne sont pas encore runés | si une grosse équipe ralentit ; élaguer par monotonie ou mémoriser les échecs |
+| Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
+| Mode priorité : sans solution complète, tout est parcouru avant le repli | la vérification en avance coupe un build dès qu'un suivant n'a plus de build seul, et retient les runes en cause ; mais un conflit à plusieurs (chacun a un build, pas tous ensemble) reste exponentiel. Au repli, le monstre bloqué prend son meilleur build sans regarder les suivants et son équipe n'est plus simulée | si un calcul ne finit pas ; une borne de faisabilité par paire de monstres |
+| `negliger` : le build le plus modeste = poids −1 sur les 8 stats | le moins de rolls, sans savoir quelles runes les autres voudraient ; son score sort négatif au rapport | si un monstre négligé prend une rune utile |
+| `negliger` : ses runes en place sont gardées d'avance si elles passent ses critères et laissent une issue à son équipe | sa vitesse fixée peut écarter une meilleure solution qui l'aurait reruné | si un monstre négligé bloque son équipe |
+| Égalités départagées par l'ordre d'exploration (2e passe) | quand beaucoup de builds sont à égalité (vitesse coincée entre deux speed tunes), prouver qu'aucune branche placée avant n'en contient coûte cher : Teon en GB12, ~5 s sur 16 threads | si une team passe la minute ; une borne plus fine sur les sommes de SPD |
+| Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
+| Poids sur `EHP`, `EHP_D` et `DMG` : borne du score = part additive + stat dérivée sur les max atteignables ([fiche](ehp-degats.md)) | borne lâche, moins de coupes | si un monstre pondéré en E.HP ou en dégâts ralentit nettement |
+| Tours supposées au max et compétence de guilde à +5 %, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes | si le compte change |
+| Dégâts : ni élément, ni buffs, ni subs d'artefact de dégâts ; 3 % des skills non gérés (PV courants, dés…) | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
+| Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
+
+## Rapport
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Coût de retrait par étoiles (1 000 à 50 000) | table non vérifiée en jeu | dès qu'un chiffre semble faux |
+| Gemmes : suggestions coupées | plus aucune suggestion de gemme | tâche 0e : fourchettes, valeur basse, contraintes et simulation |
+| Meules : valeur max de mémoire, inventaire ignoré, tirage aléatoire non pris en compte | une meule SPD peut casser un speed tune | tâche 0e |
+| Pas de liste ordonnée des déplacements | tu appliques les builds à la main | si appliquer 10 builds devient pénible |
+
+## Tours et speed tune
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Seuls les **full boosts** (+100 %) sont simulés | pas de boost partiel, de buff de vitesse (+30 %), de retrait de barre, ni d'effets comme Leo | la prochaine étape après la GUI |
+| Tick à 7 % pour tous les contenus | faux en raid (4,5 %) et en RTA (1,5 %) | si tu tunes du raid ou de la RTA |
+| Bonus de vitesse du compte fixe (15 % par défaut, réglable) | pas lu dans l'export | si la compétence change |
+
+## Bestiaire
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Recherche linéaire sur ~3 000 entrées | négligeable aujourd'hui | si le chargement ralentit |

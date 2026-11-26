@@ -10,11 +10,14 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - Pool : tout le compte sauf les monstres exclus, à partir de +12 (réglable) ; les runes RTA sont
   ignorées.
 - Critères par monstre : minimums, sets, main stats, score pondéré en rolls, priorité. Un
-  minimum impossible est signalé avec la meilleure valeur atteignable.
+  minimum impossible est signalé avec la meilleure valeur atteignable. À venir : dégâts d'un
+  skill en coup critique contre la cible de l'équipe, E.HP et E.HP D, en minimum et en poids.
 - Speed tune V1 : contraintes « A ≥ B + n » (plafonds compris) et paliers de tickrate, sur la
-  vitesse de combat avec le lead du contenu de l'équipe. Pas de bonus de vitesse du compte.
+  vitesse de combat (bonus du compte 15 %, lead, arrondi `ceil`) ; simulation des tours avec
+  full boosts pour repérer les cuts.
 - Noms et leads : bestiaire SWARFARM mis en cache.
-- Répartition : mode glouton ou mode équilibré.
+- Répartition : mode priorité (exact, avec retour en arrière et simulation sans cut) ou mode
+  équilibré ; runage `optimiser`, `garder` ou `negliger`, phénotypes.
 - Résultat : provenance de chaque rune, coût de retrait par monstre, liste des donneurs.
 - CLI native en Rust + rayon, critères dans un fichier TOML.
 
@@ -29,8 +32,13 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 
 - [Périmètre V1](docs/perimetre.md)
 - [Score et efficacité](docs/score.md)
+- [EHP et dégâts](docs/ehp-degats.md)
+- [Donjons](docs/donjons.md)
 - [Ce que contient l'export](docs/donnees-export.md)
 - [Leads et données des monstres](docs/leads.md)
 - [Interface](docs/interface.md)
+- [GUI](docs/gui.md)
+- [Ticks, tours et cuts](docs/tours.md)
+- [Dette technique](docs/dette-technique.md)
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet

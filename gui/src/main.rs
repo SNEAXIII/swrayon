@@ -1,0 +1,365 @@
+mod monsters;
+mod result;
+mod teams;
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use swrayon::bestiary::Bestiary;
+use swrayon::config::{self, CriteriaFile, Mode};
+use swrayon::export::{self, Account};
+use swrayon::report::Report;
+
+const BESTIARY: &str = "data/bestiary.json";
+const KEY_EXPORT: &str = "export";
+const KEY_CRITERIA: &str = "criteres";
+
+fn main() -> eframe::Result {
+    eframe::run_native(
+        "swrayon",
+        eframe::NativeOptions::default(),
+        Box::new(|cc| Ok(Box::new(App::new(cc.storage)))),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tab {
+    Monsters,
+    Teams,
+    Result,
+}
+
+/// Ce qu'un thread de travail renvoie.
+enum Outcome {
+    /// Le rapport, le `resultat.json` écrit et le temps de calcul.
+    Computed(Result<(Report, PathBuf, Duration), String>),
+    Bestiary(Result<Bestiary, String>),
+}
+
+pub struct App {
+    /// Les critères en cours d'édition ; `monstre` est dans l'ordre de priorité.
+    pub criteria: CriteriaFile,
+    pub criteria_path: Option<PathBuf>,
+    pub export_path: Option<PathBuf>,
+    pub account: Option<Account>,
+    pub bestiary: Option<Bestiary>,
+    pub report: Option<Report>,
+    /// Le `resultat.json` écrit et le temps du dernier calcul, avec `report`.
+    pub result_path: PathBuf,
+    pub elapsed: Duration,
+    pub error: Option<String>,
+    tab: Tab,
+    /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
+    job: Option<Receiver<Outcome>>,
+    /// Filtres des listes de monstres : exclusions, et ajout dans l'onglet Monstres.
+    exclusion_filter: String,
+    monster_filter: String,
+    /// Index dans `criteria.monstre` du monstre en cours d'édition.
+    selected: Option<usize>,
+}
+
+impl App {
+    fn new(storage: Option<&dyn eframe::Storage>) -> Self {
+        let get = |key| storage.and_then(|s| eframe::get_value::<Option<PathBuf>>(s, key)?);
+        let mut app = App {
+            criteria: CriteriaFile::default(),
+            criteria_path: None,
+            export_path: None,
+            account: None,
+            bestiary: None,
+            report: None,
+            result_path: PathBuf::new(),
+            elapsed: Duration::ZERO,
+            error: None,
+            tab: Tab::Monsters,
+            job: None,
+            exclusion_filter: String::new(),
+            monster_filter: String::new(),
+            selected: None,
+        };
+        match Bestiary::load(BESTIARY) {
+            Ok(b) => app.bestiary = Some(b),
+            Err(e) => app.error = Some(e),
+        }
+        match get(KEY_EXPORT).map_or_else(swrayon::default_export, Ok) {
+            Ok(p) => app.set_export(p),
+            Err(e) => app.error = Some(e),
+        }
+        if let Some(p) = get(KEY_CRITERIA) {
+            app.open(p);
+        }
+        app
+    }
+
+    fn set_export(&mut self, path: PathBuf) {
+        match export::load(&path) {
+            Ok(a) => self.account = Some(a),
+            Err(e) => {
+                self.account = None;
+                self.error = Some(e);
+            }
+        }
+        self.export_path = Some(path);
+        // Le rapport portait sur l'ancien export.
+        self.report = None;
+    }
+
+    fn open(&mut self, path: PathBuf) {
+        match config::read(&path) {
+            Ok(mut c) => {
+                // L'ordre de la liste est celui des priorités (sans priorité : à la fin, dans
+                // l'ordre du fichier), comme `assign` les traite.
+                c.monstre.sort_by_key(|m| m.priorite.unwrap_or(i64::MAX));
+                self.criteria = c;
+                self.criteria_path = Some(path);
+                self.report = None;
+                self.selected = None;
+            }
+            Err(e) => self.error = Some(e),
+        }
+    }
+
+    /// Renumérote les priorités de 1 à N dans l'ordre de la liste, puis écrit le TOML. Sans
+    /// chemin, demande où écrire. `false` si rien n'a été écrit.
+    fn save(&mut self, ask: bool) -> bool {
+        let path = match (&self.criteria_path, ask) {
+            (Some(p), false) => p.clone(),
+            _ => {
+                let dialog = rfd::FileDialog::new()
+                    .add_filter("TOML", &["toml"])
+                    .set_file_name("criteres.toml");
+                let dialog = match self.criteria_path.as_deref().and_then(Path::parent) {
+                    Some(dir) => dialog.set_directory(dir),
+                    None => dialog,
+                };
+                match dialog.save_file() {
+                    Some(p) => p,
+                    None => return false,
+                }
+            }
+        };
+        for (i, m) in self.criteria.monstre.iter_mut().enumerate() {
+            m.priorite = Some(i as i64 + 1);
+        }
+        match config::write(&path, &self.criteria) {
+            Ok(()) => {
+                self.criteria_path = Some(path);
+                true
+            }
+            Err(e) => {
+                self.error = Some(e);
+                false
+            }
+        }
+    }
+
+    fn compute(&mut self, ctx: &egui::Context) {
+        let Some(export_path) = self.export_path.clone() else {
+            self.error = Some("Choisissez d'abord un export".into());
+            return;
+        };
+        if !self.save(false) {
+            return;
+        }
+        let Some(criteria_path) = self.criteria_path.clone() else {
+            return;
+        };
+        self.spawn(ctx, move || {
+            let start = Instant::now();
+            Outcome::Computed(
+                swrayon::compute(criteria_path, export_path, BESTIARY, false)
+                    .map(|(r, _, path)| (r, path, start.elapsed())),
+            )
+        });
+    }
+
+    fn update_bestiary(&mut self, ctx: &egui::Context) {
+        self.spawn(ctx, || {
+            Outcome::Bestiary((|| {
+                let bestiary = Bestiary::download()?;
+                std::fs::create_dir_all("data")
+                    .map_err(|e| format!("Impossible de créer data/ : {e}"))?;
+                bestiary.save(BESTIARY)?;
+                Ok(bestiary)
+            })())
+        });
+    }
+
+    fn spawn(&mut self, ctx: &egui::Context, work: impl FnOnce() -> Outcome + Send + 'static) {
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            // Le récepteur peut avoir disparu si la fenêtre est fermée : rien à faire.
+            let _ = tx.send(work());
+            ctx.request_repaint();
+        });
+        self.job = Some(rx);
+    }
+
+    fn poll(&mut self) {
+        let Some(rx) = &self.job else { return };
+        let outcome = match rx.try_recv() {
+            Ok(o) => o,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.job = None;
+                self.error = Some("La tâche s'est arrêtée sans résultat".into());
+                return;
+            }
+        };
+        self.job = None;
+        match outcome {
+            Outcome::Computed(Ok((r, path, elapsed))) => {
+                self.report = Some(r);
+                self.result_path = path;
+                self.elapsed = elapsed;
+                self.tab = Tab::Result;
+            }
+            Outcome::Bestiary(Ok(b)) => self.bestiary = Some(b),
+            Outcome::Computed(Err(e)) | Outcome::Bestiary(Err(e)) => self.error = Some(e),
+        }
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let busy = self.job.is_some();
+        ui.horizontal(|ui| {
+            ui.label("Export :");
+            ui.label(path_text(self.export_path.as_deref()));
+            if ui.button("Choisir…").clicked()
+                && let Some(p) = rfd::FileDialog::new()
+                    .add_filter("JSON", &["json"])
+                    .pick_file()
+            {
+                self.error = None;
+                self.set_export(p);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Critères :");
+            ui.label(path_text(self.criteria_path.as_deref()));
+            if ui.button("Ouvrir…").clicked()
+                && let Some(p) = rfd::FileDialog::new()
+                    .add_filter("TOML", &["toml"])
+                    .pick_file()
+            {
+                self.error = None;
+                self.open(p);
+            }
+            if ui.button("Nouveau").clicked() {
+                self.error = None;
+                self.criteria = CriteriaFile::default();
+                self.criteria_path = None;
+                self.report = None;
+                self.selected = None;
+            }
+            if ui.button("Enregistrer").clicked() {
+                self.error = None;
+                self.save(false);
+            }
+            if ui.button("Enregistrer sous…").clicked() {
+                self.error = None;
+                self.save(true);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Mode :");
+            egui::ComboBox::from_id_salt("mode")
+                .selected_text(mode_text(self.criteria.mode))
+                .show_ui(ui, |ui| {
+                    for m in [Mode::Priorite, Mode::Equilibre] {
+                        ui.selectable_value(&mut self.criteria.mode, m, mode_text(m));
+                    }
+                });
+            ui.label("Seuil d'amélioration :");
+            ui.add(egui::DragValue::new(&mut self.criteria.seuil_amelioration).range(0..=15));
+            ui.label("Bonus de vitesse :");
+            ui.add(
+                egui::DragValue::new(&mut self.criteria.bonus_vitesse)
+                    .range(0.0..=100.0)
+                    .suffix(" %"),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Exclusions :");
+            let mut removed = None;
+            for (i, name) in self.criteria.exclus.iter().enumerate() {
+                if ui.small_button(format!("{name} ×")).clicked() {
+                    removed = Some(i);
+                }
+            }
+            if let Some(i) = removed {
+                self.criteria.exclus.remove(i);
+            }
+            // Un nom exclut tous ses exemplaires : l'`unit_id` ne sert pas.
+            if let Some((name, _)) = monsters::picker_menu(
+                ui,
+                "Ajouter",
+                self.account.as_ref(),
+                self.bestiary.as_ref(),
+                &mut self.exclusion_filter,
+            ) && !self.criteria.exclus.contains(&name)
+            {
+                self.criteria.exclus.push(name);
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!busy, egui::Button::new("Calculer"))
+                .clicked()
+            {
+                self.error = None;
+                self.compute(ui.ctx());
+            }
+            if ui
+                .add_enabled(!busy, egui::Button::new("Mettre à jour le bestiaire"))
+                .clicked()
+            {
+                self.error = None;
+                self.update_bestiary(ui.ctx());
+            }
+            if self.job.is_some() {
+                ui.spinner();
+            }
+        });
+        if let Some(e) = &self.error {
+            ui.colored_label(egui::Color32::RED, e);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll();
+        egui::Panel::top("barre").show(ui, |ui| {
+            self.top_bar(ui);
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.tab, Tab::Monsters, "Monstres");
+                ui.selectable_value(&mut self.tab, Tab::Teams, "Équipes");
+                ui.selectable_value(&mut self.tab, Tab::Result, "Résultat");
+            });
+        });
+        egui::CentralPanel::default().show(ui, |ui| match self.tab {
+            Tab::Monsters => monsters::ui(ui, self),
+            Tab::Teams => teams::ui(ui, self),
+            Tab::Result => result::ui(ui, self),
+        });
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, KEY_EXPORT, &self.export_path);
+        eframe::set_value(storage, KEY_CRITERIA, &self.criteria_path);
+    }
+}
+
+fn path_text(path: Option<&Path>) -> String {
+    path.map_or("(aucun)".into(), |p| p.display().to_string())
+}
+
+fn mode_text(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Priorite => "priorité",
+        Mode::Equilibre => "équilibré",
+    }
+}

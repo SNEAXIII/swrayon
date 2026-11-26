@@ -1,0 +1,137 @@
+# EHP et dégâts
+
+[← README](../README.md)
+
+> Statut : **décidé** le 2026-11-26. Trois stats dérivées par monstre : dégâts d'un skill en coup
+> critique (`DMG`), `EHP` et `EHP_D`. Chacune prend un minimum et un poids dans le score. La cible
+> est déclarée par équipe.
+
+Critère : un minimum de dégâts doit pouvoir écarter un build, y compris pour un skill qui ne tape
+pas sur l'ATK : Luna S3 et Shamann S2 tapent sur les PV max de la cible, d'autres skills tapent sur
+les PV, la DEF ou la SPD du monstre.
+
+## Dégâts
+
+| Option | Ce qu'elle mesure | Luna, Shamann, skills PV/DEF/SPD |
+|---|---|---|
+| SWOP option 1, « standard formula » | `ATK × (1 + crit)`, sans skill | faux : seule l'ATK compte |
+| ★ Dégâts d'un skill choisi | formule SWARFARM du skill, montées de skill de l'export, crit | justes |
+
+★ Dégâts d'un skill = `formule(stats) × (1 + Σ « Damage +x % » des montées) × crit`, où :
+
+- **formule** : `multiplier_formula_raw` de SWARFARM, déjà structurée. Par exemple Luna S3 vaut
+  `7,2 × ATK + 0,15 × PV max de la cible`, et Shamann S2 `3,5 × ATK + 0,18 × PV max de la cible`.
+- **montées** : le niveau de chaque skill est dans l'export, au champ `skills` de chaque monstre,
+  sous la forme `[id com2us, niveau]`. Les bonus par niveau sont dans `upgrades` sur SWARFARM.
+- **variables** : celles du monstre (ATK, `ATTACK_TOT_HP`, DEF, `ATTACK_SPEED`) viennent de la
+  recherche. Celles de la cible (`TARGET_TOT_HP`, `TARGET_DEF`, `TARGET_SPEED`) viennent de la
+  cible de l'équipe.
+- **crit** : toujours un coup critique, × (1 + CD). Pour un crit garanti, ajoute un minimum
+  séparé de CR ≥ 100.
+- **défense de la cible** : × `1000 / (1140 + 3,5 × DEF cible)`, la formule du jeu.
+
+## Règles retenues
+
+| Sujet | Choix |
+|---|---|
+| Critères du monstre | ★ un skill (1, 2 ou 3) pour `DMG` ; `DMG`, `EHP` et `EHP_D` prennent `min` et `poids`, comme les 8 stats de fiche |
+| Choix du skill | ★ par défaut, le skill du slot le plus haut qui a une formule de dégâts gérée (Luna S3 ; Shamann S2, son S3 est passif). `skill = 2` dans le `[[monstre]]` pour un autre. Dans la GUI, une liste des skills du monstre avec leur formule, passifs grisés, et les montées lues dans l'export |
+| Données | ★ tous les monstres : `bestiaire` télécharge aussi `/api/v2/skills/` (5 418 skills) ; chaque monstre de `/api/v2/monsters/` liste ses skills |
+| Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
+| Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
+| Stats utilisées | ★ stats de combat : fiche + tours + compétence de guilde + lead de l'équipe, comme pour la vitesse. Les min/max des 8 stats de fiche restent sans bonus ni lead |
+| Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
+| Compétences de guilde | ★ toujours PV/ATK/DEF +5 %, quel que soit le contenu : chaque contenu (Cairos, raid, Labyrinthe, Rift) a la sienne, et toutes valent +5 % |
+| SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
+| Crit | ★ coup critique uniquement |
+| E.HP | ★ formule du jeu, avec et sans défense cassée |
+
+## Dans le score
+
+`DMG`, `EHP` et `EHP_D` se comptent en rolls, comme les stats de fiche (voir [score](score.md)) :
+**1 roll = +8 % de leur valeur sans runes** (base et artefacts), comme 1 roll de PV% ou d'ATK%.
+
+`score = Σ poids(stat) × rolls(stat)`, sur les 8 stats de fiche et les 3 stats dérivées. Un roll
+de PV% seul donne donc environ 1 roll d'E.HP. Avec `poids EHP = 1`, une rune PV% sur un monstre
+riche en DEF vaut plus qu'une rune DEF% sur un monstre sans PV : c'est la synergie que les poids
+séparés de PV et de DEF ne voient pas.
+
+## Recherche
+
+Tous les coefficients sont positifs sur les stats du monstre, et les soustractions ne portent
+que sur la cible. Les trois stats dérivées croissent donc avec chaque stat.
+
+- **Minimum** : la stat dérivée calculée sur le max atteignable de chaque stat la majore. Si même
+  cette valeur reste sous le minimum, on coupe la branche, sans nouvelle structure.
+- **Poids** : le score n'est plus une somme rune par rune. La borne du score devient : la part
+  additive, plus la stat dérivée calculée sur les max atteignables. Elle reste juste, mais elle
+  est plus lâche, parce que le max de PV et le max de DEF ne vont pas ensemble. On coupe donc
+  moins de branches. À mesurer sur GB12 ; si c'est trop lent, il faudra resserrer la borne.
+
+Couverture : 4 051 skills SWARFARM ont une formule, et 3 930 (97 %) n'utilisent que les
+variables ci-dessus. Les autres (PV courants, nombre d'alliés, dés…) sont signalés comme non
+gérés.
+
+## E.HP
+
+| Version | E.HP | E.HP D (défense cassée) |
+|---|---|---|
+| SWOP 2016 (`optimize.php`) | `PV × (1000 + 3 × DEF) / 1000` | `PV × (1000 + 1,5 × DEF) / 1000` |
+| ★ Formule du jeu | `PV × (1140 + 3,5 × DEF) / 1000` | même formule, DEF × 0,3 (Défense cassée −70 %) |
+
+La formule du jeu vient de la réduction des dégâts, `1000 / (1140 + 3,5 × DEF)` : l'E.HP vaut
+donc les PV divisés par la part des dégâts que le monstre encaisse.
+
+## Fiabilité
+
+Non vérifiée contre le jeu : c'est un ordre de grandeur, fiable pour classer les builds d'un même
+monstre, pas pour prédire le chiffre affiché.
+
+| Élément | Source | Confiance |
+|---|---|---|
+| Formules des skills | SWARFARM, données de la communauté | bonne ; un rééquilibrage récent peut manquer |
+| Montées de skill | SWARFARM + niveaux de l'export | bonne |
+| Crit × (1 + CD) | mécanique connue | bonne |
+| Défense `1000 / (1140 + 3,5 × DEF)` | wiki communautaire | moyenne |
+| Coups multiples | `hits` de SWARFARM : 1 à 8 coups, mais 102 skills à 0 (donnée manquante) | moyenne : total = formule × coups, 1 coup si 0 |
+| Tours au max, SPD de combat | mémoire et hypothèse | à vérifier |
+
+Vérification prévue : comparer à l'option 2 de SWOP (dégâts par skill) sur 2 ou 3 monstres, avec
+les mêmes réglages (DEF ennemie 800, montées max, crit).
+
+## Caveats
+
+- La part liée aux PV max de la cible ne dépend pas des runes. Elle ne change pas le classement
+  des builds, seulement l'atteinte du seuil. Contre un boss à gros PV (géant), elle domine la
+  valeur sans runes : 1 roll de `DMG` (+8 %) y demande donc beaucoup d'ATK, et le poids `DMG`
+  pèse moins face aux autres poids. C'est fidèle au combat, mais à savoir en réglant les poids.
+- 96 skills tapent sur les PV max de la cible. Aucune limite générale contre les boss n'a été
+  trouvée. 2 skills annoncent une réduction contre les boss (« 10 % for bosses ») dans leur seul
+  texte, hors formule : elle n'est pas comptée.
+- Ne sont pas comptés : l'élément, les buffs et debuffs, le lead d'ATK, ni les subs d'artefact
+  de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
+  depuis sa v7.8.
+- `ATTACK_SPEED` : on prend la vitesse de combat ; à vérifier en jeu sur un skill SPD.
+- Tours : valeurs max des anciens bâtiments de gloire (Ancient Sword, Guardstone, Sanctuary of
+  Energy, Fairy Tree, tours d'élément), devenus compétences d'invocateur au patch 8.1.4. Elles
+  ne sont pas lues dans `wizard_skill_list` (seul l'id 14, la SPD, y est identifié) et n'ont pas
+  été revérifiées en jeu depuis 8.1.4.
+- Compétence de guilde : +5 %, comme le menu « Guild skills » de SWOP, appliqué comme les tours.
+- SWOP 2016 multipliait son « DPS » par la vitesse rapportée à la vitesse de base. Son auteur
+  prévenait que ce chiffre ne permettait pas de comparer deux monstres.
+
+## Sources
+
+- [SWARFARM `/api/v2/skills/`](https://swarfarm.com/api/v2/skills/?format=api) :
+  `multiplier_formula_raw`, `upgrades`, `scales_with`. 5 418 skills, lus le 2026-11-26.
+- [cvbarros/swoptimizer](https://github.com/cvbarros/swoptimizer) : `optimize.php`,
+  `calculateAtkDps` et `calculateEffectiveHp`, le code du SWOP web de 2016.
+- [Equations, Summoners War Sky Arena Wiki](https://summonerswar.fandom.com/wiki/Equations) :
+  `f_def = 1000 / (1140 + 3,5 × DEF)`.
+- [Mise à jour 8.1.4, MuMu Player](https://www.mumuplayer.com/blog/summoners-war-8.1.4-update.html) :
+  les bâtiments de gloire et les drapeaux deviennent des compétences d'invocateur.
+- [sw-forge, `monsters-stats-calc.js`](https://github.com/antajl/sw-forge) : `wizard_skill_list`,
+  `skill_id` 14 = totem de vitesse ; les autres id n'y sont pas.
+- [SWOP](https://tool.swop.one/) : seules les étiquettes « E.HP », « E.HP D » et « Option 1 »
+  y figurent, sans formule. Le changelog complet (changelog.swop.one) est illisible, son
+  certificat a expiré.
