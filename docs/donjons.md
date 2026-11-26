@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-> Statut : **décidé** le 2026-11-26, sauf les main stats du phénotype `debuffeur`.
+> Statut : **décidé** le 2026-11-26.
 
 Critère : ne plus taper à la main les vitesses ennemies (`ennemis`) ni la cible des dégâts. Une
 équipe nomme son donjon, et swrayon en tire :
@@ -19,7 +19,7 @@ Critère : ne plus taper à la main les vitesses ennemies (`ennemis`) ni la cibl
 | Données | ★ téléchargées par `bestiaire` avec les monstres et les skills : `/api/v2/dungeons/` et `/api/v2/levels/`, en cache dans `data/` |
 | Vitesses simulées | ★ trash le plus rapide, mini-boss et boss : 169, 164 et 90 pour GB12 |
 | Cible des dégâts | ★ PV et DEF du boss |
-| Précision | ★ nouveau phénotype `debuffeur` : il pose `min ACC = RES du boss − 15` d'après le donjon de son équipe. Le rapport et l'onglet Résultat affichent, pour chaque debuffeur, « capé » ou « manque X % » |
+| Précision | ★ nouveau phénotype `debuffeur` : slot 2 SPD, slots 4 et 6 libres, runage `optimiser`, et `min ACC = RES du boss − 15` d'après le donjon de son équipe. Le rapport et l'onglet Résultat affichent, pour chaque debuffeur, « capé » ou « manque X % » |
 
 ## Précision capée
 
