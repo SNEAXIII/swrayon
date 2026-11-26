@@ -82,6 +82,23 @@ gérés.
 La formule du jeu vient de la réduction des dégâts, `1000 / (1140 + 3,5 × DEF)` : l'E.HP vaut
 donc les PV divisés par la part des dégâts que le monstre encaisse.
 
+## Fiabilité
+
+Non vérifiée contre le jeu : c'est un ordre de grandeur, fiable pour classer les builds d'un même
+monstre, pas pour prédire le chiffre affiché.
+
+| Élément | Source | Confiance |
+|---|---|---|
+| Formules des skills | SWARFARM, données de la communauté | bonne ; un rééquilibrage récent peut manquer |
+| Montées de skill | SWARFARM + niveaux de l'export | bonne |
+| Crit × (1 + CD) | mécanique connue | bonne |
+| Défense `1000 / (1140 + 3,5 × DEF)` | wiki communautaire | moyenne |
+| Coups multiples | `hits` de SWARFARM : 1 à 8 coups, mais 102 skills à 0 (donnée manquante) | moyenne : total = formule × coups, 1 coup si 0 |
+| Tours au max, SPD de combat | mémoire et hypothèse | à vérifier |
+
+Vérification prévue : comparer à l'option 2 de SWOP (dégâts par skill) sur 2 ou 3 monstres, avec
+les mêmes réglages (DEF ennemie 800, montées max, crit).
+
 ## Caveats
 
 - La part liée aux PV max de la cible ne dépend pas des runes. Elle ne change pas le classement
