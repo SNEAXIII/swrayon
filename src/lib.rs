@@ -6,3 +6,64 @@ pub mod report;
 pub mod search;
 pub mod stats;
 pub mod turns;
+
+use std::path::{Path, PathBuf};
+
+use assign::Assignment;
+use bestiary::Bestiary;
+use report::Report;
+
+/// Charge l'export, le bestiaire et les critères, calcule, puis écrit le rapport à côté du TOML :
+/// `resultat.json`, ou `resultat-actuel.json` si `current` (les runes en place, sans recherche,
+/// la commande `actuel`). Renvoie le rapport, les affectations (pour `--debug`) et le chemin écrit.
+pub fn compute(
+    criteria_path: impl AsRef<Path>,
+    export_path: impl AsRef<Path>,
+    bestiary_path: impl AsRef<Path>,
+    current: bool,
+) -> Result<(Report, Vec<Assignment>, PathBuf), String> {
+    let criteria_path = criteria_path.as_ref();
+    let account = export::load(export_path)?;
+    let bestiary = Bestiary::load(bestiary_path)?;
+    let config = config::load(criteria_path, &account, &bestiary)?;
+    let (report, assignments) = if current {
+        let assignments = assign::current(&account, &config);
+        let report = report::build(&account, &bestiary, &config.teams, &assignments);
+        (report, assignments)
+    } else {
+        let assignments = assign::run(&account, &config);
+        let before = assign::current(&account, &config);
+        let report =
+            report::build_compared(&account, &bestiary, &config.teams, &before, &assignments);
+        (report, assignments)
+    };
+    let out = criteria_path.with_file_name(if current {
+        "resultat-actuel.json"
+    } else {
+        "resultat.json"
+    });
+    let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    std::fs::write(&out, json)
+        .map_err(|e| format!("Impossible d'écrire {} : {e}", out.display()))?;
+    Ok((report, assignments, out))
+}
+
+/// Le seul `.json` de `data/` hors `bestiary.json` et les `resultat*.json`.
+pub fn default_export() -> Result<PathBuf, String> {
+    let dir = std::fs::read_dir("data")
+        .map_err(|e| format!("Impossible de lire data/ ({e}) : précisez --export <fichier>"))?;
+    let found: Vec<_> = dir
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n != "bestiary.json" && !n.starts_with("resultat"))
+        })
+        .collect();
+    match &found[..] {
+        [p] => Ok(p.clone()),
+        [] => Err("Aucun export .json dans data/ : précisez --export <fichier>".into()),
+        _ => Err("Plusieurs exports .json dans data/ : précisez --export <fichier>".into()),
+    }
+}

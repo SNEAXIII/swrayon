@@ -1,0 +1,92 @@
+use swrayon::bestiary::{Bestiary, Entry};
+use swrayon::config;
+use swrayon::export::{Account, Monster};
+
+const FIXTURE: &str = "tests/fixtures/criteres.toml";
+
+fn account() -> Account {
+    let monster = |unit_id, master_id| Monster {
+        unit_id,
+        master_id,
+        level: 40,
+        stars: 6,
+        element: 2,
+        base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
+        artifact: [0.0; 8],
+    };
+    Account {
+        monsters: vec![
+            monster(1, 14105),
+            monster(2, 90001),
+            monster(3, 13413),
+            monster(4, 90002),
+        ],
+        runes: Vec::new(),
+    }
+}
+
+fn bestiary() -> Bestiary {
+    let entry = |com2us_id, name: &str| Entry {
+        com2us_id,
+        name: name.into(),
+        element: "Fire".into(),
+        lead: None,
+    };
+    Bestiary(vec![
+        entry(14105, "Rica"),
+        entry(90001, "Pyro"),
+        entry(13413, "Lushen"),
+        entry(90002, "Veromos"),
+    ])
+}
+
+#[test]
+fn read_write_read_round_trips_and_resolves_like_parse() {
+    let original = config::read(FIXTURE).unwrap();
+    assert_eq!(original.monstre.len(), 3);
+
+    let dir = std::env::temp_dir().join(format!("swrayon-config-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("criteres.toml");
+    config::write(&path, &original).unwrap();
+    let again = config::read(&path).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(again, original);
+
+    let (account, bestiary) = (account(), bestiary());
+    let text = std::fs::read_to_string(FIXTURE).unwrap();
+    let parsed = config::parse(&text, &account, &bestiary).unwrap();
+    let resolved = config::resolve(&again, &account, &bestiary).unwrap();
+    assert_eq!(format!("{resolved:?}"), format!("{parsed:?}"));
+}
+
+#[test]
+fn write_omits_empty_fields() {
+    let file = config::CriteriaFile {
+        monstre: vec![config::MonsterEntry {
+            nom: "Rica".into(),
+            priorite: Some(1),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let dir = std::env::temp_dir().join(format!("swrayon-omit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("criteres.toml");
+    config::write(&path, &file).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let again = config::read(&path).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(again, file);
+    for absent in [
+        "exclus",
+        "equipe",
+        "unit_id",
+        "sets",
+        "slot2",
+        "poids",
+        "speed_tune",
+    ] {
+        assert!(!text.contains(absent), "{absent} écrit :\n{text}");
+    }
+}

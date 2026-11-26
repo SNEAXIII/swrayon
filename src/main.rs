@@ -1,12 +1,11 @@
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use swrayon::assign::{self, Assignment};
+use swrayon::assign::Assignment;
 use swrayon::bestiary::Bestiary;
-use swrayon::config;
+use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Fiche};
-use swrayon::{export, report};
 
 const USAGE: &str = "Usage : swrayon bestiaire | swrayon run <criteres.toml> [--export <fichier>] \
                      [--debug] | swrayon actuel <criteres.toml> [--export <fichier>] [--debug]";
@@ -40,37 +39,20 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
     let debug = args.iter().any(|a| a == "--debug");
     let args: Vec<&String> = args.iter().filter(|a| *a != "--debug").collect();
     let (criteria_path, export_path) = match args[..] {
-        [c] => (c, default_export()?),
+        [c] => (c, swrayon::default_export()?),
         [c, flag, e] if flag == "--export" => (c, e.into()),
         _ => return Err(USAGE.to_string()),
     };
-    let account = export::load(&export_path)?;
-    let bestiary = Bestiary::load(BESTIARY)?;
-    let config = config::load(criteria_path, &account, &bestiary)?;
-    let assignments = if current {
-        assign::current(&account, &config)
+    let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current);
+    let (report, assignments, out) = if current {
+        compute()?
     } else {
-        with_progress(start, || assign::run(&account, &config))
-    };
-    let report = if current {
-        report::build(&account, &bestiary, &config.teams, &assignments)
-    } else {
-        let before = assign::current(&account, &config);
-        report::build_compared(&account, &bestiary, &config.teams, &before, &assignments)
+        with_progress(start, compute)?
     };
     print!("{}", report::render(&report));
     if debug {
         eprint!("{}", debug_text(&assignments, &report));
     }
-
-    let out = std::path::Path::new(criteria_path).with_file_name(if current {
-        "resultat-actuel.json"
-    } else {
-        "resultat.json"
-    });
-    let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-    std::fs::write(&out, json)
-        .map_err(|e| format!("Impossible d'écrire {} : {e}", out.display()))?;
     println!(
         "Résultat écrit dans {} — calculé en {:.2} s",
         out.display(),
@@ -218,24 +200,4 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
         }
     }
     out
-}
-
-/// Le seul `.json` de `data/` hors `bestiary.json` et les `resultat*.json`.
-fn default_export() -> Result<std::path::PathBuf, String> {
-    let dir = std::fs::read_dir("data")
-        .map_err(|e| format!("Impossible de lire data/ ({e}) : précisez --export <fichier>"))?;
-    let found: Vec<_> = dir
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n != "bestiary.json" && !n.starts_with("resultat"))
-        })
-        .collect();
-    match &found[..] {
-        [p] => Ok(p.clone()),
-        [] => Err("Aucun export .json dans data/ : précisez --export <fichier>".into()),
-        _ => Err("Plusieurs exports .json dans data/ : précisez --export <fichier>".into()),
-    }
 }

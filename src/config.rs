@@ -3,14 +3,14 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::bestiary::Bestiary;
 use crate::export::{Account, Monster, Stat};
 use crate::search::Criteria;
 use crate::stats::{self, Fiche};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// Par priorité, avec retour en arrière (`assign::priority`) ; `glouton` en est l'ancien nom.
@@ -21,7 +21,7 @@ pub enum Mode {
 }
 
 /// Ce que l'outil fait des runes d'un monstre.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Runage {
     /// Le meilleur build, par priorité.
@@ -35,9 +35,9 @@ pub enum Runage {
 }
 
 /// Préréglage des main stats des slots 2, 4 et 6 et du runage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Phenotype {
+pub enum Phenotype {
     Nuker,
     SwiftNuker,
     Trash,
@@ -58,7 +58,7 @@ impl Phenotype {
 }
 
 /// Contenu d'une équipe : décide quels leads s'appliquent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Content {
     #[serde(rename = "dungeon")]
     Dungeon,
@@ -66,6 +66,7 @@ pub enum Content {
     Arena,
     #[serde(rename = "guilde")]
     Guild,
+    #[default]
     #[serde(rename = "general")]
     General,
 }
@@ -126,21 +127,36 @@ pub struct SpeedTune {
     pub gap: f64,
 }
 
-#[derive(Deserialize)]
+/// `criteres.toml` tel qu'il s'écrit, avant résolution des noms : la GUI l'édite directement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawConfig {
+pub struct CriteriaFile {
     #[serde(default = "default_threshold")]
-    seuil_amelioration: u8,
+    pub seuil_amelioration: u8,
     #[serde(default = "default_speed_bonus")]
-    bonus_vitesse: f64,
+    pub bonus_vitesse: f64,
     #[serde(default)]
-    mode: Mode,
-    #[serde(default)]
-    exclus: Vec<String>,
-    #[serde(default)]
-    monstre: Vec<RawMonster>,
-    #[serde(default)]
-    equipe: Vec<RawTeam>,
+    pub mode: Mode,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclus: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub monstre: Vec<MonsterEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub equipe: Vec<TeamEntry>,
+}
+
+impl Default for CriteriaFile {
+    /// Les mêmes valeurs qu'un TOML vide.
+    fn default() -> Self {
+        CriteriaFile {
+            seuil_amelioration: default_threshold(),
+            bonus_vitesse: default_speed_bonus(),
+            mode: Mode::default(),
+            exclus: Vec::new(),
+            monstre: Vec::new(),
+            equipe: Vec::new(),
+        }
+    }
 }
 
 fn default_threshold() -> u8 {
@@ -152,45 +168,58 @@ fn default_speed_bonus() -> f64 {
     15.0
 }
 
-#[derive(Deserialize)]
+/// Un `[[monstre]]` du TOML.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawMonster {
-    nom: String,
-    unit_id: Option<u64>,
-    priorite: Option<i64>,
-    runage: Option<Runage>,
-    phenotype: Option<Phenotype>,
-    #[serde(default)]
-    sets: Vec<Vec<String>>,
-    /// Absent : celles du phénotype, ou toutes.
-    slot2: Option<Vec<String>>,
-    slot4: Option<Vec<String>>,
-    slot6: Option<Vec<String>>,
-    #[serde(default)]
-    min: BTreeMap<String, f64>,
-    #[serde(default)]
-    max: BTreeMap<String, f64>,
-    #[serde(default)]
-    poids: BTreeMap<String, f64>,
-    ticks_max: Option<u32>,
+pub struct MonsterEntry {
+    pub nom: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priorite: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runage: Option<Runage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phenotype: Option<Phenotype>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<Vec<String>>,
+    /// Absent : celles du phénotype, ou toutes. `Some(vide)` (toutes) s'écrit, car il l'emporte
+    /// sur le phénotype.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot2: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot4: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slot6: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub min: BTreeMap<String, f64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub max: BTreeMap<String, f64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub poids: BTreeMap<String, f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticks_max: Option<u32>,
     /// Vitesses fixes seulement : « Nom >= 170 ».
-    #[serde(default)]
-    speed_tune: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speed_tune: Vec<String>,
 }
 
-#[derive(Deserialize)]
+/// Une `[[equipe]]` du TOML.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawTeam {
-    nom: String,
-    contenu: Content,
-    lead: Option<String>,
-    membres: Vec<String>,
-    #[serde(default)]
-    speed_tune: Vec<String>,
-    #[serde(default)]
-    ennemis: Vec<u32>,
-    #[serde(default)]
-    boosts: Vec<String>,
+pub struct TeamEntry {
+    pub nom: String,
+    pub contenu: Content,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
+    /// Obligatoire à la lecture : s'écrit même vide.
+    pub membres: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speed_tune: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ennemis: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boosts: Vec<String>,
 }
 
 pub fn load(
@@ -204,9 +233,35 @@ pub fn load(
     parse(&text, account, bestiary).map_err(|e| format!("{} : {e}", path.display()))
 }
 
-pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Config, String> {
-    let raw: RawConfig = toml::from_str(text).map_err(|e| format!("TOML invalide : {e}"))?;
+/// Lit un `CriteriaFile` sans le résoudre ; les erreurs sont préfixées du chemin, comme `load`.
+pub fn read(path: impl AsRef<std::path::Path>) -> Result<CriteriaFile, String> {
+    let path = path.as_ref();
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("Impossible de lire les critères {} : {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{} : TOML invalide : {e}", path.display()))
+}
 
+/// Écrit `file` en TOML. Les champs absents ou vides sont omis, sauf ceux qui changent la
+/// relecture : seuil, bonus, mode, `membres`, et un `slotN = []` (il remplace le phénotype).
+pub fn write(path: impl AsRef<std::path::Path>, file: &CriteriaFile) -> Result<(), String> {
+    let path = path.as_ref();
+    let text = toml::to_string(file)
+        .map_err(|e| format!("Impossible de convertir les critères en TOML : {e}"))?;
+    std::fs::write(path, text)
+        .map_err(|e| format!("Impossible d'écrire les critères {} : {e}", path.display()))
+}
+
+pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Config, String> {
+    let raw: CriteriaFile = toml::from_str(text).map_err(|e| format!("TOML invalide : {e}"))?;
+    resolve(&raw, account, bestiary)
+}
+
+/// Résout les noms d'un `CriteriaFile` contre le compte et le bestiaire.
+pub fn resolve(
+    raw: &CriteriaFile,
+    account: &Account,
+    bestiary: &Bestiary,
+) -> Result<Config, String> {
     let mut excluded = Vec::new();
     for name in &raw.exclus {
         // Un nom exclut tous les exemplaires du compte.
@@ -216,7 +271,7 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
 
     let mut targets = Vec::with_capacity(raw.monstre.len());
     for r in &raw.monstre {
-        let monster = resolve(&r.nom, r.unit_id, account, bestiary)?.clone();
+        let monster = find_monster(&r.nom, r.unit_id, account, bestiary)?.clone();
         if excluded.contains(&monster.unit_id) {
             return Err(format!("{} est à la fois exclu et à runer", r.nom));
         }
@@ -410,7 +465,7 @@ pub fn tighten_max(c: &mut Criteria, v: f64) {
     c.max[Fiche::Spd] = Some(c.max[Fiche::Spd].map_or(v, |m| m.min(v)));
 }
 
-fn criteria(r: &RawMonster) -> Result<Criteria, String> {
+fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
     if r.ticks_max == Some(0) {
         return Err("ticks_max doit valoir au moins 1".into());
     }
@@ -488,7 +543,7 @@ fn candidates<'a>(
 }
 
 /// Un monstre par son nom ; `unit_id` départage les doublons.
-fn resolve<'a>(
+fn find_monster<'a>(
     name: &str,
     unit_id: Option<u64>,
     account: &'a Account,
