@@ -35,6 +35,8 @@ les PV, la DEF ou la SPD du monstre.
 | Sujet | Choix |
 |---|---|
 | Critères du monstre | ★ un skill (1, 2 ou 3) pour `DMG` ; `DMG`, `EHP` et `EHP_D` prennent `min` et `poids`, comme les 8 stats de fiche |
+| Choix du skill | ★ par défaut, le skill du slot le plus haut qui a une formule de dégâts gérée (Luna S3 ; Shamann S2, son S3 est passif). `skill = 2` dans le `[[monstre]]` pour un autre. Dans la GUI, une liste des skills du monstre avec leur formule, passifs grisés, et les montées lues dans l'export |
+| Données | ★ tous les monstres : `bestiaire` télécharge aussi `/api/v2/skills/` (5 418 skills) ; chaque monstre de `/api/v2/monsters/` liste ses skills |
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
 | Stats utilisées | ★ stats de combat, lead de l'équipe compris, comme pour la vitesse. Les minimums de fiche restent sans lead |
