@@ -27,7 +27,8 @@ y compris ce qui n'est pas encore codé.
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
 | Coût de retrait par étoiles (1 000 à 50 000) | table non vérifiée en jeu | dès qu'un chiffre semble faux |
-| Meules et gemmes : valeurs max de mémoire, inventaire ignoré | une suggestion peut viser une pierre que tu n'as pas | lire `rune_craft_item_list` |
+| Gemmes : suggestions coupées | plus aucune suggestion de gemme | tâche 0e : fourchettes, valeur basse, contraintes et simulation |
+| Meules : valeur max de mémoire, inventaire ignoré, tirage aléatoire non pris en compte | une meule SPD peut casser un speed tune | tâche 0e |
 | Pas de liste ordonnée des déplacements | tu appliques les builds à la main | si appliquer 10 builds devient pénible |
 
 ## Tours et speed tune
