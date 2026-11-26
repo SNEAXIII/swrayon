@@ -1,8 +1,321 @@
 use eframe::egui;
+use swrayon::config::{self, Content, TeamEntry};
 
 use crate::App;
+use crate::monsters::optional_field;
 
-// Placeholder : l'onglet Équipes vient d'une tâche suivante du plan.
-pub fn ui(ui: &mut egui::Ui, _app: &mut App) {
-    ui.label("Onglet Équipes : à venir.");
+const RED: egui::Color32 = egui::Color32::RED;
+/// Choix de la droite d'un speed tune quand c'est une vitesse de combat fixe.
+const FIXED: &str = "vitesse fixe";
+/// Valeur proposée pour une nouvelle vitesse fixe ou un nouvel ennemi.
+const DEFAULT_SPEED: u32 = 100;
+
+pub fn ui(ui: &mut egui::Ui, app: &mut App) {
+    if ui.button("Ajouter une équipe").clicked() {
+        let nom = format!("équipe {}", app.criteria.equipe.len() + 1);
+        app.criteria.equipe.push(TeamEntry {
+            nom,
+            ..TeamEntry::default()
+        });
+    }
+    // Les `[[monstre]]` déclarés, un nom par doublon.
+    let mut declared: Vec<String> = Vec::new();
+    for m in &app.criteria.monstre {
+        let name = m.nom.trim();
+        if !name.is_empty() && !declared.iter().any(|d| d.eq_ignore_ascii_case(name)) {
+            declared.push(name.to_string());
+        }
+    }
+    // (index de l'équipe, membre, nom de l'équipe), pour griser les membres d'une autre équipe.
+    let taken: Vec<(usize, String, String)> = app
+        .criteria
+        .equipe
+        .iter()
+        .enumerate()
+        .flat_map(|(ti, t)| {
+            t.membres
+                .iter()
+                .map(move |m| (ti, m.trim().to_string(), t.nom.clone()))
+        })
+        .collect();
+    let mut removed = None;
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        for (ti, team) in app.criteria.equipe.iter_mut().enumerate() {
+            let title = if team.nom.trim().is_empty() {
+                "(sans nom)".to_string()
+            } else {
+                team.nom.clone()
+            };
+            ui.push_id(ti, |ui| {
+                egui::CollapsingHeader::new(title)
+                    .id_salt("equipe")
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        if ui.button("Supprimer l'équipe").clicked() {
+                            removed = Some(ti);
+                        }
+                        let elsewhere = |name: &str| {
+                            taken
+                                .iter()
+                                .find(|(t, m, _)| *t != ti && m.eq_ignore_ascii_case(name))
+                                .map(|(_, _, team)| team.as_str())
+                        };
+                        editor(ui, team, &declared, &elsewhere);
+                    });
+            });
+        }
+    });
+    if let Some(ti) = removed {
+        app.criteria.equipe.remove(ti);
+    }
+}
+
+fn editor<'a>(
+    ui: &mut egui::Ui,
+    t: &mut TeamEntry,
+    declared: &[String],
+    elsewhere: &dyn Fn(&str) -> Option<&'a str>,
+) {
+    egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
+        ui.label("Nom :");
+        ui.text_edit_singleline(&mut t.nom);
+        ui.end_row();
+        ui.label("Contenu :");
+        egui::ComboBox::from_id_salt("contenu")
+            .selected_text(content_text(t.contenu))
+            .show_ui(ui, |ui| {
+                for c in [
+                    Content::Dungeon,
+                    Content::Arena,
+                    Content::Guild,
+                    Content::General,
+                ] {
+                    ui.selectable_value(&mut t.contenu, c, content_text(c));
+                }
+            });
+        ui.end_row();
+        ui.label("Lead :");
+        egui::ComboBox::from_id_salt("lead")
+            .selected_text(t.lead.as_deref().unwrap_or("aucun"))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut t.lead, None, "aucun");
+                for m in &t.membres {
+                    ui.selectable_value(&mut t.lead, Some(m.clone()), m);
+                }
+            });
+        ui.end_row();
+    });
+
+    ui.separator();
+    ui.strong("Membres");
+    ui.horizontal_wrapped(|ui| {
+        let mut toggled = None;
+        for name in declared {
+            let mut on = t
+                .membres
+                .iter()
+                .any(|m| m.trim().eq_ignore_ascii_case(name));
+            let other = elsewhere(name);
+            // Décocher reste possible, même si le monstre est aussi ailleurs.
+            let mut response =
+                ui.add_enabled(on || other.is_none(), egui::Checkbox::new(&mut on, name));
+            if let Some(team) = other {
+                response = response.on_disabled_hover_text(format!("Déjà dans l'équipe {team}"));
+            }
+            if response.changed() {
+                toggled = Some((name, on));
+            }
+        }
+        match toggled {
+            Some((name, true)) => t.membres.push(name.clone()),
+            Some((name, false)) => t.remove_member(name),
+            None => {}
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("De gauche à droite :");
+        let mut moved = None;
+        let mut dropped = None;
+        for (i, m) in t.membres.iter().enumerate() {
+            if i > 0
+                && ui
+                    .small_button("◀")
+                    .on_hover_text("Placer plus à gauche")
+                    .clicked()
+            {
+                moved = Some(i);
+            }
+            if declared.iter().any(|d| d.eq_ignore_ascii_case(m.trim())) {
+                ui.label(m);
+            } else {
+                ui.colored_label(RED, m)
+                    .on_hover_text("n'est pas déclaré dans [[monstre]]");
+                if ui.small_button("×").on_hover_text("Retirer").clicked() {
+                    dropped = Some(m.clone());
+                }
+            }
+        }
+        if let Some(i) = moved {
+            t.membres.swap(i, i - 1);
+        }
+        if let Some(m) = dropped {
+            t.remove_member(&m);
+        }
+    });
+
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        ui.strong("Ennemis");
+        ui.label("(vitesses de combat) :");
+        let mut removed = None;
+        for (k, v) in t.ennemis.iter_mut().enumerate() {
+            ui.add(egui::DragValue::new(v));
+            if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                removed = Some(k);
+            }
+        }
+        if let Some(k) = removed {
+            t.ennemis.remove(k);
+        }
+        if ui.small_button("+").on_hover_text("Ajouter").clicked() {
+            t.ennemis
+                .push(t.ennemis.last().copied().unwrap_or(DEFAULT_SPEED));
+        }
+    });
+
+    ui.separator();
+    ui.strong("Boosts");
+    let mut removed = None;
+    for (k, text) in t.boosts.iter_mut().enumerate() {
+        ui.push_id(("boost", k), |ui| {
+            ui.horizontal(|ui| {
+                match text.split_once(" -> ") {
+                    Some((a, b)) => {
+                        let before = (a.trim().to_string(), b.trim().to_string());
+                        let (mut a, mut b) = before.clone();
+                        choice(ui, "booster", &mut a, t.membres.iter().map(String::as_str));
+                        ui.label("→");
+                        let targets =
+                            std::iter::once("tous").chain(t.membres.iter().map(String::as_str));
+                        choice(ui, "cible", &mut b, targets);
+                        if (&a, &b) != (&before.0, &before.1) {
+                            *text = format!("{a} -> {b}");
+                        }
+                    }
+                    None => unreadable(ui, text, "« A -> B » ou « A -> tous »"),
+                }
+                if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                    removed = Some(k);
+                }
+            });
+        });
+    }
+    if let Some(k) = removed {
+        t.boosts.remove(k);
+    }
+    if let Some(first) = t.membres.first()
+        && ui
+            .small_button("+")
+            .on_hover_text("Ajouter un boost")
+            .clicked()
+    {
+        t.boosts.push(format!("{first} -> tous"));
+    }
+
+    ui.separator();
+    ui.strong("Speed tunes");
+    ui.label("Sur la vitesse de combat. Écart vide : 0 si A est placé avant B, 1 sinon.");
+    let mut removed = None;
+    for (k, text) in t.speed_tune.iter_mut().enumerate() {
+        ui.push_id(("tune", k), |ui| {
+            ui.horizontal(|ui| {
+                let parsed = config::parse_speed_tune(text)
+                    .map(|(a, b, gap)| (a.to_string(), b.to_string(), gap));
+                match parsed {
+                    Some(before) => {
+                        let (mut a, mut b, mut gap) = before.clone();
+                        choice(ui, "a", &mut a, t.membres.iter().map(String::as_str));
+                        ui.label("≥");
+                        let fixed = b.parse::<u32>().ok();
+                        let mut right = if fixed.is_some() {
+                            FIXED.to_string()
+                        } else {
+                            b.clone()
+                        };
+                        let options = t.membres.iter().map(String::as_str).chain([FIXED]);
+                        choice(ui, "b", &mut right, options);
+                        if right == FIXED {
+                            let mut speed = fixed.unwrap_or(DEFAULT_SPEED);
+                            ui.add(egui::DragValue::new(&mut speed));
+                            // « +170 » ou « 0170 » restent tels quels tant qu'on n'y touche pas.
+                            if fixed != Some(speed) {
+                                b = speed.to_string();
+                            }
+                        } else {
+                            b = right;
+                        }
+                        ui.label("+");
+                        optional_field(ui, ui.make_persistent_id("ecart"), &mut gap, 40.0);
+                        if (&a, &b, gap) != (&before.0, &before.1, before.2) {
+                            *text = match gap {
+                                Some(n) => format!("{a} >= {b} + {n}"),
+                                None => format!("{a} >= {b}"),
+                            };
+                        }
+                    }
+                    None => unreadable(ui, text, "« A >= B », « A >= B + 3 » ou « A >= 170 »"),
+                }
+                if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                    removed = Some(k);
+                }
+            });
+        });
+    }
+    if let Some(k) = removed {
+        t.speed_tune.remove(k);
+    }
+    if let Some(first) = t.membres.first()
+        && ui
+            .small_button("+")
+            .on_hover_text("Ajouter un speed tune")
+            .clicked()
+    {
+        let right = t
+            .membres
+            .get(1)
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_SPEED.to_string());
+        t.speed_tune.push(format!("{first} >= {right}"));
+    }
+}
+
+/// Une liste déroulante de noms ; une valeur hors liste s'affiche telle quelle.
+fn choice<'a>(
+    ui: &mut egui::Ui,
+    salt: &str,
+    value: &mut String,
+    options: impl IntoIterator<Item = &'a str>,
+) {
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(value.as_str())
+        .show_ui(ui, |ui| {
+            for o in options {
+                ui.selectable_value(value, o.to_string(), o);
+            }
+        });
+}
+
+/// Une ligne illisible reste éditable, en rouge, sans être perdue.
+fn unreadable(ui: &mut egui::Ui, text: &mut String, expected: &str) {
+    ui.add(egui::TextEdit::singleline(text).text_color(RED))
+        .on_hover_text(format!("Illisible, attendu : {expected}"));
+}
+
+fn content_text(c: Content) -> &'static str {
+    match c {
+        Content::Dungeon => "dungeon",
+        Content::Arena => "arène",
+        Content::Guild => "guilde",
+        Content::General => "général",
+    }
 }

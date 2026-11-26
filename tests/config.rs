@@ -101,3 +101,29 @@ fn removing_a_monster_drops_its_references() {
     assert!(team.speed_tune.is_empty());
     config::resolve(&file, &account(), &bestiary()).unwrap();
 }
+
+#[test]
+fn removing_a_team_member_drops_its_references() {
+    let mut team = config::TeamEntry {
+        nom: "giants".into(),
+        lead: Some("Jamire".into()),
+        membres: vec!["Belladeon".into(), "Jamire".into(), "Lushen".into()],
+        speed_tune: vec![
+            "Belladeon >= Jamire + 3".into(),
+            "Belladeon >= Lushen".into(),
+            "jamire >= 170".into(),
+            "illisible".into(),
+        ],
+        boosts: vec![
+            "Jamire -> tous".into(),
+            "Belladeon -> Jamire".into(),
+            "Belladeon -> Lushen".into(),
+        ],
+        ..config::TeamEntry::default()
+    };
+    team.remove_member(" jamire ");
+    assert_eq!(team.membres, ["Belladeon", "Lushen"]);
+    assert_eq!(team.lead, None);
+    assert_eq!(team.speed_tune, ["Belladeon >= Lushen", "illisible"]);
+    assert_eq!(team.boosts, ["Belladeon -> Lushen"]);
+}

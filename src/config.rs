@@ -173,14 +173,23 @@ impl CriteriaFile {
             m.speed_tune.retain(|s| !cites_tune(s));
         }
         for t in &mut self.equipe {
-            t.membres.retain(|s| !is(s));
-            if t.lead.as_deref().is_some_and(is) {
-                t.lead = None;
-            }
-            t.speed_tune.retain(|s| !cites_tune(s));
-            t.boosts
-                .retain(|s| s.split_once(" -> ").is_none_or(|(a, b)| !is(a) && !is(b)));
+            t.remove_member(&name);
         }
+    }
+}
+
+impl TeamEntry {
+    /// Retire `name` des membres, et le lead, les speed tunes et les boosts qui le citent.
+    pub fn remove_member(&mut self, name: &str) {
+        let is = |s: &str| s.trim().eq_ignore_ascii_case(name.trim());
+        self.membres.retain(|s| !is(s));
+        if self.lead.as_deref().is_some_and(is) {
+            self.lead = None;
+        }
+        self.speed_tune
+            .retain(|s| parse_speed_tune(s).is_none_or(|(a, b, _)| !is(a) && !is(b)));
+        self.boosts
+            .retain(|s| s.split_once(" -> ").is_none_or(|(a, b)| !is(a) && !is(b)));
     }
 }
 
@@ -640,7 +649,7 @@ fn fixed_speed(right: &str, gap: u32) -> Option<f64> {
 
 /// `^(.+?) >= (.+?)(?: \+ (\d+))?$` sans dépendance regex ; l'écart vaut `None` s'il n'est pas
 /// écrit.
-fn parse_speed_tune(s: &str) -> Option<(&str, &str, Option<u32>)> {
+pub fn parse_speed_tune(s: &str) -> Option<(&str, &str, Option<u32>)> {
     let (a, rest) = s.split_once(" >= ")?;
     let (b, gap) = match rest.rsplit_once(" + ") {
         Some((b, n)) if !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => {

@@ -383,7 +383,7 @@ fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
 /// Un champ texte pour une valeur facultative : vide = `None`. Un texte illisible est entouré de
 /// rouge et `value` garde sa dernière valeur valide ; le texte se recale sur `value` quand elle
 /// change ailleurs (autre monstre, réouverture).
-fn optional_field<T: FromStr + Display + Copy>(
+pub(crate) fn optional_field<T: FromStr + Display + Copy>(
     ui: &mut egui::Ui,
     id: egui::Id,
     value: &mut Option<T>,
