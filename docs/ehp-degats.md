@@ -39,7 +39,9 @@ les PV, la DEF ou la SPD du monstre.
 | Données | ★ tous les monstres : `bestiaire` télécharge aussi `/api/v2/skills/` (5 418 skills) ; chaque monstre de `/api/v2/monsters/` liste ses skills |
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
-| Stats utilisées | ★ stats de combat, lead de l'équipe compris, comme pour la vitesse. Les minimums de fiche restent sans lead |
+| Stats utilisées | ★ stats de combat : fiche + bonus du compte (tours) + lead de l'équipe, comme pour la vitesse. Les min/max des 8 stats de fiche restent sans bonus ni lead |
+| Bonus du compte (tours) | ★ en % de la stat de base, ajoutés aux % des runes : PV, ATK, DEF, CD, ATK de l'élément du monstre, et SPD (le `bonus_vitesse` existant). Réglables dans le TOML à côté de `bonus_vitesse`, avec les valeurs max par défaut, à confirmer dans la Tour de l'invocateur |
+| SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
 | Crit | ★ coup critique uniquement |
 | E.HP | ★ formule du jeu, avec et sans défense cassée |
 
@@ -91,7 +93,11 @@ donc les PV divisés par la part des dégâts que le monstre encaisse.
 - Ne sont pas comptés : l'élément, les buffs et debuffs, le lead d'ATK, ni les subs d'artefact
   de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
   depuis sa v7.8.
-- `ATTACK_SPEED` : vitesse de fiche ou de combat, à vérifier.
+- `ATTACK_SPEED` : on prend la vitesse de combat ; à vérifier en jeu sur un skill SPD.
+- Les tours sont devenues des compétences d'invocateur au patch 8.1.4. L'export les liste dans
+  `wizard_skill_list` (`skill_id` 1 à 20, niveau), mais seul l'id 14 (SPD) est identifié. Les autres
+  bonus se règlent donc à la main, comme `bonus_vitesse`, jusqu'à ce que la table des id soit
+  connue.
 - SWOP 2016 multipliait son « DPS » par la vitesse rapportée à la vitesse de base. Son auteur
   prévenait que ce chiffre ne permettait pas de comparer deux monstres.
 
@@ -103,6 +109,10 @@ donc les PV divisés par la part des dégâts que le monstre encaisse.
   `calculateAtkDps` et `calculateEffectiveHp`, le code du SWOP web de 2016.
 - [Equations, Summoners War Sky Arena Wiki](https://summonerswar.fandom.com/wiki/Equations) :
   `f_def = 1000 / (1140 + 3,5 × DEF)`.
+- [Mise à jour 8.1.4, MuMu Player](https://www.mumuplayer.com/blog/summoners-war-8.1.4-update.html) :
+  les bâtiments de gloire et les drapeaux deviennent des compétences d'invocateur.
+- [sw-forge, `monsters-stats-calc.js`](https://github.com/antajl/sw-forge) : `wizard_skill_list`,
+  `skill_id` 14 = totem de vitesse ; les autres id n'y sont pas.
 - [SWOP](https://tool.swop.one/) : seules les étiquettes « E.HP », « E.HP D » et « Option 1 »
   y figurent, sans formule. Le changelog complet (changelog.swop.one) est illisible, son
   certificat a expiré.
