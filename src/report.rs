@@ -153,6 +153,16 @@ pub fn impossible_text(blocking: &[(&str, f64, f64)]) -> String {
     parts.join(", ")
 }
 
+/// Le nom d'un monstre du compte dans le bestiaire, ou « unit_id 123 ».
+fn unit_name(account: &Account, bestiary: &Bestiary, unit_id: u64) -> String {
+    account
+        .monsters
+        .iter()
+        .find(|m| m.unit_id == unit_id)
+        .and_then(|m| bestiary.name(m.master_id))
+        .map_or_else(|| format!("unit_id {unit_id}"), String::from)
+}
+
 pub fn build(
     account: &Account,
     bestiary: &Bestiary,
@@ -161,11 +171,7 @@ pub fn build(
 ) -> Report {
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let monster = |unit_id: u64| account.monsters.iter().find(|m| m.unit_id == unit_id);
-    let name = |unit_id: u64| {
-        monster(unit_id)
-            .and_then(|m| bestiary.name(m.master_id))
-            .map_or_else(|| format!("unit_id {unit_id}"), String::from)
-    };
+    let name = |unit_id: u64| unit_name(account, bestiary, unit_id);
     let group: Vec<u64> = assignments.iter().map(|a| a.unit_id).collect();
     let mut donors: BTreeMap<u64, usize> = BTreeMap::new();
 
@@ -332,7 +338,7 @@ fn change(before: f64, after: f64) -> String {
 }
 
 /// 125000 → « 125 000 ».
-fn mana(n: u64) -> String {
+pub fn mana(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -344,66 +350,132 @@ fn mana(n: u64) -> String {
     out
 }
 
+/// Les lignes du rapport, partagées entre `render` et la GUI.
+impl MonsterReport {
+    /// Les runes en place, si elles changent quelque chose.
+    fn changed(&self) -> Option<&Before> {
+        self.before
+            .as_ref()
+            .filter(|b| b.stats != self.stats || b.combat_speed != self.combat_speed)
+    }
+
+    /// « Nom — score 10.0 → 12.5, efficacité 80 %, coût de retrait 125 000 ».
+    pub fn title(&self) -> String {
+        let score = match (&self.before, self.changed()) {
+            (_, Some(b)) => format!("score {:.1} → {:.1}", b.score, self.score),
+            (Some(_), None) => format!("inchangé, score {:.1}", self.score),
+            (None, None) => format!("score {:.1}", self.score),
+        };
+        format!(
+            "{} — {score}, efficacité {:.0} %, coût de retrait {}",
+            self.name,
+            self.efficiency * 100.0,
+            mana(self.removal_cost)
+        )
+    }
+
+    pub fn sets_text(&self) -> String {
+        if self.sets.is_empty() {
+            "aucun".to_string()
+        } else {
+            self.sets.join(", ")
+        }
+    }
+
+    /// Les 8 stats de fiche, avant → après si elles ont changé.
+    fn stats_text(&self) -> String {
+        let stats: Vec<String> = match self.changed() {
+            Some(b) => b
+                .stats
+                .iter()
+                .zip(&self.stats)
+                .map(|((n, old), (_, v))| format!("{n} {}", change(*old, *v)))
+                .collect(),
+            None => self
+                .stats
+                .iter()
+                .map(|(n, v)| format!("{n} {v:.0}"))
+                .collect(),
+        };
+        stats.join(" · ")
+    }
+
+    /// « Vitesse de combat 280 → 291 (26 → 25 ticks) ».
+    fn speed_text(&self) -> String {
+        match self.changed() {
+            Some(b) => format!(
+                "Vitesse de combat {:.0} → {:.0} ({} → {} ticks)",
+                b.combat_speed.floor(),
+                self.combat_speed.floor(),
+                b.ticks,
+                self.ticks
+            ),
+            None => format!(
+                "Vitesse de combat {:.0} ({} ticks)",
+                self.combat_speed.floor(),
+                self.ticks
+            ),
+        }
+    }
+}
+
+/// « Nom (1), Ennemi 1 (200) (2), … ».
+pub fn turns_text(order: &TurnOrder) -> String {
+    let turns: Vec<String> = order
+        .turns
+        .iter()
+        .map(|(tick, name)| format!("{name} ({tick})"))
+        .collect();
+    turns.join(", ")
+}
+
+impl Report {
+    /// « aucun », ou « Nom (2 runes), … ».
+    pub fn donors_text(&self) -> String {
+        if self.donors.is_empty() {
+            return "aucun".to_string();
+        }
+        let donors: Vec<String> = self
+            .donors
+            .iter()
+            .map(|d| {
+                format!(
+                    "{} ({} rune{})",
+                    d.name,
+                    d.runes,
+                    if d.runes > 1 { "s" } else { "" }
+                )
+            })
+            .collect();
+        donors.join(", ")
+    }
+
+    /// « +12.3 » : la somme des gains de score, si le rapport compare avant et après.
+    pub fn score_gain_text(&self) -> Option<String> {
+        if !self.monsters.iter().any(|m| m.before.is_some()) {
+            return None;
+        }
+        let gain: f64 = self
+            .monsters
+            .iter()
+            .filter_map(|m| m.before.as_ref().map(|b| m.score - b.score))
+            .sum();
+        let sign = if gain < 0.0 { '−' } else { '+' };
+        Some(format!("{sign}{:.1}", gain.abs()))
+    }
+}
+
 pub fn render(report: &Report) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     for m in &report.monsters {
-        // Les runes en place, comparées si elles ont changé.
-        let before = m
-            .before
-            .as_ref()
-            .filter(|b| b.stats != m.stats || b.combat_speed != m.combat_speed);
-        let score = match (&m.before, before) {
-            (_, Some(b)) => format!("score {:.1} → {:.1}", b.score, m.score),
-            (Some(_), None) => format!("inchangé, score {:.1}", m.score),
-            (None, None) => format!("score {:.1}", m.score),
-        };
-        let _ = writeln!(
-            out,
-            "== {} — {score}, efficacité {:.0} %, coût de retrait {}",
-            m.name,
-            m.efficiency * 100.0,
-            mana(m.removal_cost)
-        );
+        let _ = writeln!(out, "== {}", m.title());
         if let Some(p) = &m.problem {
             let _ = writeln!(out, "   {p} (garde ses runes actuelles)");
         }
-        let sets = if m.sets.is_empty() {
-            "aucun".to_string()
-        } else {
-            m.sets.join(", ")
-        };
-        let _ = writeln!(out, "   Sets : {sets}");
-        let stats: Vec<String> = match before {
-            Some(b) => b
-                .stats
-                .iter()
-                .zip(&m.stats)
-                .map(|((n, old), (_, v))| format!("{n} {}", change(*old, *v)))
-                .collect(),
-            None => m.stats.iter().map(|(n, v)| format!("{n} {v:.0}")).collect(),
-        };
-        let _ = writeln!(out, "   {}", stats.join(" · "));
-        match before {
-            Some(b) => {
-                _ = writeln!(
-                    out,
-                    "   Vitesse de combat {:.0} → {:.0} ({} → {} ticks)",
-                    b.combat_speed.floor(),
-                    m.combat_speed.floor(),
-                    b.ticks,
-                    m.ticks
-                )
-            }
-            None => {
-                _ = writeln!(
-                    out,
-                    "   Vitesse de combat {:.0} ({} ticks)",
-                    m.combat_speed.floor(),
-                    m.ticks
-                )
-            }
-        }
+        let _ = writeln!(out, "   Sets : {}", m.sets_text());
+        let _ = writeln!(out, "   {}", m.stats_text());
+        let _ = writeln!(out, "   {}", m.speed_text());
         let width = m
             .runes
             .iter()
@@ -423,15 +495,10 @@ pub fn render(report: &Report) -> String {
     for t in &report.teams {
         let _ = writeln!(out, "== Équipe {}", t.name);
         let order = |out: &mut String, order: &TurnOrder, when: &str| {
-            let turns: Vec<String> = order
-                .turns
-                .iter()
-                .map(|(tick, name)| format!("{name} ({tick})"))
-                .collect();
             let _ = writeln!(
                 out,
                 "   Ordre des tours{when} (tick) : {}",
-                turns.join(", ")
+                turns_text(order)
             );
             match &order.cut {
                 Some(cut) => _ = writeln!(out, "   Cut{when} : {cut}"),
@@ -447,31 +514,9 @@ pub fn render(report: &Report) -> String {
         }
         out.push('\n');
     }
-    if report.donors.is_empty() {
-        out.push_str("Donneurs : aucun\n");
-    } else {
-        let donors: Vec<String> = report
-            .donors
-            .iter()
-            .map(|d| {
-                format!(
-                    "{} ({} rune{})",
-                    d.name,
-                    d.runes,
-                    if d.runes > 1 { "s" } else { "" }
-                )
-            })
-            .collect();
-        let _ = writeln!(out, "Donneurs : {}", donors.join(", "));
-    }
-    if report.monsters.iter().any(|m| m.before.is_some()) {
-        let gain: f64 = report
-            .monsters
-            .iter()
-            .filter_map(|m| m.before.as_ref().map(|b| m.score - b.score))
-            .sum();
-        let sign = if gain < 0.0 { '−' } else { '+' };
-        let _ = writeln!(out, "Gain de score total : {sign}{:.1}", gain.abs());
+    let _ = writeln!(out, "Donneurs : {}", report.donors_text());
+    if let Some(gain) = report.score_gain_text() {
+        let _ = writeln!(out, "Gain de score total : {gain}");
     }
     let _ = writeln!(out, "Coût de retrait total : {}", mana(report.removal_cost));
     out

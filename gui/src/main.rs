@@ -4,6 +4,7 @@ mod teams;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
@@ -32,7 +33,8 @@ enum Tab {
 
 /// Ce qu'un thread de travail renvoie.
 enum Outcome {
-    Computed(Result<Report, String>),
+    /// Le rapport, le `resultat.json` écrit et le temps de calcul.
+    Computed(Result<(Report, PathBuf, Duration), String>),
     Bestiary(Result<Bestiary, String>),
 }
 
@@ -44,6 +46,9 @@ pub struct App {
     pub account: Option<Account>,
     pub bestiary: Option<Bestiary>,
     pub report: Option<Report>,
+    /// Le `resultat.json` écrit et le temps du dernier calcul, avec `report`.
+    pub result_path: PathBuf,
+    pub elapsed: Duration,
     pub error: Option<String>,
     tab: Tab,
     /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
@@ -65,6 +70,8 @@ impl App {
             account: None,
             bestiary: None,
             report: None,
+            result_path: PathBuf::new(),
+            elapsed: Duration::ZERO,
             error: None,
             tab: Tab::Monsters,
             job: None,
@@ -95,6 +102,8 @@ impl App {
             }
         }
         self.export_path = Some(path);
+        // Le rapport portait sur l'ancien export.
+        self.report = None;
     }
 
     fn open(&mut self, path: PathBuf) {
@@ -158,8 +167,10 @@ impl App {
             return;
         };
         self.spawn(ctx, move || {
+            let start = Instant::now();
             Outcome::Computed(
-                swrayon::compute(criteria_path, export_path, BESTIARY, false).map(|(r, _, _)| r),
+                swrayon::compute(criteria_path, export_path, BESTIARY, false)
+                    .map(|(r, _, path)| (r, path, start.elapsed())),
             )
         });
     }
@@ -200,8 +211,10 @@ impl App {
         };
         self.job = None;
         match outcome {
-            Outcome::Computed(Ok(r)) => {
+            Outcome::Computed(Ok((r, path, elapsed))) => {
                 self.report = Some(r);
+                self.result_path = path;
+                self.elapsed = elapsed;
                 self.tab = Tab::Result;
             }
             Outcome::Bestiary(Ok(b)) => self.bestiary = Some(b),

@@ -69,6 +69,17 @@ impl Stat {
     pub fn from_name(name: &str) -> Option<Stat> {
         Stat::ALL.into_iter().find(|s| s.name() == name)
     }
+
+    /// « ATK +14 % », « SPD +42 » : une valeur de rune comme en jeu, « % » pour les stats en
+    /// pourcentage (CR, CD, RES et ACC comprises).
+    pub fn value_text(self, value: f64) -> String {
+        use Stat::*;
+        let name = self.name().trim_end_matches('%');
+        match self {
+            Hp | Atk | Def | Spd => format!("{name} +{value}"),
+            _ => format!("{name} +{value} %"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

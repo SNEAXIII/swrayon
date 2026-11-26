@@ -55,7 +55,7 @@ pub fn monster_picker(
                 let double = copies.get(key).is_some_and(|&n| n > 1);
                 let text = if double {
                     format!(
-                        "{name} : {}, niveau {}, {}★, unit_id {}",
+                        "{name} : {}, niveau {}, {}*, unit_id {}",
                         config::element_name(m.element),
                         m.level,
                         m.stars,
