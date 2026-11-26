@@ -5,9 +5,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::bestiary::Bestiary;
+use crate::bestiary::{Bestiary, Lead};
+use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, Derived, DerivedCriteria};
+use crate::dungeons::{Dungeons, Summary};
 use crate::export::{Account, Monster, Stat};
 use crate::search::Criteria;
+use crate::skills::{Skills, Var};
 use crate::stats::{self, Fiche};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -42,6 +45,8 @@ pub enum Phenotype {
     SwiftNuker,
     Trash,
     TrashSpeed,
+    /// Pose aussi `min ACC = RES du boss − 15` d'après le donjon de son équipe.
+    Debuffeur,
 }
 
 impl Phenotype {
@@ -53,6 +58,7 @@ impl Phenotype {
             Phenotype::SwiftNuker => ([&[Spd], &[Cd], &[AtkPct]], Runage::Optimiser),
             Phenotype::Trash => ([&[], &[], &[]], Runage::Negliger),
             Phenotype::TrashSpeed => ([&[Spd], &[], &[]], Runage::Negliger),
+            Phenotype::Debuffeur => ([&[Spd], &[], &[]], Runage::Optimiser),
         }
     }
 }
@@ -83,6 +89,8 @@ pub struct Config {
     pub speed_tunes: Vec<SpeedTune>,
     /// Dans l'ordre du fichier.
     pub teams: Vec<Team>,
+    /// À afficher avant le rapport.
+    pub warnings: Vec<String>,
 }
 
 /// Une `[[equipe]]` résolue, pour le simulateur de tours.
@@ -160,6 +168,23 @@ impl Default for CriteriaFile {
 }
 
 impl CriteriaFile {
+    /// Un critère demande les skills SWARFARM : un `DMG` ou un `skill` écrit.
+    pub fn needs_skills(&self) -> bool {
+        self.monstre
+            .iter()
+            // Même test que `damage_skill` : un poids nul ne compte pas.
+            .any(|m| {
+                m.skill.is_some()
+                    || m.min.contains_key("DMG")
+                    || m.poids.get("DMG").is_some_and(|&w| w != 0.0)
+            })
+    }
+
+    /// Une équipe nomme son donjon.
+    pub fn needs_dungeons(&self) -> bool {
+        self.equipe.iter().any(|t| t.donjon.is_some())
+    }
+
     /// Retire le `[[monstre]]` n° i. Si plus aucun ne porte son nom, il sort aussi des équipes
     /// (membres, lead) et des speed tunes et boosts qui le citent.
     pub fn remove_monster(&mut self, i: usize) {
@@ -211,6 +236,9 @@ pub struct MonsterEntry {
     pub runage: Option<Runage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phenotype: Option<Phenotype>,
+    /// Slot du skill de `DMG` ; absent : le plus haut qui a une formule de dégâts gérée.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sets: Vec<Vec<String>>,
     /// Absent : celles du phénotype, ou toutes. `Some(vide)` (toutes) s'écrit, car il l'emporte
@@ -240,6 +268,9 @@ pub struct MonsterEntry {
 pub struct TeamEntry {
     pub nom: String,
     pub contenu: Content,
+    /// `Giant's Keep B12` : remplit `ennemis` s'il est vide et donne la cible des dégâts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub donjon: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lead: Option<String>,
     /// Obligatoire à la lecture : s'écrit même vide.
@@ -250,7 +281,31 @@ pub struct TeamEntry {
     pub ennemis: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub boosts: Vec<String>,
+    /// Cible des dégâts écrite à la main : l'emporte sur celle du donjon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cible: Option<Cible>,
 }
+
+/// Cible des dégâts d'une équipe. Sa SPD (`TARGET_SPEED`) reste celle du boss du donjon, ou 0.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cible {
+    pub pv: f64,
+    /// Absente : 800.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub def: Option<f64>,
+}
+
+// ponytail: tours au max et compétence de guilde à +5 %, en dur ; à lire dans l'export si un
+// compte n'est pas au max. Tours : PV, ATK et DEF +20 % de la base, CD +25 points, ATK +21 % pour
+// l'élément du monstre ; guilde : PV, ATK et DEF +5 %.
+const TOWER_PCT: f64 = 20.0;
+const ELEMENT_ATK_PCT: f64 = 21.0;
+const GUILD_PCT: f64 = 5.0;
+const TOWER_CD: f64 = 25.0;
+
+const MISSING_SKILLS: &str = "skills SWARFARM absents : lancez `swrayon bestiaire`";
+const MISSING_DUNGEONS: &str = "donjons SWARFARM absents : lancez `swrayon bestiaire`";
 
 pub fn load(
     path: impl AsRef<std::path::Path>,
@@ -281,16 +336,21 @@ pub fn write(path: impl AsRef<std::path::Path>, file: &CriteriaFile) -> Result<(
         .map_err(|e| format!("Impossible d'écrire les critères {} : {e}", path.display()))
 }
 
+/// Sans skills ni donjons : un `DMG`, un `skill` ou un `donjon` y est refusé faute de cache.
+/// `compute` passe par `read` + `resolve` avec les caches.
 pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Config, String> {
     let raw: CriteriaFile = toml::from_str(text).map_err(|e| format!("TOML invalide : {e}"))?;
-    resolve(&raw, account, bestiary)
+    resolve(&raw, account, bestiary, None, None)
 }
 
-/// Résout les noms d'un `CriteriaFile` contre le compte et le bestiaire.
+/// Résout les noms d'un `CriteriaFile` contre le compte et le bestiaire. `skills` et `dungeons`
+/// ne servent que si un critère en a besoin (`CriteriaFile::needs_skills`, `needs_dungeons`).
 pub fn resolve(
     raw: &CriteriaFile,
     account: &Account,
     bestiary: &Bestiary,
+    skills: Option<&Skills>,
+    dungeons: Option<&Dungeons>,
 ) -> Result<Config, String> {
     let mut excluded = Vec::new();
     for name in &raw.exclus {
@@ -300,6 +360,8 @@ pub fn resolve(
     }
 
     let mut targets = Vec::with_capacity(raw.monstre.len());
+    // Slot du skill de `DMG` de chaque `[[monstre]]`, pour les avertissements.
+    let mut skill_slots = Vec::with_capacity(raw.monstre.len());
     for r in &raw.monstre {
         let monster = find_monster(&r.nom, r.unit_id, account, bestiary)?.clone();
         if excluded.contains(&monster.unit_id) {
@@ -325,6 +387,17 @@ pub fn resolve(
             }
             (None, _) => i64::MAX,
         };
+        let mut criteria = criteria(r).map_err(ctx)?;
+        let d = &mut criteria.derived;
+        let skill = damage_skill(r, &monster, d, skills).map_err(ctx)?;
+        d.skill = skill.as_ref().map(|(_, s)| s.clone());
+        skill_slots.push(skill.map(|(slot, _)| slot));
+        d.combat_pct = [
+            TOWER_PCT + GUILD_PCT,
+            TOWER_PCT + ELEMENT_ATK_PCT + GUILD_PCT,
+            TOWER_PCT + GUILD_PCT,
+        ];
+        d.cd_points = TOWER_CD;
         targets.push(Target {
             name: bestiary
                 .name(monster.master_id)
@@ -335,7 +408,7 @@ pub fn resolve(
             runage,
             criteria: Criteria {
                 spd_bonus_pct: raw.bonus_vitesse,
-                ..criteria(r).map_err(ctx)?
+                ..criteria
             },
         });
     }
@@ -364,8 +437,26 @@ pub fn resolve(
     let mut team_of: Vec<Option<usize>> = vec![None; targets.len()];
     let mut speed_tunes = Vec::new();
     let mut teams = Vec::with_capacity(raw.equipe.len());
+    // Le donjon de chaque équipe, résumé.
+    let mut summaries: Vec<Option<Summary>> = Vec::with_capacity(raw.equipe.len());
     for (ti, r) in raw.equipe.iter().enumerate() {
         let ctx = |e: String| format!("[[equipe]] {} : {e}", r.nom);
+        let summary = r
+            .donjon
+            .as_deref()
+            .map(|name| {
+                let floor = dungeons
+                    .ok_or(MISSING_DUNGEONS)?
+                    .floor(name)
+                    .ok_or_else(|| {
+                        format!("donjon inconnu : {name} (format : « Giant's Keep B12 »)")
+                    })?;
+                floor
+                    .summary()
+                    .ok_or_else(|| format!("le donjon {name} n'a pas de boss"))
+            })
+            .transpose()
+            .map_err(ctx)?;
         let member = |name: &str| {
             let found: Vec<usize> = (0..raw.monstre.len())
                 .filter(|&i| raw.monstre[i].nom.eq_ignore_ascii_case(name.trim()))
@@ -402,8 +493,19 @@ pub fn resolve(
             let lead_monster = &targets[l].monster;
             if let Some(skill) = bestiary.lead(lead_monster.master_id) {
                 for &i in &members {
-                    let pct = lead_spd_pct(skill, r.contenu, targets[i].monster.element);
-                    targets[i].criteria.spd_bonus_pct += pct;
+                    let element = targets[i].monster.element;
+                    let pct = |f| lead_pct(skill, r.contenu, element, f);
+                    let c = &mut targets[i].criteria;
+                    c.spd_bonus_pct += pct(Fiche::Spd);
+                    for (p, f) in
+                        c.derived
+                            .combat_pct
+                            .iter_mut()
+                            .zip([Fiche::Hp, Fiche::Atk, Fiche::Def])
+                    {
+                        *p += pct(f);
+                    }
+                    c.derived.cd_points += pct(Fiche::Cd);
                 }
             }
         }
@@ -454,17 +556,31 @@ pub fn resolve(
                 target,
             });
         }
+        // Un `ennemis` écrit l'emporte sur le donjon.
+        let enemies = match &summary {
+            Some(s) if r.ennemis.is_empty() => [
+                s.fastest_trash,
+                s.mini_boss.as_ref().map(|e| e.spd),
+                Some(s.boss.spd),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            _ => r.ennemis.clone(),
+        };
         teams.push(Team {
             name: r.nom.clone(),
             members: members.iter().map(|&i| unit(i)).collect(),
-            enemies: r.ennemis.clone(),
+            enemies,
             boosts,
         });
+        summaries.push(summary);
     }
 
     // Min/max SPD du TOML sur la fiche → vitesse de combat ; `ticks_max` et les vitesses fixes
     // en sont des minimums.
-    for (t, r) in targets.iter_mut().zip(&raw.monstre) {
+    let mut warnings = Vec::new();
+    for (i, (t, r)) in targets.iter_mut().zip(&raw.monstre).enumerate() {
         let c = &mut t.criteria;
         let bonus = t.monster.base[Fiche::Spd] * c.spd_bonus_pct / 100.0;
         c.min[Fiche::Spd] = c.min[Fiche::Spd].map(|v| v + bonus);
@@ -472,9 +588,49 @@ pub fn resolve(
         if let Some(n) = r.ticks_max {
             tighten_min(c, stats::min_speed_for_ticks(n) as f64);
         }
+
+        // Cible des dégâts : la `cible` de l'équipe, sinon le boss de son donjon.
+        let team = team_of[i].map(|ti| (&raw.equipe[ti], summaries[ti].as_ref()));
+        let boss = team.and_then(|(_, s)| s).map(|s| &s.boss);
+        let cible = team.and_then(|(e, _)| e.cible.as_ref());
+        let d = &mut c.derived;
+        if let Some(b) = boss {
+            (d.target_hp, d.target_def, d.target_spd) =
+                (f64::from(b.hp), f64::from(b.def), f64::from(b.spd));
+        }
+        if let Some(cible) = cible {
+            d.target_hp = cible.pv;
+            d.target_def = cible.def.unwrap_or(DEFAULT_TARGET_DEF);
+        }
+        if boss.is_none()
+            && cible.is_none()
+            && let (Some(slot), Some(s)) = (skill_slots[i], &d.skill)
+            && s.formula.vars().contains(&Var::TargetHp)
+        {
+            warnings.push(format!(
+                "{} : le skill {slot} tape sur les PV max de la cible, inconnus sans donjon ni \
+                 cible d'équipe : ils comptent pour 0 dans DMG",
+                r.nom
+            ));
+        }
+        if r.phenotype == Some(Phenotype::Debuffeur) {
+            let res = boss.map(|b| b.res).ok_or_else(|| {
+                format!(
+                    "[[monstre]] {} : un debuffeur doit être membre d'une [[equipe]] qui a un \
+                     donjon (pour la RES du boss)",
+                    r.nom
+                )
+            })?;
+            raise_min(&mut c.min[Fiche::Acc], (f64::from(res) - 15.0).max(0.0));
+        }
     }
     for (i, speed) in fixed {
         tighten_min(&mut targets[i].criteria, speed);
+    }
+    // En dernier : skill, cible, % et bonus de vitesse sont posés.
+    for t in &mut targets {
+        let c = &mut t.criteria;
+        c.derived.set_without(&t.monster, c.spd_bonus_pct);
     }
 
     Ok(Config {
@@ -484,11 +640,50 @@ pub fn resolve(
         targets,
         speed_tunes,
         teams,
+        warnings,
     })
 }
 
+/// Le skill de `DMG` d'un monstre et son slot, s'il a un minimum ou un poids `DMG` ou un
+/// `skill` écrit.
+fn damage_skill(
+    r: &MonsterEntry,
+    m: &Monster,
+    d: &DerivedCriteria,
+    skills: Option<&Skills>,
+) -> Result<Option<(u8, DamageSkill)>, String> {
+    let dmg = Derived::Dmg as usize;
+    if r.skill.is_none() && d.min[dmg].is_none() && d.weights[dmg] == 0.0 {
+        return Ok(None);
+    }
+    let skills = skills.ok_or(MISSING_SKILLS)?;
+    let mut own = m.skills.iter().filter_map(|&(id, _)| skills.get(id));
+    match r.skill {
+        Some(slot) => {
+            let s = own
+                .find(|s| u8::try_from(s.slot) == Ok(slot))
+                .ok_or_else(|| format!("pas de skill {slot}"))?;
+            let skill = DamageSkill::new(s, m)
+                .map_err(|e| format!("skill {slot} ({}) refusé : {e}", s.name))?;
+            Ok(Some((slot, skill)))
+        }
+        None => {
+            let (slot, s) = own
+                .filter(|s| !s.passive && s.formula().is_ok())
+                .filter_map(|s| Some((u8::try_from(s.slot).ok()?, s)))
+                .max_by_key(|&(slot, _)| slot)
+                .ok_or_else(|| format!("DMG sans skill de dégâts géré pour {}", r.nom))?;
+            Ok(Some((slot, DamageSkill::new(s, m)?)))
+        }
+    }
+}
+
 pub fn tighten_min(c: &mut Criteria, v: f64) {
-    c.min[Fiche::Spd] = Some(c.min[Fiche::Spd].map_or(v, |m| m.max(v)));
+    raise_min(&mut c.min[Fiche::Spd], v);
+}
+
+fn raise_min(min: &mut Option<f64>, v: f64) {
+    *min = Some(min.map_or(v, |m| m.max(v)));
 }
 
 pub fn tighten_max(c: &mut Criteria, v: f64) {
@@ -532,22 +727,45 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
             })
             .collect::<Result<Vec<_>, String>>(),
     };
+    // Stats de fiche, et stats dérivées à part.
     let bounds = |map: &BTreeMap<String, f64>| {
-        let mut out = [None; 8];
+        let (mut fiche, mut derived) = ([None; 8], [None; 3]);
         for (name, &v) in map {
-            out[Fiche::from_name(name).ok_or_else(|| Fiche::unknown(name))?] = Some(v);
+            match Derived::from_name(name) {
+                Some(d) => derived[d as usize] = Some(v),
+                None => {
+                    fiche[Fiche::from_name(name).ok_or_else(|| Fiche::unknown(name))?] = Some(v)
+                }
+            }
         }
-        Ok::<_, String>(out)
+        Ok::<_, String>((fiche, derived))
     };
+    let (min, derived_min) = bounds(&r.min)?;
+    let (max, derived_max) = bounds(&r.max)?;
+    if let Some(d) = Derived::ALL
+        .into_iter()
+        .find(|&d| derived_max[d as usize].is_some())
+    {
+        return Err(format!(
+            "max.{} refusé : DMG, EHP et EHP_D ne prennent qu'un min ou un poids",
+            d.name()
+        ));
+    }
+    let (weights, derived_weights) = bounds(&r.poids)?;
     Ok(Criteria {
         sets,
         slot2: mains(&r.slot2, preset[0])?,
         slot4: mains(&r.slot4, preset[1])?,
         slot6: mains(&r.slot6, preset[2])?,
-        min: bounds(&r.min)?,
-        max: bounds(&r.max)?,
-        weights: stats::stats_from_names(r.poids.iter().map(|(k, &v)| (k.as_str(), v)))?,
+        min,
+        max,
+        weights: weights.map(|w| w.unwrap_or(0.0)),
         spd_bonus_pct: 0.0,
+        derived: DerivedCriteria {
+            min: derived_min,
+            weights: derived_weights.map(|w| w.unwrap_or(0.0)),
+            ..DerivedCriteria::default()
+        },
     })
 }
 
@@ -620,9 +838,9 @@ pub fn element_name(id: u8) -> &'static str {
     }
 }
 
-/// Pourcentage de lead SPD que reçoit un membre d'élément `element` (0 si le lead ne touche
-/// pas la vitesse ou ne s'applique pas à ce contenu).
-pub fn lead_spd_pct(lead: &crate::bestiary::Lead, content: Content, element: u8) -> f64 {
+/// Pourcentage de lead sur `stat` que reçoit un membre d'élément `element` (0 si le lead ne
+/// touche pas cette stat ou ne s'applique pas à ce contenu). Seuls PV, ATK, DEF, SPD et CD.
+pub fn lead_pct(lead: &Lead, content: Content, element: u8, stat: Fiche) -> f64 {
     let applies = match lead.area.as_str() {
         "General" => true,
         "Dungeon" => content == Content::Dungeon,
@@ -631,7 +849,15 @@ pub fn lead_spd_pct(lead: &crate::bestiary::Lead, content: Content, element: u8)
         "Element" => lead.element.as_deref() == Some(element_name(element)),
         _ => false,
     };
-    if applies && lead.stat == "Attack Speed" {
+    let name = match stat {
+        Fiche::Hp => "HP",
+        Fiche::Atk => "Attack Power",
+        Fiche::Def => "Defense",
+        Fiche::Spd => "Attack Speed",
+        Fiche::Cd => "Critical DMG",
+        _ => return 0.0,
+    };
+    if applies && lead.stat == name {
         lead.amount
     } else {
         0.0

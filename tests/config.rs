@@ -1,6 +1,10 @@
-use swrayon::bestiary::{Bestiary, Entry};
-use swrayon::config;
-use swrayon::export::{Account, Monster};
+use swrayon::bestiary::{Bestiary, Entry, Lead};
+use swrayon::config::{self, Config, Runage};
+use swrayon::derived::DamageSkill;
+use swrayon::dungeons::Dungeons;
+use swrayon::export::{Account, Monster, Stat};
+use swrayon::skills::Skills;
+use swrayon::stats::Fiche;
 
 const FIXTURE: &str = "tests/fixtures/criteres.toml";
 
@@ -57,7 +61,7 @@ fn read_write_read_round_trips_and_resolves_like_parse() {
     let (account, bestiary) = (account(), bestiary());
     let text = std::fs::read_to_string(FIXTURE).unwrap();
     let parsed = config::parse(&text, &account, &bestiary).unwrap();
-    let resolved = config::resolve(&again, &account, &bestiary).unwrap();
+    let resolved = config::resolve(&again, &account, &bestiary, None, None).unwrap();
     assert_eq!(format!("{resolved:?}"), format!("{parsed:?}"));
 }
 
@@ -100,7 +104,7 @@ fn removing_a_monster_drops_its_references() {
     assert_eq!(team.membres, ["Pyro"]);
     assert_eq!(team.lead, None);
     assert!(team.speed_tune.is_empty());
-    config::resolve(&file, &account(), &bestiary()).unwrap();
+    config::resolve(&file, &account(), &bestiary(), None, None).unwrap();
 }
 
 #[test]
@@ -127,4 +131,215 @@ fn removing_a_team_member_drops_its_references() {
     assert_eq!(team.lead, None);
     assert_eq!(team.speed_tune, ["Belladeon >= Lushen", "illisible"]);
     assert_eq!(team.boosts, ["Belladeon -> Lushen"]);
+}
+
+// Stats dérivées, donjon d'équipe et debuffeur, sur les fixtures SWARFARM.
+
+/// Shamann (skills 2554, 2559, 2564 : S3 passif) et Gourd (seul skill : une formule FIXED).
+fn derived_account() -> Account {
+    let monster = |unit_id, master_id, skills| Monster {
+        unit_id,
+        master_id,
+        level: 40,
+        stars: 6,
+        element: 2,
+        base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
+        artifact: [0.0; 8],
+        skills,
+    };
+    Account {
+        monsters: vec![
+            monster(1, 90003, vec![(2554, 1), (2559, 2), (2564, 1)]),
+            monster(2, 90004, vec![(18606, 1)]),
+        ],
+        runes: Vec::new(),
+    }
+}
+
+fn derived_bestiary() -> Bestiary {
+    Bestiary(vec![
+        Entry {
+            com2us_id: 90003,
+            name: "Shamann".into(),
+            element: "Fire".into(),
+            lead: Some(Lead {
+                stat: "Attack Power".into(),
+                amount: 30.0,
+                area: "Dungeon".into(),
+                element: None,
+            }),
+        },
+        Entry {
+            com2us_id: 90004,
+            name: "Gourd".into(),
+            element: "Fire".into(),
+            lead: None,
+        },
+    ])
+}
+
+fn resolve_derived(toml: &str) -> Result<Config, String> {
+    let raw: config::CriteriaFile = toml::from_str(toml).unwrap();
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let dungeons = Dungeons::load("tests/fixtures/mini_donjons.json").unwrap();
+    config::resolve(
+        &raw,
+        &derived_account(),
+        &derived_bestiary(),
+        Some(&skills),
+        Some(&dungeons),
+    )
+}
+
+const SHAMANN_DMG: &str = "[[monstre]]
+nom = \"Shamann\"
+priorite = 1
+poids = { DMG = 1 }
+";
+
+#[test]
+fn shamann_defaults_to_s2_and_warns_without_target() {
+    let config = resolve_derived(SHAMANN_DMG).unwrap();
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let account = derived_account();
+    let s2 = DamageSkill::new(skills.get(2559).unwrap(), &account.monsters[0]).unwrap();
+    let d = &config.targets[0].criteria.derived;
+    assert_eq!(d.skill.as_ref(), Some(&s2));
+    assert_eq!(d.weights, [1.0, 0.0, 0.0]);
+    assert_eq!((d.target_hp, d.target_def), (0.0, 800.0));
+    // Tours et guilde ; ATK +21 % pour l'élément.
+    assert_eq!(d.combat_pct, [25.0, 46.0, 25.0]);
+    assert_eq!(d.cd_points, 25.0);
+    assert!(d.without[0] > 0.0, "{d:?}");
+    assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+    assert!(config.warnings[0].contains("Shamann"));
+
+    let s1 = resolve_derived(&format!(
+        "{SHAMANN_DMG}skill = 1
+"
+    ))
+    .unwrap();
+    let s1 = s1.targets[0].criteria.derived.skill.clone();
+    let expected = DamageSkill::new(skills.get(2554).unwrap(), &account.monsters[0]).unwrap();
+    assert_eq!(s1, Some(expected));
+}
+
+#[test]
+fn team_dungeon_gives_enemies_target_and_lead() {
+    let team = "[[equipe]]
+nom = \"gb\"
+contenu = \"dungeon\"
+lead = \"Shamann\"
+                membres = [\"Shamann\"]
+donjon = \"Giant's Keep B12\"
+";
+    let config = resolve_derived(&format!("{SHAMANN_DMG}{team}")).unwrap();
+    assert_eq!(config.teams[0].enemies, [169, 164, 90]);
+    let d = &config.targets[0].criteria.derived;
+    assert_eq!(
+        (d.target_hp, d.target_def, d.target_spd),
+        (238620.0, 2208.0, 90.0)
+    );
+    assert_eq!(d.combat_pct, [25.0, 76.0, 25.0]);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+
+    // Un `ennemis` et une `cible` écrits l'emportent.
+    let config = resolve_derived(&format!(
+        "{SHAMANN_DMG}{team}ennemis = [100]
+cible = {{ pv = 1000 }}
+"
+    ))
+    .unwrap();
+    assert_eq!(config.teams[0].enemies, [100]);
+    let d = &config.targets[0].criteria.derived;
+    assert_eq!((d.target_hp, d.target_def), (1000.0, 800.0));
+
+    let err = resolve_derived(&format!("{SHAMANN_DMG}{}", team.replace("B12", "B99"))).unwrap_err();
+    assert!(err.contains("donjon inconnu"), "{err}");
+}
+
+#[test]
+fn debuffeur_gets_min_acc_from_boss_res() {
+    let monster = "[[monstre]]
+nom = \"Shamann\"
+priorite = 1
+phenotype = \"debuffeur\"
+";
+    let team = "[[equipe]]
+nom = \"gb\"
+contenu = \"dungeon\"
+membres = [\"Shamann\"]
+                donjon = \"Giant's Keep B12\"
+";
+    let config = resolve_derived(&format!("{monster}{team}")).unwrap();
+    let t = &config.targets[0];
+    assert_eq!(t.criteria.min[Fiche::Acc], Some(54.0));
+    assert_eq!(t.criteria.slot2, [Stat::Spd]);
+    assert!(t.criteria.slot4.is_empty() && t.criteria.slot6.is_empty());
+    assert_eq!(t.runage, Runage::Optimiser);
+
+    let err = resolve_derived(monster).unwrap_err();
+    assert!(err.contains("debuffeur"), "{err}");
+}
+
+#[test]
+fn refuses_max_dmg_and_dmg_without_usable_skill() {
+    let err = resolve_derived(&format!(
+        "{SHAMANN_DMG}max = {{ DMG = 1000 }}
+"
+    ))
+    .unwrap_err();
+    assert!(err.contains("max.DMG"), "{err}");
+
+    let gourd = "[[monstre]]
+nom = \"Gourd\"
+priorite = 1
+poids = { DMG = 1 }
+";
+    let err = resolve_derived(gourd).unwrap_err();
+    assert!(
+        err.contains("DMG sans skill de dégâts géré pour Gourd"),
+        "{err}"
+    );
+    let err = resolve_derived(&format!(
+        "{gourd}skill = 2
+"
+    ))
+    .unwrap_err();
+    assert!(err.contains("FIXED"), "{err}");
+}
+
+#[test]
+fn new_fields_round_trip() {
+    let text = "[[monstre]]
+nom = \"Shamann\"
+priorite = 1
+phenotype = \"debuffeur\"
+                skill = 2
+min = { EHP = 50000 }
+poids = { DMG = 1, EHP_D = 2 }
+                [[equipe]]
+nom = \"gb\"
+contenu = \"dungeon\"
+membres = [\"Shamann\"]
+                donjon = \"Giant's Keep B12\"
+cible = { pv = 1000, def = 500 }
+";
+    let original: config::CriteriaFile = toml::from_str(text).unwrap();
+    assert_eq!(original.monstre[0].skill, Some(2));
+    assert_eq!(
+        original.equipe[0].cible,
+        Some(config::Cible {
+            pv: 1000.0,
+            def: Some(500.0)
+        })
+    );
+    let dir = std::env::temp_dir().join(format!("swrayon-derived-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("criteres.toml");
+    config::write(&path, &original).unwrap();
+    let again = config::read(&path).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(again, original);
+    resolve_derived(text).unwrap();
 }

@@ -33,8 +33,8 @@ enum Tab {
 
 /// Ce qu'un thread de travail renvoie.
 enum Outcome {
-    /// Le rapport, le `resultat.json` écrit et le temps de calcul.
-    Computed(Result<(Report, PathBuf, Duration), String>),
+    /// Le rapport, le `resultat.json` écrit, le temps de calcul et les avertissements.
+    Computed(Result<(Report, PathBuf, Duration, Vec<String>), String>),
     Bestiary(Result<Bestiary, String>),
 }
 
@@ -50,6 +50,8 @@ pub struct App {
     pub result_path: PathBuf,
     pub elapsed: Duration,
     pub error: Option<String>,
+    /// Avertissements des critères au dernier calcul, en orange sous l'erreur.
+    pub warnings: Vec<String>,
     tab: Tab,
     /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
     job: Option<Receiver<Outcome>>,
@@ -73,6 +75,7 @@ impl App {
             result_path: PathBuf::new(),
             elapsed: Duration::ZERO,
             error: None,
+            warnings: Vec::new(),
             tab: Tab::Monsters,
             job: None,
             exclusion_filter: String::new(),
@@ -166,11 +169,12 @@ impl App {
         let Some(criteria_path) = self.criteria_path.clone() else {
             return;
         };
+        self.warnings.clear();
         self.spawn(ctx, move || {
             let start = Instant::now();
             Outcome::Computed(
                 swrayon::compute(criteria_path, export_path, BESTIARY, false)
-                    .map(|(r, _, path)| (r, path, start.elapsed())),
+                    .map(|(r, _, path, warnings)| (r, path, start.elapsed(), warnings)),
             )
         });
     }
@@ -205,8 +209,9 @@ impl App {
         };
         self.job = None;
         match outcome {
-            Outcome::Computed(Ok((r, path, elapsed))) => {
+            Outcome::Computed(Ok((r, path, elapsed, warnings))) => {
                 self.report = Some(r);
+                self.warnings = warnings;
                 self.result_path = path;
                 self.elapsed = elapsed;
                 self.tab = Tab::Result;
@@ -319,6 +324,9 @@ impl App {
         });
         if let Some(e) = &self.error {
             ui.colored_label(egui::Color32::RED, e);
+        }
+        for w in &self.warnings {
+            ui.colored_label(egui::Color32::ORANGE, w);
         }
     }
 }

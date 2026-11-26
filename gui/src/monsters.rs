@@ -441,5 +441,6 @@ fn phenotype_text(p: Option<Phenotype>) -> &'static str {
         Some(Phenotype::SwiftNuker) => "swift nuker",
         Some(Phenotype::Trash) => "trash",
         Some(Phenotype::TrashSpeed) => "trash speed",
+        Some(Phenotype::Debuffeur) => "debuffeur",
     }
 }

@@ -46,11 +46,14 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         _ => return Err(USAGE.to_string()),
     };
     let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current);
-    let (report, assignments, out) = if current {
+    let (report, assignments, out, warnings) = if current {
         compute()?
     } else {
         with_progress(start, compute)?
     };
+    for w in &warnings {
+        println!("Attention : {w}");
+    }
     print!("{}", report::render(&report));
     if debug {
         eprint!("{}", debug_text(&assignments, &report));

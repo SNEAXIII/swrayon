@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
+use crate::derived::DerivedCriteria;
 use crate::export::{Monster, Rune, Stat};
 use crate::stats::{self, Fiche, INTANGIBLE, Stats};
 
@@ -40,6 +41,8 @@ pub struct Criteria {
     pub weights: Stats,
     /// Bonus de vitesse en pourcent de la base : bonus du compte plus lead (15 + 24 = 39).
     pub spd_bonus_pct: f64,
+    /// `DMG`, `EHP` et `EHP_D` : vide par défaut.
+    pub derived: DerivedCriteria,
 }
 
 #[derive(Debug, Clone, PartialEq)]

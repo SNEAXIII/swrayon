@@ -108,7 +108,7 @@ les mêmes réglages (DEF ennemie 800, montées max, crit).
 - 96 skills tapent sur les PV max de la cible. Aucune limite générale contre les boss n'a été
   trouvée. 2 skills annoncent une réduction contre les boss (« 10 % for bosses ») dans leur seul
   texte, hors formule : elle n'est pas comptée.
-- Ne sont pas comptés : l'élément, les buffs et debuffs, le lead d'ATK, ni les subs d'artefact
+- Ne sont pas comptés : l'élément, les buffs et debuffs, ni les subs d'artefact
   de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
   depuis sa v7.8.
 - `ATTACK_SPEED` : on prend la vitesse de combat ; à vérifier en jeu sur un skill SPD.
