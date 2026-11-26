@@ -52,7 +52,12 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
     } else {
         with_progress(start, || assign::run(&account, &config))
     };
-    let report = report::build(&account, &bestiary, &config.teams, &assignments);
+    let report = if current {
+        report::build(&account, &bestiary, &config.teams, &assignments)
+    } else {
+        let before = assign::current(&account, &config);
+        report::build_compared(&account, &bestiary, &config.teams, &before, &assignments)
+    };
     print!("{}", report::render(&report));
     if debug {
         eprint!("{}", debug_text(&assignments, &report));

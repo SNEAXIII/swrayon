@@ -1,9 +1,11 @@
 use swrayon::assign::Assignment;
 use swrayon::bestiary::{Bestiary, Entry};
+use swrayon::config::Team;
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::report;
 use swrayon::search::{Criteria, SearchOutcome};
 use swrayon::stats;
+use swrayon::turns;
 
 fn monster(unit_id: u64, master_id: u32) -> Monster {
     Monster {
@@ -160,4 +162,84 @@ fn impossible_line() {
         text.contains("Impossible : SPD ≥ 287 demandé, 279 max"),
         "{text}"
     );
+}
+
+/// Alpha passe d'une rune SPD 10 en place à une rune libre SPD 20 ; Bravo garde la sienne.
+#[test]
+fn before_after_comparison() {
+    let account = Account {
+        monsters: vec![monster(1, 1), monster(2, 2)],
+        runes: vec![
+            rune(11, 1, 6, vec![sub(Stat::Spd, 10.0)], Some(1)),
+            rune(21, 1, 6, vec![], Some(2)),
+            rune(40, 1, 6, vec![sub(Stat::Spd, 20.0)], None),
+        ],
+    };
+    let team = Team {
+        name: "e".into(),
+        members: vec![1, 2],
+        enemies: vec![115],
+        boosts: vec![],
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    alpha.criteria.weights = stats::stats_from_names([("SPD", 1.0)]).unwrap();
+    let after = [alpha, found(2, "Bravo", vec![21])];
+    // Les runes en place ; les critères sont repris du build (poids SPD d'Alpha).
+    let before = [found(1, "Alpha", vec![11]), found(2, "Bravo", vec![21])];
+    let r = report::build_compared(
+        &account,
+        &bestiary(),
+        std::slice::from_ref(&team),
+        &before,
+        &after,
+    );
+
+    let a = &r.monsters[0];
+    let b = a.before.as_ref().expect("état avant d'Alpha");
+    assert_eq!((b.combat_speed, a.combat_speed), (110.0, 120.0));
+    assert_eq!(
+        (b.ticks, a.ticks),
+        (stats::ticks(110.0), stats::ticks(120.0))
+    );
+    assert_eq!(b.stats[1], a.stats[1], "ATK inchangée");
+    assert!(
+        b.score > 0.0 && a.score > b.score,
+        "{} → {}",
+        b.score,
+        a.score
+    );
+    assert_eq!(
+        r.monsters[1].before.as_ref().map(|b| b.stats),
+        Some(r.monsters[1].stats)
+    );
+
+    let speeds = |alpha: u32| [("Alpha".to_string(), alpha), ("Bravo".to_string(), 100)];
+    assert_eq!(
+        r.teams[0].before,
+        Some(turns::simulate(&team, &speeds(110)))
+    );
+    assert_eq!(r.teams[0].order, turns::simulate(&team, &speeds(120)));
+
+    let text = report::render(&r);
+    for line in [
+        "== Alpha — score ",
+        "SPD 110 → 120 (+10)",
+        "ATK 1304 → 1304 (+0)",
+        "Vitesse de combat 110 → 120 (",
+        "== Bravo — inchangé, score 0.0",
+        "Ordre des tours avant (tick) : ",
+        "Ordre des tours après (tick) : ",
+        "Gain de score total : +",
+    ] {
+        assert!(text.contains(line), "{line} absent de :\n{text}");
+    }
+    let json = serde_json::to_value(&r).unwrap();
+    assert_eq!(json["monsters"][0]["before"]["combat_speed"], 110.0);
+    assert!(json["teams"][0]["before"]["turns"].is_array());
+
+    // `build` seul (`actuel`) n'a pas d'état avant.
+    let plain = report::build(&account, &bestiary(), &[], &after);
+    assert!(plain.monsters[0].before.is_none());
+    let json = serde_json::to_value(&plain).unwrap();
+    assert!(json["monsters"][0].get("before").is_none());
 }

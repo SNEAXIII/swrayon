@@ -29,6 +29,9 @@ pub struct TeamReport {
     pub name: String,
     #[serde(flatten)]
     pub order: TurnOrder,
+    /// Avec les runes en place (`run` seulement).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<TurnOrder>,
 }
 
 #[derive(Debug, Serialize)]
@@ -50,6 +53,18 @@ pub struct MonsterReport {
     /// Entre 0 et 1.
     pub efficiency: f64,
     pub removal_cost: u64,
+    /// Avec les runes en place (`run` seulement).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<Before>,
+}
+
+/// Un monstre avec ses runes en place, évaluées aux critères de son build.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Before {
+    pub stats: [(&'static str, f64); 8],
+    pub score: f64,
+    pub combat_speed: f64,
+    pub ticks: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -227,6 +242,7 @@ pub fn build(
             score: stats::score(m, &fiche, weights),
             efficiency: stats::efficiency(m, &worn, weights),
             removal_cost: cost,
+            before: None,
         });
     }
 
@@ -256,6 +272,7 @@ pub fn build(
             TeamReport {
                 name: t.name.clone(),
                 order: turns::simulate(t, &speeds),
+                before: None,
             }
         })
         .collect();
@@ -265,6 +282,53 @@ pub fn build(
         teams,
         donors,
     }
+}
+
+/// `build` sur `after`, avec l'état avant : `before` (les runes en place, `assign::current`)
+/// évalué aux critères du build de chacun, pour que les scores se comparent.
+pub fn build_compared(
+    account: &Account,
+    bestiary: &Bestiary,
+    teams: &[Team],
+    before: &[Assignment],
+    after: &[Assignment],
+) -> Report {
+    let before: Vec<Assignment> = before
+        .iter()
+        .map(|b| {
+            let mut b = b.clone();
+            if let Some(a) = after.iter().find(|a| a.unit_id == b.unit_id) {
+                b.criteria = a.criteria.clone();
+            }
+            b
+        })
+        .collect();
+    let old = build(account, bestiary, teams, &before);
+    let mut report = build(account, bestiary, teams, after);
+    for m in &mut report.monsters {
+        m.before = old
+            .monsters
+            .iter()
+            .find(|o| o.unit_id == m.unit_id)
+            .map(|o| Before {
+                stats: o.stats,
+                score: o.score,
+                combat_speed: o.combat_speed,
+                ticks: o.ticks,
+            });
+    }
+    for (t, o) in report.teams.iter_mut().zip(old.teams) {
+        t.before = Some(o.order);
+    }
+    report
+}
+
+/// « 12906 → 14142 (+1236) », sur les valeurs arrondies.
+fn change(before: f64, after: f64) -> String {
+    let (b, a) = (before.round(), after.round());
+    let d = a - b;
+    let sign = if d < 0.0 { '−' } else { '+' };
+    format!("{b} → {a} ({sign}{})", d.abs())
 }
 
 /// 125000 → « 125 000 ».
@@ -284,11 +348,20 @@ pub fn render(report: &Report) -> String {
     use std::fmt::Write;
     let mut out = String::new();
     for m in &report.monsters {
+        // Les runes en place, comparées si elles ont changé.
+        let before = m
+            .before
+            .as_ref()
+            .filter(|b| b.stats != m.stats || b.combat_speed != m.combat_speed);
+        let score = match (&m.before, before) {
+            (_, Some(b)) => format!("score {:.1} → {:.1}", b.score, m.score),
+            (Some(_), None) => format!("inchangé, score {:.1}", m.score),
+            (None, None) => format!("score {:.1}", m.score),
+        };
         let _ = writeln!(
             out,
-            "== {} — score {:.1}, efficacité {:.0} %, coût de retrait {}",
+            "== {} — {score}, efficacité {:.0} %, coût de retrait {}",
             m.name,
-            m.score,
             m.efficiency * 100.0,
             mana(m.removal_cost)
         );
@@ -301,14 +374,36 @@ pub fn render(report: &Report) -> String {
             m.sets.join(", ")
         };
         let _ = writeln!(out, "   Sets : {sets}");
-        let stats: Vec<String> = m.stats.iter().map(|(n, v)| format!("{n} {v:.0}")).collect();
+        let stats: Vec<String> = match before {
+            Some(b) => b
+                .stats
+                .iter()
+                .zip(&m.stats)
+                .map(|((n, old), (_, v))| format!("{n} {}", change(*old, *v)))
+                .collect(),
+            None => m.stats.iter().map(|(n, v)| format!("{n} {v:.0}")).collect(),
+        };
         let _ = writeln!(out, "   {}", stats.join(" · "));
-        let _ = writeln!(
-            out,
-            "   Vitesse de combat {:.0} ({} ticks)",
-            m.combat_speed.floor(),
-            m.ticks
-        );
+        match before {
+            Some(b) => {
+                _ = writeln!(
+                    out,
+                    "   Vitesse de combat {:.0} → {:.0} ({} → {} ticks)",
+                    b.combat_speed.floor(),
+                    m.combat_speed.floor(),
+                    b.ticks,
+                    m.ticks
+                )
+            }
+            None => {
+                _ = writeln!(
+                    out,
+                    "   Vitesse de combat {:.0} ({} ticks)",
+                    m.combat_speed.floor(),
+                    m.ticks
+                )
+            }
+        }
         let width = m
             .runes
             .iter()
@@ -326,17 +421,29 @@ pub fn render(report: &Report) -> String {
         out.push('\n');
     }
     for t in &report.teams {
-        let turns: Vec<String> = t
-            .order
-            .turns
-            .iter()
-            .map(|(tick, name)| format!("{name} ({tick})"))
-            .collect();
         let _ = writeln!(out, "== Équipe {}", t.name);
-        let _ = writeln!(out, "   Ordre des tours (tick) : {}", turns.join(", "));
-        match &t.order.cut {
-            Some(cut) => _ = writeln!(out, "   Cut : {cut}"),
-            None => out.push_str("   Aucun cut\n"),
+        let order = |out: &mut String, order: &TurnOrder, when: &str| {
+            let turns: Vec<String> = order
+                .turns
+                .iter()
+                .map(|(tick, name)| format!("{name} ({tick})"))
+                .collect();
+            let _ = writeln!(
+                out,
+                "   Ordre des tours{when} (tick) : {}",
+                turns.join(", ")
+            );
+            match &order.cut {
+                Some(cut) => _ = writeln!(out, "   Cut{when} : {cut}"),
+                None => _ = writeln!(out, "   Aucun cut{when}"),
+            }
+        };
+        match &t.before {
+            Some(b) => {
+                order(&mut out, b, " avant");
+                order(&mut out, &t.order, " après");
+            }
+            None => order(&mut out, &t.order, ""),
         }
         out.push('\n');
     }
@@ -356,6 +463,15 @@ pub fn render(report: &Report) -> String {
             })
             .collect();
         let _ = writeln!(out, "Donneurs : {}", donors.join(", "));
+    }
+    if report.monsters.iter().any(|m| m.before.is_some()) {
+        let gain: f64 = report
+            .monsters
+            .iter()
+            .filter_map(|m| m.before.as_ref().map(|b| m.score - b.score))
+            .sum();
+        let sign = if gain < 0.0 { '−' } else { '+' };
+        let _ = writeln!(out, "Gain de score total : {sign}{:.1}", gain.abs());
     }
     let _ = writeln!(out, "Coût de retrait total : {}", mana(report.removal_cost));
     out
