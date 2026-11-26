@@ -29,10 +29,17 @@ Comment le jeu décide qui joue, et ce que swrayon en simule. Relevé le 2026-11
 ait joué une fois. Pour l'éviter : le booster doit dépasser tous les ennemis, et l'ordre entre tes
 monstres se règle avec des speed tunes.
 
+**Boost décalé** : la cible d'un full boost doit jouer au tour qui suit celui de son booster. Si
+quelqu'un d'autre joue entre les deux, allié ou ennemi, c'est un cut (« boost de Teon décalé :
+Luna joue avant Teshar »). Un monstre qui se boost lui-même (Luna) n'est pas concerné : il
+rejoue quand sa barre passe devant, comme dans la chaîne de GAC.
+
 ## Ce que swrayon fait
 
 - ★ Une équipe déclare ses ennemis par leur vitesse et ses full boosts. Le simulateur rejoue les
-  ticks à 7 % et affiche l'ordre des tours et le premier cut.
+  ticks à 7 % et affiche l'ordre des tours et le premier cut, boost décalé compris. Il continue
+  jusqu'à ce que chacun ait joué et que les tours boostés dus soient joués. `--debug` montre les
+  barres de chacun à chaque tour.
 - L'optimiseur cherche avec les speed tunes, y compris face à une vitesse fixe (`"A >= 170"`). Le
   simulateur vérifie le résultat après coup.
 - Un speed tune sans écart (`"A >= B"`) suit l'ordre de `membres` : écart de 0 si A est placé

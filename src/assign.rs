@@ -6,7 +6,7 @@ use rayon::prelude::*;
 
 use crate::config::{self, Config, Mode, SpeedTune};
 use crate::export::{Account, Monster, Rune};
-use crate::search::{self, Criteria, RuneId, SearchOutcome};
+use crate::search::{self, Criteria, PROGRESS, RuneId, SearchOutcome, SearchStats};
 use crate::stats::{self, Fiche};
 
 #[derive(Debug, Clone)]
@@ -20,6 +20,15 @@ pub struct Assignment {
     pub criteria: Criteria,
     /// Runes portées à la fin : le build si `Found`, sinon les runes actuelles encore libres.
     pub runes: Vec<RuneId>,
+    pub trace: Trace,
+}
+
+/// Ce que `--debug` montre d'un monstre (vide hors recherche).
+#[derive(Debug, Clone, Default)]
+pub struct Trace {
+    /// D'où viennent les bornes SPD : « min 172 (TOML) », « max 178 car Teshar >= Teon + 1 ».
+    pub speed_bounds: Vec<String>,
+    pub search: SearchStats,
 }
 
 /// Vitesse de combat : `ceil(SPD de fiche (runes projetées, sets, Intangible compris) + base ×
@@ -50,27 +59,50 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut speeds: HashMap<u64, f64> = HashMap::new();
     let mut order: Vec<_> = config.targets.iter().collect();
     order.sort_by_key(|t| t.priority);
+    let name = |unit_id: u64| {
+        config
+            .targets
+            .iter()
+            .find(|t| t.monster.unit_id == unit_id)
+            .map_or("?", |t| t.name.as_str())
+    };
 
-    let mut out = Vec::with_capacity(order.len());
-    for t in order {
+    let n = order.len();
+    let mut out = Vec::with_capacity(n);
+    for (place, t) in order.into_iter().enumerate() {
         let m = &t.monster;
+        PROGRESS.begin(format!("{} {}/{n}", t.name, place + 1));
         let mut criteria = t.criteria.clone();
+        let mut speed_bounds: Vec<String> = [("min", &t.criteria.min), ("max", &t.criteria.max)]
+            .into_iter()
+            .filter_map(|(side, b)| b[Fiche::Spd].map(|v| format!("{side} {v} (TOML)")))
+            .collect();
         // ponytail: une contrainte dont l'autre côté n'est pas encore runé est ignorée ici ;
         // le mode équilibré revérifie tout (`config.speed_tunes`).
         for st in &config.speed_tunes {
+            let tune = || {
+                let gap = if st.gap == 0.0 {
+                    String::new()
+                } else {
+                    format!(" + {}", st.gap)
+                };
+                format!("{} >= {}{gap}", name(st.faster), name(st.slower))
+            };
             if st.faster == m.unit_id
                 && let Some(s) = speeds.get(&st.slower)
             {
                 config::tighten_min(&mut criteria, s + st.gap);
+                speed_bounds.push(format!("min {} car {}", s + st.gap, tune()));
             }
             if st.slower == m.unit_id
                 && let Some(s) = speeds.get(&st.faster)
             {
                 config::tighten_max(&mut criteria, s - st.gap);
+                speed_bounds.push(format!("max {} car {}", s - st.gap, tune()));
             }
         }
 
-        let outcome = search::best_build(m, &pool, &criteria);
+        let (outcome, stats) = search::best_build_stats(m, &pool, &criteria);
         let runes: Vec<RuneId> = match &outcome {
             SearchOutcome::Found { runes, .. } => runes.to_vec(),
             // Il garde ses runes actuelles, sauf celles déjà prises par un plus prioritaire.
@@ -92,8 +124,13 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
             outcome,
             criteria,
             runes,
+            trace: Trace {
+                speed_bounds,
+                search: stats,
+            },
         });
     }
+    PROGRESS.begin("");
     out
 }
 
@@ -131,6 +168,7 @@ pub fn current(account: &Account, config: &Config) -> Vec<Assignment> {
                 outcome,
                 criteria: t.criteria.clone(),
                 runes: worn.iter().map(|r| r.id).collect(),
+                trace: Trace::default(),
             }
         })
         .collect()
@@ -168,6 +206,7 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
             .expect("assignation d'un monstre des critères")
     };
     let n = out.len();
+    PROGRESS.begin("Mode équilibré");
 
     let solo: Vec<Option<f64>> = out
         .par_iter()
@@ -283,6 +322,7 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
             score,
         };
     }
+    PROGRESS.begin("");
     out
 }
 

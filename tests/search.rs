@@ -419,3 +419,63 @@ fn real_export_benchmark() {
     let outcome = search::best_build(m, &pool, &free);
     println!("sets libres : {outcome:?} en {:?}", start.elapsed());
 }
+
+/// Entre builds à égalité, la recherche rend toujours le premier dans l'ordre d'exploration :
+/// slots dans l'ordre (ici tous de 4 runes), runes par objectif décroissant puis ordre du pool.
+/// Le filtre de dominance et les threads n'y changent rien.
+#[test]
+fn ties_resolve_to_the_first_build_in_order() {
+    let m = monster();
+    let mut max_spd = [None; 8];
+    max_spd[Fiche::Spd] = Some(150.0);
+    let c = Criteria {
+        weights: stats::stats_from_names([("SPD", 1.0)]).unwrap(),
+        max: max_spd,
+        ..Default::default()
+    };
+    let mut tied = 0;
+    for seed in 0..40 {
+        let runes = fixture(seed);
+        let pool: Vec<&Rune> = runes.iter().collect();
+        // Rang de chaque rune dans son slot, comme la recherche les trie.
+        let rank = |r: &Rune| {
+            let mut slot: Vec<&Rune> = runes.iter().filter(|x| x.slot == r.slot).collect();
+            let value = |x: &Rune| stats::score_gain(&m, &stats::rune_stats(&m, x), &c.weights);
+            slot.sort_by(|a, b| value(b).total_cmp(&value(a)));
+            slot.iter().position(|x| x.id == r.id).unwrap()
+        };
+        let mut best: Option<(f64, Vec<usize>, Vec<u64>)> = None;
+        let mut count = 0;
+        brute(&runes, &m, &c, true, None, |build, fiche| {
+            let s = stats::score(&m, &fiche, &c.weights);
+            let key: Vec<usize> = build.iter().map(|r| rank(r)).collect();
+            let ids = build.iter().map(|r| r.id).collect();
+            match &best {
+                Some((b, _, _)) if s < b - 1e-9 => {}
+                Some((b, k, _)) if s <= b + 1e-9 => {
+                    count += 1;
+                    if key < *k {
+                        best = Some((*b, key, ids));
+                    }
+                }
+                _ => {
+                    count = 1;
+                    best = Some((s, key, ids));
+                }
+            }
+        });
+        let Some((_, _, expected)) = best else {
+            continue;
+        };
+        if count > 1 {
+            tied += 1;
+        }
+        for _ in 0..5 {
+            let SearchOutcome::Found { runes: ids, .. } = search::best_build(&m, &pool, &c) else {
+                panic!("seed {seed} : build attendu");
+            };
+            assert_eq!(ids.to_vec(), expected, "seed {seed}");
+        }
+    }
+    assert!(tied > 10, "seulement {tied} cas à égalité");
+}

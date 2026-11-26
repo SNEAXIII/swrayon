@@ -67,6 +67,7 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
         },
         criteria: Criteria::default(),
         runes,
+        trace: Default::default(),
     }
 }
 

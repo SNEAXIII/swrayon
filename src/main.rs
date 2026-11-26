@@ -1,10 +1,15 @@
-use swrayon::assign;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use swrayon::assign::{self, Assignment};
 use swrayon::bestiary::Bestiary;
 use swrayon::config;
+use swrayon::search::{PROGRESS, SearchOutcome};
+use swrayon::stats::{self, Fiche};
 use swrayon::{export, report};
 
 const USAGE: &str = "Usage : swrayon bestiaire | swrayon run <criteres.toml> [--export <fichier>] \
-                     | swrayon actuel <criteres.toml> [--export <fichier>]";
+                     [--debug] | swrayon actuel <criteres.toml> [--export <fichier>] [--debug]";
 const BESTIARY: &str = "data/bestiary.json";
 
 fn main() {
@@ -31,8 +36,10 @@ fn bestiaire() -> Result<(), String> {
 
 /// `run` cherche les builds ; `actuel` (`current`) évalue les runes en place, sans recherche.
 fn run(args: &[String], current: bool) -> Result<(), String> {
-    let start = std::time::Instant::now();
-    let (criteria_path, export_path) = match args {
+    let start = Instant::now();
+    let debug = args.iter().any(|a| a == "--debug");
+    let args: Vec<&String> = args.iter().filter(|a| *a != "--debug").collect();
+    let (criteria_path, export_path) = match args[..] {
         [c] => (c, default_export()?),
         [c, flag, e] if flag == "--export" => (c, e.into()),
         _ => return Err(USAGE.to_string()),
@@ -43,10 +50,13 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
     let assignments = if current {
         assign::current(&account, &config)
     } else {
-        assign::run(&account, &config)
+        with_progress(start, || assign::run(&account, &config))
     };
     let report = report::build(&account, &bestiary, &config.teams, &assignments);
     print!("{}", report::render(&report));
+    if debug {
+        eprint!("{}", debug_text(&assignments, &report));
+    }
 
     let out = std::path::Path::new(criteria_path).with_file_name(if current {
         "resultat-actuel.json"
@@ -62,6 +72,133 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         start.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+/// Lance `work` en affichant la progression sur stderr, au plus une fois par seconde, sur une
+/// seule ligne (`\r`) effacée à la fin.
+fn with_progress<T>(start: Instant, work: impl FnOnce() -> T) -> T {
+    let (done, wait) = mpsc::channel::<()>();
+    let ticker = std::thread::spawn(move || {
+        let mut width = 0;
+        while let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(Duration::from_secs(1)) {
+            if let Some(line) = PROGRESS.line(start.elapsed()) {
+                eprint!("\r{line:<width$}");
+                width = width.max(line.chars().count());
+            }
+        }
+        if width > 0 {
+            eprint!("\r{:width$}\r", "");
+        }
+    });
+    let out = work();
+    drop(done);
+    // Le fil ne fait qu'écrire sur stderr : s'il a paniqué, il n'y a rien à rattraper.
+    let _ = ticker.join();
+    out
+}
+
+/// `--debug` : par monstre, les critères appliqués et les compteurs de la recherche ; par équipe,
+/// la simulation tick par tick.
+fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    let threads = rayon::current_num_threads();
+    let n = assignments.len();
+    for (place, a) in assignments.iter().enumerate() {
+        let c = &a.criteria;
+        let _ = writeln!(out, "[debug] {} ({}/{n})", a.name, place + 1);
+        let sets: Vec<String> = c
+            .sets
+            .iter()
+            .map(|combo| {
+                let names: Vec<&str> = combo
+                    .iter()
+                    .map(|&s| stats::set_name(s).unwrap_or("?"))
+                    .collect();
+                names.join(" + ")
+            })
+            .collect();
+        let sets = if sets.is_empty() {
+            "libres".to_string()
+        } else {
+            sets.join(" ou ")
+        };
+        let _ = writeln!(out, "  sets : {sets}");
+        for (slot, mains) in [(2, &c.slot2), (4, &c.slot4), (6, &c.slot6)] {
+            if !mains.is_empty() {
+                let names: Vec<&str> = mains.iter().map(|s| s.name()).collect();
+                let _ = writeln!(out, "  slot {slot} : {}", names.join(", "));
+            }
+        }
+        let bounds = |side: &str, b: &[Option<f64>; 8]| -> Vec<String> {
+            Fiche::ALL
+                .into_iter()
+                .filter_map(|f| b[f].map(|v| format!("{side} {} {v}", f.name())))
+                .collect()
+        };
+        let mut limits = bounds("min", &c.min);
+        limits.extend(bounds("max", &c.max));
+        let _ = writeln!(
+            out,
+            "  bornes (SPD en vitesse de combat) : {}",
+            if limits.is_empty() {
+                "aucune".to_string()
+            } else {
+                limits.join(", ")
+            }
+        );
+        if !a.trace.speed_bounds.is_empty() {
+            let _ = writeln!(out, "  SPD : {}", a.trace.speed_bounds.join(", "));
+        }
+        let weights: Vec<String> = Fiche::ALL
+            .into_iter()
+            .filter(|&f| c.weights[f] != 0.0)
+            .map(|f| format!("{} {}", f.name(), c.weights[f]))
+            .collect();
+        let _ = writeln!(out, "  poids : {}", weights.join(", "));
+        let _ = writeln!(
+            out,
+            "  bonus de vitesse (compte + lead) : {} %",
+            c.spd_bonus_pct
+        );
+        let s = &a.trace.search;
+        if !s.candidates.is_empty() {
+            let slots: Vec<String> = s
+                .candidates
+                .iter()
+                .enumerate()
+                .map(|(k, (before, after))| format!("slot {} : {before} → {after}", k + 1))
+                .collect();
+            let _ = writeln!(
+                out,
+                "  candidats (avant → après dominance) : {}",
+                slots.join(", ")
+            );
+            let _ = writeln!(
+                out,
+                "  recherche : {} nœuds, {} élagués, {} branches de tête, {:.2} s, {threads} threads",
+                s.nodes,
+                s.pruned,
+                s.branches,
+                s.elapsed.as_secs_f64()
+            );
+        }
+        if matches!(a.outcome, SearchOutcome::Impossible { .. }) {
+            let maxes: Vec<String> = s
+                .relaunches
+                .iter()
+                .map(|(stat, max)| format!("{stat} max {max}"))
+                .collect();
+            let _ = writeln!(out, "  relances : {}", maxes.join(", "));
+        }
+    }
+    for t in &report.teams {
+        let _ = writeln!(out, "[debug] équipe {}", t.name);
+        for line in &t.order.trace {
+            let _ = writeln!(out, "  {line}");
+        }
+    }
+    out
 }
 
 /// Le seul `.json` de `data/` hors `bestiary.json` et les `resultat*.json`.

@@ -17,6 +17,8 @@ y compris ce qui n'est pas encore codé.
 | Joker Intangible : set choisi sur le score et les sets demandés, sans regarder les minimums | un build qui ne tiendrait ses minimums qu'avec un autre choix est écarté ; le « max atteignable » d'un `Impossible` peut venir d'un autre choix | si un build Intangible manque |
 | Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
 | Glouton : un speed tune vers un monstre pas encore runé attend | l'ordre de priorité décide qui porte la contrainte | si une contrainte casse sans raison |
+| Égalités départagées par l'ordre d'exploration (2e passe) | quand beaucoup de builds sont à égalité (vitesse coincée entre deux speed tunes), prouver qu'aucune branche placée avant n'en contient coûte cher : Teon en GB12, ~5 s sur 16 threads | si une team passe la minute ; une borne plus fine sur les sommes de SPD |
+| Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
 | Score : pas d'EHP ni de dégâts d'un skill | un tank ou un nuker se règle par poids | si les poids ne suffisent plus |
 | Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
 

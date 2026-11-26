@@ -147,3 +147,105 @@ fn exact_tie_between_different_speeds_goes_to_the_ally() {
     );
     assert_eq!(order.cut, None);
 }
+
+/// A boost B, mais C, plus avancé que B, joue entre les deux : le boost est décalé. La
+/// simulation attend que B joue son tour boosté.
+#[test]
+fn delayed_boost_is_a_cut() {
+    let team = Team {
+        name: "e".into(),
+        members: vec![1, 2, 3],
+        enemies: vec![],
+        boosts: vec![Boost {
+            booster: 1,
+            target: Some(2),
+        }],
+    };
+    let speeds = [
+        ("A".to_string(), 200),
+        ("B".to_string(), 10),
+        ("C".to_string(), 190),
+    ];
+    let order = turns::simulate(&team, &speeds);
+    // Tick 9 : B à 100 % + 0,7 %, C à 119,7 %.
+    assert_eq!(
+        order.turns,
+        [(8, "A"), (9, "C"), (10, "B")].map(|(t, n)| (t, n.to_string()))
+    );
+    assert_eq!(
+        order.cut.as_deref(),
+        Some("boost de A décalé : C joue avant B")
+    );
+    assert_eq!(order.trace.len(), 3);
+    assert!(order.trace[0].ends_with("boost → B"), "{}", order.trace[0]);
+
+    // B assez rapide pour passer devant C : pas de cut.
+    let speeds = [
+        ("A".to_string(), 200),
+        ("B".to_string(), 100),
+        ("C".to_string(), 190),
+    ];
+    let order = turns::simulate(&team, &speeds);
+    assert_eq!(names(&order)[..2], ["A", "B"]);
+    assert_eq!(order.cut, None);
+}
+
+/// Teon boost Teshar au dernier tour de la chaîne, Teshar a déjà joué, et l'ennemi passe juste
+/// après : c'est un boost décalé, pas un cut « avant » un allié qui aurait déjà joué.
+#[test]
+fn enemy_after_the_chain_delays_the_boost() {
+    let team = Team {
+        name: "e".into(),
+        members: vec![1, 2],
+        enemies: vec![190],
+        boosts: vec![Boost {
+            booster: 2,
+            target: Some(1),
+        }],
+    };
+    let speeds = [("Teshar".to_string(), 200), ("Teon".to_string(), 195)];
+    let order = turns::simulate(&team, &speeds);
+    // Tick 10 : Teshar à 28 % + 100 %, l'ennemi à 133 %.
+    assert_eq!(
+        order.turns,
+        [
+            (8, "Teshar"),
+            (9, "Teon"),
+            (10, "Ennemi 1 (190)"),
+            (11, "Teshar")
+        ]
+        .map(|(t, n)| (t, n.to_string()))
+    );
+    assert_eq!(
+        order.cut.as_deref(),
+        Some("boost de Teon décalé : Ennemi 1 (190) joue avant Teshar")
+    );
+}
+
+/// Deux alliés qui se boostent l'un l'autre : les boosts donnés après la chaîne ne sont plus
+/// dus, la simulation s'arrête.
+#[test]
+fn mutual_boosts_end_with_the_chain() {
+    let team = Team {
+        name: "e".into(),
+        members: vec![1, 2],
+        enemies: vec![],
+        boosts: vec![
+            Boost {
+                booster: 1,
+                target: Some(2),
+            },
+            Boost {
+                booster: 2,
+                target: Some(1),
+            },
+        ],
+    };
+    let speeds = [("A".to_string(), 200), ("B".to_string(), 100)];
+    let order = turns::simulate(&team, &speeds);
+    assert_eq!(
+        order.turns,
+        [(8, "A"), (9, "B"), (10, "A")].map(|(t, n)| (t, n.to_string()))
+    );
+    assert_eq!(order.cut, None);
+}
