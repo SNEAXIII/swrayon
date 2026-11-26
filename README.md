@@ -10,7 +10,8 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - Pool : tout le compte sauf les monstres exclus, à partir de +12 (réglable) ; les runes RTA sont
   ignorées.
 - Critères par monstre : minimums, sets, main stats, score pondéré en rolls, priorité. Un
-  minimum impossible est signalé avec la meilleure valeur atteignable.
+  minimum impossible est signalé avec la meilleure valeur atteignable. Minimums à venir : dégâts
+  d'un skill en coup critique contre la cible de l'équipe, E.HP et E.HP D.
 - Speed tune V1 : contraintes « A ≥ B + n » (plafonds compris) et paliers de tickrate, sur la
   vitesse de combat (bonus du compte 15 %, lead, arrondi `ceil`) ; simulation des tours avec
   full boosts pour repérer les cuts.
@@ -31,6 +32,7 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 
 - [Périmètre V1](docs/perimetre.md)
 - [Score et efficacité](docs/score.md)
+- [EHP et dégâts](docs/ehp-degats.md)
 - [Ce que contient l'export](docs/donnees-export.md)
 - [Leads et données des monstres](docs/leads.md)
 - [Interface](docs/interface.md)

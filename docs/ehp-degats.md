@@ -1,0 +1,83 @@
+# EHP et dégâts
+
+[← README](../README.md)
+
+> Statut : **décidé** le 2026-11-26. Trois nouveaux minimums par monstre : dégâts d'un skill en
+> coup critique, E.HP et E.HP D. La cible est déclarée par équipe.
+
+Critère : un minimum de dégâts doit pouvoir écarter un build, y compris pour un skill qui ne tape
+pas sur l'ATK : Luna S3 et Shamann S2 tapent sur les PV max de la cible, d'autres skills tapent sur
+les PV, la DEF ou la SPD du monstre.
+
+## Dégâts
+
+| Option | Ce qu'elle mesure | Luna, Shamann, skills PV/DEF/SPD |
+|---|---|---|
+| SWOP option 1, « standard formula » | `ATK × (1 + crit)`, sans skill | faux : seule l'ATK compte |
+| ★ Dégâts d'un skill choisi | formule SWARFARM du skill, montées de skill de l'export, crit | justes |
+
+★ Dégâts d'un skill = `formule(stats) × (1 + Σ « Damage +x % » des montées) × crit`, où :
+
+- **formule** : `multiplier_formula_raw` de SWARFARM, déjà structurée. Par exemple Luna S3 vaut
+  `7,2 × ATK + 0,15 × PV max de la cible`, et Shamann S2 `3,5 × ATK + 0,18 × PV max de la cible`.
+- **montées** : le niveau de chaque skill est dans l'export, au champ `skills` de chaque monstre,
+  sous la forme `[id com2us, niveau]`. Les bonus par niveau sont dans `upgrades` sur SWARFARM.
+- **variables** : celles du monstre (ATK, `ATTACK_TOT_HP`, DEF, `ATTACK_SPEED`) viennent de la
+  recherche. Celles de la cible (`TARGET_TOT_HP`, `TARGET_DEF`, `TARGET_SPEED`) viennent de la
+  cible de l'équipe.
+- **crit** : toujours un coup critique, × (1 + CD). Pour un crit garanti, ajoute un minimum
+  séparé de CR ≥ 100.
+- **défense de la cible** : × `1000 / (1140 + 3,5 × DEF cible)`, la formule du jeu.
+
+## Règles retenues
+
+| Sujet | Choix |
+|---|---|
+| Critères du monstre | ★ un skill (1, 2 ou 3) et un minimum de dégâts ; des minimums `ehp` et `ehp_d` |
+| Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
+| Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
+| Stats utilisées | ★ stats de combat, lead de l'équipe compris, comme pour la vitesse. Les minimums de fiche restent sans lead |
+| Crit | ★ coup critique uniquement |
+| E.HP | ★ formule du jeu, avec et sans défense cassée |
+
+Pour la recherche, tous les coefficients sont positifs sur les stats du monstre, et les
+soustractions ne portent que sur la cible. Les dégâts croissent donc avec chaque stat, et la
+borne actuelle (le max atteignable de chaque stat) majore aussi les dégâts : le minimum élague
+sans nouvelle structure.
+
+Couverture : 4 051 skills SWARFARM ont une formule, et 3 930 (97 %) n'utilisent que les
+variables ci-dessus. Les autres (PV courants, nombre d'alliés, dés…) sont signalés comme non
+gérés.
+
+## E.HP
+
+| Version | E.HP | E.HP D (défense cassée) |
+|---|---|---|
+| SWOP 2016 (`optimize.php`) | `PV × (1000 + 3 × DEF) / 1000` | `PV × (1000 + 1,5 × DEF) / 1000` |
+| ★ Formule du jeu | `PV × (1140 + 3,5 × DEF) / 1000` | même formule, DEF × 0,3 (Défense cassée −70 %) |
+
+La formule du jeu vient de la réduction des dégâts, `1000 / (1140 + 3,5 × DEF)` : l'E.HP vaut
+donc les PV divisés par la part des dégâts que le monstre encaisse.
+
+## Caveats
+
+- La part liée aux PV max de la cible ne dépend pas des runes. Elle ne change pas le classement
+  des builds, seulement l'atteinte du seuil.
+- Ne sont pas comptés : l'élément, les buffs et debuffs, le lead d'ATK, ni les subs d'artefact
+  de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
+  depuis sa v7.8.
+- `ATTACK_SPEED` : vitesse de fiche ou de combat, à vérifier.
+- SWOP 2016 multipliait son « DPS » par la vitesse rapportée à la vitesse de base. Son auteur
+  prévenait que ce chiffre ne permettait pas de comparer deux monstres.
+
+## Sources
+
+- [SWARFARM `/api/v2/skills/`](https://swarfarm.com/api/v2/skills/?format=api) :
+  `multiplier_formula_raw`, `upgrades`, `scales_with`. 5 418 skills, lus le 2026-11-26.
+- [cvbarros/swoptimizer](https://github.com/cvbarros/swoptimizer) : `optimize.php`,
+  `calculateAtkDps` et `calculateEffectiveHp`, le code du SWOP web de 2016.
+- [Equations, Summoners War Sky Arena Wiki](https://summonerswar.fandom.com/wiki/Equations) :
+  `f_def = 1000 / (1140 + 3,5 × DEF)`.
+- [SWOP](https://tool.swop.one/) : seules les étiquettes « E.HP », « E.HP D » et « Option 1 »
+  y figurent, sans formule. Le changelog complet (changelog.swop.one) est illisible, son
+  certificat a expiré.
