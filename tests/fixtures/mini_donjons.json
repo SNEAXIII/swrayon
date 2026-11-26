@@ -1,0 +1,8 @@
+[
+  {"name": "Giant's Keep B12", "waves": [
+    [{"name": "Medium Crystal", "hp": 23670, "def": 857, "spd": 108, "res": 60}, {"name": "Golem", "hp": 26235, "def": 1590, "spd": 119, "res": 60}, {"name": "Golem", "hp": 26235, "def": 1590, "spd": 119, "res": 60}, {"name": "Medium Crystal", "hp": 23670, "def": 857, "spd": 108, "res": 60}],
+    [{"name": "Golem", "hp": 31365, "def": 1912, "spd": 169, "res": 70}, {"name": "Kuhn", "hp": 94305, "def": 2549, "spd": 164, "res": 69}, {"name": "Golem", "hp": 31365, "def": 1912, "spd": 169, "res": 70}],
+    [{"name": "Medium Crystal", "hp": 23730, "def": 864, "spd": 108, "res": 60}, {"name": "Golem", "hp": 26190, "def": 1599, "spd": 119, "res": 58}, {"name": "Golem", "hp": 26190, "def": 1599, "spd": 119, "res": 58}, {"name": "Golem", "hp": 26190, "def": 1599, "spd": 119, "res": 58}, {"name": "Medium Crystal", "hp": 23730, "def": 864, "spd": 108, "res": 60}],
+    [{"name": "Ancient Giant", "hp": 238620, "def": 2208, "spd": 90, "res": 69}, {"name": "Tower Pure", "hp": 526305, "def": 1743, "spd": 90, "res": 70}, {"name": "Tower Pure", "hp": 263385, "def": 1743, "spd": 121, "res": 70}]
+  ]}
+]

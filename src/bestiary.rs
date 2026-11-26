@@ -1,5 +1,10 @@
 //! Bestiaire SWARFARM mis en cache dans `data/bestiary.json` : nom, élément et lead par monstre.
 
+use std::collections::HashMap;
+use std::path::Path;
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub const URL: &str = "https://swarfarm.com/api/v2/monsters/";
@@ -29,45 +34,30 @@ pub struct Entry {
 #[serde(transparent)]
 pub struct Bestiary(pub Vec<Entry>);
 
+/// Une entrée de `/api/v2/monsters/` avec sa clé SWARFARM (`id`), que les niveaux de donjon
+/// utilisent à la place de l'id com2us.
 #[derive(Deserialize)]
-struct Page {
-    next: Option<String>,
-    results: Vec<Entry>,
+struct ApiEntry {
+    id: u32,
+    #[serde(flatten)]
+    entry: Entry,
 }
 
 impl Bestiary {
-    pub fn load(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|e| {
-            format!(
-                "Bestiaire {} illisible ({e}) : lancez `swrayon bestiaire`",
-                path.display()
-            )
-        })?;
-        serde_json::from_str(&text)
-            .map_err(|e| format!("Bestiaire {} invalide : {e}", path.display()))
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
+        load_json(path, "Bestiaire")
     }
 
-    /// Parcourt toutes les pages de l'API SWARFARM (le lead y est déjà détaillé).
-    pub fn download() -> Result<Self, String> {
-        let mut entries = Vec::new();
-        let mut url = Some(URL.to_string());
-        while let Some(u) = url {
-            let page: Page = ureq::get(&u)
-                .call()
-                .and_then(|r| r.into_body().read_json())
-                .map_err(|e| format!("Échec de la requête SWARFARM {u} : {e}"))?;
-            entries.extend(page.results);
-            url = page.next;
-        }
-        Ok(Self(entries))
+    /// Parcourt toutes les pages de l'API SWARFARM (le lead y est déjà détaillé). Renvoie aussi
+    /// le nom de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
+    pub fn download() -> Result<(Self, HashMap<u32, String>), String> {
+        let api: Vec<ApiEntry> = fetch_all(URL)?;
+        let names = api.iter().map(|a| (a.id, a.entry.name.clone())).collect();
+        Ok((Self(api.into_iter().map(|a| a.entry).collect()), names))
     }
 
-    pub fn save(&self, path: impl AsRef<std::path::Path>) -> Result<(), String> {
-        let path = path.as_ref();
-        let json = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, json)
-            .map_err(|e| format!("Impossible d'écrire {} : {e}", path.display()))
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), String> {
+        save_json(self, path)
     }
 
     fn get(&self, master_id: u32) -> Option<&Entry> {
@@ -90,4 +80,50 @@ impl Bestiary {
             .map(|e| e.com2us_id)
             .collect()
     }
+}
+
+#[derive(Deserialize)]
+struct Page<T> {
+    next: Option<String>,
+    results: Vec<T>,
+}
+
+/// Toutes les pages d'une liste SWARFARM, l'une après l'autre, avec une courte pause entre deux
+/// requêtes : SWARFARM limite le débit.
+pub(crate) fn fetch_all<T: DeserializeOwned>(url: &str) -> Result<Vec<T>, String> {
+    let mut items = Vec::new();
+    let mut url = Some(url.to_string());
+    while let Some(u) = url {
+        let page: Page<T> = ureq::get(&u)
+            .call()
+            .and_then(|r| r.into_body().read_json())
+            .map_err(|e| format!("Échec de la requête SWARFARM {u} : {e}"))?;
+        items.extend(page.results);
+        url = page.next;
+        if url.is_some() {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    Ok(items)
+}
+
+/// Lit un cache SWARFARM de `data/` ; `what` le nomme dans le message d'erreur.
+pub(crate) fn load_json<T: DeserializeOwned>(
+    path: impl AsRef<Path>,
+    what: &str,
+) -> Result<T, String> {
+    let path = path.as_ref();
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        format!(
+            "{what} {} illisible ({e}) : lancez `swrayon bestiaire`",
+            path.display()
+        )
+    })?;
+    serde_json::from_str(&text).map_err(|e| format!("{what} {} invalide : {e}", path.display()))
+}
+
+pub(crate) fn save_json<T: Serialize>(value: &T, path: impl AsRef<Path>) -> Result<(), String> {
+    let path = path.as_ref();
+    let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
+    std::fs::write(path, json).map_err(|e| format!("Impossible d'écrire {} : {e}", path.display()))
 }

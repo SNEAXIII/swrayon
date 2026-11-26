@@ -177,13 +177,7 @@ impl App {
 
     fn update_bestiary(&mut self, ctx: &egui::Context) {
         self.spawn(ctx, || {
-            Outcome::Bestiary((|| {
-                let bestiary = Bestiary::download()?;
-                std::fs::create_dir_all("data")
-                    .map_err(|e| format!("Impossible de créer data/ : {e}"))?;
-                bestiary.save(BESTIARY)?;
-                Ok(bestiary)
-            })())
+            Outcome::Bestiary(swrayon::download_caches("data").map(|(bestiary, ..)| bestiary))
         });
     }
 

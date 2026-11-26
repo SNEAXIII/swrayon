@@ -2,7 +2,6 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use swrayon::assign::Assignment;
-use swrayon::bestiary::Bestiary;
 use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Fiche};
@@ -26,10 +25,13 @@ fn main() {
 }
 
 fn bestiaire() -> Result<(), String> {
-    let bestiary = Bestiary::download()?;
-    std::fs::create_dir_all("data").map_err(|e| format!("Impossible de créer data/ : {e}"))?;
-    bestiary.save(BESTIARY)?;
-    println!("{} monstres écrits dans {BESTIARY}", bestiary.0.len());
+    let (bestiary, skills, dungeons) = swrayon::download_caches("data")?;
+    println!(
+        "{} monstres, {} skills et {} étages de donjon écrits dans data/",
+        bestiary.0.len(),
+        skills.0.len(),
+        dungeons.0.len()
+    );
     Ok(())
 }
 

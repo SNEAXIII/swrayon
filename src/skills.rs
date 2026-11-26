@@ -1,0 +1,317 @@
+//! Skills SWARFARM mis en cache dans `data/skills.json` : formule de dégâts et montées par skill.
+
+use std::path::Path;
+
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+
+use crate::bestiary::{fetch_all, load_json, save_json};
+
+pub const URL: &str = "https://swarfarm.com/api/v2/skills/";
+
+/// Une montée de skill, par exemple `{"effect": "Damage +{0}%", "amount": 5}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Upgrade {
+    pub effect: String,
+    pub amount: f64,
+}
+
+/// Un skill tel que donné par SWARFARM. Se lit aussi bien depuis l'API (où
+/// `multiplier_formula_raw` est un texte JSON) que depuis le cache (où il est déjà décodé).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Skill {
+    pub com2us_id: u32,
+    pub name: String,
+    /// 1 à 4 ; SWARFARM donne -1 à quelques skills spéciaux.
+    pub slot: i8,
+    pub passive: bool,
+    /// Nombre de coups ; SWARFARM donne 0 quand il manque : voir [`Skill::hits`].
+    pub hits: u32,
+    /// La formule en texte, pour l'affichage.
+    pub multiplier_formula: String,
+    #[serde(deserialize_with = "decoded_terms")]
+    pub multiplier_formula_raw: Vec<Vec<Value>>,
+    /// Une montée par niveau à partir du niveau 2.
+    pub upgrades: Vec<Upgrade>,
+}
+
+fn decoded_terms<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<Value>>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Raw {
+        Text(String),
+        Terms(Vec<Vec<Value>>),
+    }
+    match Raw::deserialize(d)? {
+        Raw::Terms(t) => Ok(t),
+        Raw::Text(t) if t.trim().is_empty() => Ok(Vec::new()),
+        Raw::Text(t) => serde_json::from_str(&t).map_err(serde::de::Error::custom),
+    }
+}
+
+impl Skill {
+    /// Nombre de coups, au moins 1.
+    pub fn hits(&self) -> u32 {
+        self.hits.max(1)
+    }
+
+    /// Σ des montées « Damage +x % » jusqu'au niveau `level` compris, en fraction (0,3 pour +30 %).
+    pub fn damage_bonus(&self, level: u8) -> f64 {
+        let upgrades = usize::from(level.saturating_sub(1));
+        self.upgrades
+            .iter()
+            .take(upgrades)
+            .filter(|u| u.effect.starts_with("Damage"))
+            .map(|u| u.amount / 100.0)
+            .sum()
+    }
+
+    /// La formule décodée, ou la raison pour laquelle elle est refusée.
+    pub fn formula(&self) -> Result<Formula, String> {
+        Formula::parse(&self.multiplier_formula_raw)
+    }
+}
+
+// ponytail: recherche linéaire sur ~5 400 skills, une HashMap si ça compte un jour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Skills(pub Vec<Skill>);
+
+impl Skills {
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
+        load_json(path, "Cache des skills")
+    }
+
+    /// Parcourt toutes les pages de `/api/v2/skills/`.
+    pub fn download() -> Result<Self, String> {
+        let raw: Vec<Value> = fetch_all(URL)?;
+        // ponytail: un skill que SWARFARM donne dans une forme inattendue est écarté sans
+        // message ; son monstre n'aura pas de formule pour ce slot. Compter les rejets si ça arrive.
+        Ok(Self(
+            raw.into_iter()
+                .filter_map(|v| serde_json::from_value(v).ok())
+                .collect(),
+        ))
+    }
+
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), String> {
+        save_json(self, path)
+    }
+
+    pub fn get(&self, com2us_id: u32) -> Option<&Skill> {
+        self.0.iter().find(|s| s.com2us_id == com2us_id)
+    }
+}
+
+/// Une variable d'une formule SWARFARM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Var {
+    Atk,
+    Hp,
+    Def,
+    Spd,
+    Level,
+    TargetHp,
+    TargetDef,
+    TargetSpd,
+}
+
+impl Var {
+    fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "ATK" => Self::Atk,
+            "ATTACK_TOT_HP" => Self::Hp,
+            "DEF" => Self::Def,
+            "ATTACK_SPEED" => Self::Spd,
+            "ATTACK_LV" => Self::Level,
+            "TARGET_TOT_HP" => Self::TargetHp,
+            "TARGET_DEF" => Self::TargetDef,
+            "TARGET_SPEED" => Self::TargetSpd,
+            _ => return None,
+        })
+    }
+
+    /// Une stat du monstre, que les runes font monter.
+    pub fn is_monster_stat(self) -> bool {
+        matches!(self, Self::Atk | Self::Hp | Self::Def | Self::Spd)
+    }
+}
+
+/// Les valeurs des variables : celles du monstre (stats de combat) et celles de la cible.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Vars {
+    pub atk: f64,
+    pub hp: f64,
+    pub def: f64,
+    pub spd: f64,
+    pub level: f64,
+    pub target_hp: f64,
+    pub target_def: f64,
+    pub target_spd: f64,
+}
+
+impl Vars {
+    fn get(&self, v: Var) -> f64 {
+        match v {
+            Var::Atk => self.atk,
+            Var::Hp => self.hp,
+            Var::Def => self.def,
+            Var::Spd => self.spd,
+            Var::Level => self.level,
+            Var::TargetHp => self.target_hp,
+            Var::TargetDef => self.target_def,
+            Var::TargetSpd => self.target_spd,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Op {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+impl Op {
+    fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "+" => Self::Add,
+            "-" => Self::Sub,
+            "*" => Self::Mul,
+            "/" => Self::Div,
+            _ => return None,
+        })
+    }
+
+    fn apply(self, a: f64, b: f64) -> f64 {
+        match self {
+            Self::Add => a + b,
+            Self::Sub => a - b,
+            Self::Mul => a * b,
+            Self::Div => a / b,
+        }
+    }
+
+    fn is_decreasing(self) -> bool {
+        matches!(self, Self::Sub | Self::Div)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Operand {
+    Num(f64),
+    Var(Var),
+}
+
+impl Operand {
+    fn value(self, vars: &Vars) -> f64 {
+        match self {
+            Self::Num(n) => n,
+            Self::Var(v) => vars.get(v),
+        }
+    }
+}
+
+/// Une suite de `(opérateur, opérande)` évaluée de gauche à droite à partir de 0, le premier
+/// opérateur valant `+`.
+type Chain<T> = Vec<(Op, T)>;
+
+/// Une formule de `multiplier_formula_raw` : des groupes joints par des opérateurs. Chaque groupe
+/// se calcule de gauche à droite, puis les groupes s'enchaînent de gauche à droite, sans priorité
+/// (vérifié sur les 3 842 formules lisibles de SWARFARM).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Formula(Chain<Chain<Operand>>);
+
+fn eval_chain<T>(chain: &Chain<T>, value: impl Fn(&T) -> f64) -> f64 {
+    chain
+        .iter()
+        .fold(0.0, |acc, (op, item)| op.apply(acc, value(item)))
+}
+
+impl Formula {
+    pub fn eval(&self, vars: &Vars) -> f64 {
+        eval_chain(&self.0, |group| {
+            eval_chain(group, |operand| operand.value(vars))
+        })
+    }
+
+    /// Les variables de la formule, sans doublon.
+    pub fn vars(&self) -> Vec<Var> {
+        let mut out = Vec::new();
+        for (_, group) in &self.0 {
+            for (_, operand) in group {
+                if let Operand::Var(v) = operand
+                    && !out.contains(v)
+                {
+                    out.push(*v);
+                }
+            }
+        }
+        out
+    }
+
+    /// Décode les termes et refuse ce que la recherche ne sait pas borner : `^`, `FIXED`, une
+    /// variable inconnue, ou une stat du monstre après un `-` ou un `/` (dégâts non croissants).
+    pub fn parse(terms: &[Vec<Value>]) -> Result<Self, String> {
+        let unreadable = || format!("formule illisible : {}", Value::from(terms.to_vec()));
+        if terms.is_empty() {
+            return Err("pas de formule de dégâts".into());
+        }
+        for token in terms.iter().flatten() {
+            match token.as_str() {
+                Some("^") => return Err("formule non gérée : puissance (^)".into()),
+                Some("FIXED") => return Err("formule non gérée : dégâts fixes (FIXED)".into()),
+                Some(s) if Op::from_name(s).is_none() && Var::from_name(s).is_none() => {
+                    return Err(format!("formule non gérée : variable {s}"));
+                }
+                _ => {}
+            }
+        }
+        let mut groups = Vec::new();
+        let mut join = Some(Op::Add);
+        for term in terms {
+            if let [single] = &term[..]
+                && let Some(op) = single.as_str().and_then(Op::from_name)
+            {
+                if join.replace(op).is_some() {
+                    return Err(unreadable());
+                }
+                continue;
+            }
+            let Some(group_op) = join.take() else {
+                return Err(unreadable());
+            };
+            if term.len() % 2 == 0 {
+                return Err(unreadable());
+            }
+            let ops = std::iter::once(Some(Op::Add)).chain(
+                term[1..]
+                    .iter()
+                    .step_by(2)
+                    .map(|o| o.as_str().and_then(Op::from_name)),
+            );
+            let mut group = Vec::new();
+            for (op, operand) in ops.zip(term.iter().step_by(2)) {
+                let op = op.ok_or_else(unreadable)?;
+                let operand = match operand {
+                    Value::Number(n) => Operand::Num(n.as_f64().ok_or_else(unreadable)?),
+                    Value::String(s) => {
+                        let v = Var::from_name(s).ok_or_else(unreadable)?;
+                        if v.is_monster_stat() && (op.is_decreasing() || group_op.is_decreasing()) {
+                            return Err(format!("formule non monotone : {s} après un - ou un /"));
+                        }
+                        Operand::Var(v)
+                    }
+                    _ => return Err(unreadable()),
+                };
+                group.push((op, operand));
+            }
+            groups.push((group_op, group));
+        }
+        if join.is_some() {
+            return Err(unreadable());
+        }
+        Ok(Self(groups))
+    }
+}

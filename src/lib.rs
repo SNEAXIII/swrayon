@@ -1,9 +1,11 @@
 pub mod assign;
 pub mod bestiary;
 pub mod config;
+pub mod dungeons;
 pub mod export;
 pub mod report;
 pub mod search;
+pub mod skills;
 pub mod stats;
 pub mod turns;
 
@@ -11,7 +13,12 @@ use std::path::{Path, PathBuf};
 
 use assign::Assignment;
 use bestiary::Bestiary;
+use dungeons::Dungeons;
 use report::Report;
+use skills::Skills;
+
+/// Les caches SWARFARM, dans le dossier du bestiaire.
+const CACHES: [&str; 3] = ["bestiary.json", "skills.json", "donjons.json"];
 
 /// Charge l'export, le bestiaire et les critères, calcule, puis écrit le rapport à côté du TOML :
 /// `resultat.json`, ou `resultat-actuel.json` si `current` (les runes en place, sans recherche,
@@ -48,7 +55,22 @@ pub fn compute(
     Ok((report, assignments, out))
 }
 
-/// Le seul `.json` de `data/` hors `bestiary.json` et les `resultat*.json`.
+/// Télécharge depuis SWARFARM le bestiaire, les skills et les donjons, puis les écrit dans `dir`
+/// sous les noms de [`CACHES`].
+pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills, Dungeons), String> {
+    let dir = dir.as_ref();
+    let (bestiary, names) = Bestiary::download()?;
+    let skills = Skills::download()?;
+    let dungeons = Dungeons::download(&names)?;
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("Impossible de créer {} : {e}", dir.display()))?;
+    bestiary.save(dir.join(CACHES[0]))?;
+    skills.save(dir.join(CACHES[1]))?;
+    dungeons.save(dir.join(CACHES[2]))?;
+    Ok((bestiary, skills, dungeons))
+}
+
+/// Le seul `.json` de `data/` hors les caches SWARFARM et les `resultat*.json`.
 pub fn default_export() -> Result<PathBuf, String> {
     let dir = std::fs::read_dir("data")
         .map_err(|e| format!("Impossible de lire data/ ({e}) : précisez --export <fichier>"))?;
@@ -58,7 +80,7 @@ pub fn default_export() -> Result<PathBuf, String> {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n != "bestiary.json" && !n.starts_with("resultat"))
+                .is_some_and(|n| !CACHES.contains(&n) && !n.starts_with("resultat"))
         })
         .collect();
     match &found[..] {
