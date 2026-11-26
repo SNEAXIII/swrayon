@@ -25,7 +25,8 @@ exclus = ["Tarq"]
 # sans lead). Stats dérivées, en min et poids seulement (pas de max) : DMG (dégâts du skill en
 # coup critique, contre la cible de l'équipe), EHP et EHP_D (défense cassée), calculées sur les
 # stats de combat : fiche + tours au max + compétence de guilde + lead.
-# Main stats de slot2 / slot4 / slot6 : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD, RES, ACC. Sets : Energy, Guard, Swift, Blade, Rage, Focus, Endure, Fatal, Despair, Vampire,
+# Main stats de slot2 / slot4 / slot6 : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD, RES, ACC.
+# Sets : Energy, Guard, Swift, Blade, Rage, Focus, Endure, Fatal, Despair, Vampire,
 # Violent, Nemesis, Will, Shield, Revenge, Destroy, Fight, Determination, Enhance, Accuracy,
 # Tolerance, Seal. Intangible ne se demande pas : une rune Intangible (une par build au plus)
 # compte comme une pièce du set qui donne le meilleur score, pour le compléter.
