@@ -80,7 +80,12 @@ donc les PV divisés par la part des dégâts que le monstre encaisse.
 ## Caveats
 
 - La part liée aux PV max de la cible ne dépend pas des runes. Elle ne change pas le classement
-  des builds, seulement l'atteinte du seuil.
+  des builds, seulement l'atteinte du seuil. Contre un boss à gros PV (géant), elle domine la
+  valeur sans runes : 1 roll de `DMG` (+8 %) y demande donc beaucoup d'ATK, et le poids `DMG`
+  pèse moins face aux autres poids. C'est fidèle au combat, mais à savoir en réglant les poids.
+- 96 skills tapent sur les PV max de la cible. Aucune limite générale contre les boss n'a été
+  trouvée. 2 skills annoncent une réduction contre les boss (« 10 % for bosses ») dans leur seul
+  texte, hors formule : elle n'est pas comptée.
 - Ne sont pas comptés : l'élément, les buffs et debuffs, le lead d'ATK, ni les subs d'artefact
   de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
   depuis sa v7.8.
