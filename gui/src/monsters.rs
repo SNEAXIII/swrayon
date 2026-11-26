@@ -114,8 +114,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
 }
 
 enum Action {
-    Up(usize),
-    Down(usize),
+    Swap(usize, usize),
     Remove(usize),
 }
 
@@ -147,14 +146,14 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
                     .on_hover_text("Plus prioritaire")
                     .clicked()
                 {
-                    action = Some(Action::Up(i));
+                    action = Some(Action::Swap(i, i - 1));
                 }
                 if ui
                     .add_enabled(i + 1 < monsters.len(), egui::Button::new("▼").small())
                     .on_hover_text("Moins prioritaire")
                     .clicked()
                 {
-                    action = Some(Action::Down(i));
+                    action = Some(Action::Swap(i, i + 1));
                 }
                 if ui.small_button("×").on_hover_text("Supprimer").clicked() {
                     action = Some(Action::Remove(i));
@@ -181,13 +180,9 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
         }
     };
     match action {
-        Some(Action::Up(i)) => {
-            monsters.swap(i, i - 1);
-            app.selected = app.selected.map(|s| follow(s, i, i - 1));
-        }
-        Some(Action::Down(i)) => {
-            monsters.swap(i, i + 1);
-            app.selected = app.selected.map(|s| follow(s, i, i + 1));
+        Some(Action::Swap(i, j)) => {
+            monsters.swap(i, j);
+            app.selected = app.selected.map(|s| follow(s, i, j));
         }
         Some(Action::Remove(i)) => {
             app.criteria.remove_monster(i);
@@ -383,7 +378,7 @@ fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
 /// Un champ texte pour une valeur facultative : vide = `None`. Un texte illisible est entouré de
 /// rouge et `value` garde sa dernière valeur valide ; le texte se recale sur `value` quand elle
 /// change ailleurs (autre monstre, réouverture).
-pub(crate) fn optional_field<T: FromStr + Display + Copy>(
+pub fn optional_field<T: FromStr + Display + Copy>(
     ui: &mut egui::Ui,
     id: egui::Id,
     value: &mut Option<T>,

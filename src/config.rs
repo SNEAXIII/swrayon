@@ -168,10 +168,6 @@ impl CriteriaFile {
         if self.monstre.iter().any(|m| is(&m.nom)) {
             return;
         }
-        let cites_tune = |s: &String| parse_speed_tune(s).is_some_and(|(a, b, _)| is(a) || is(b));
-        for m in &mut self.monstre {
-            m.speed_tune.retain(|s| !cites_tune(s));
-        }
         for t in &mut self.equipe {
             t.remove_member(&name);
         }
