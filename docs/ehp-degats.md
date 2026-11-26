@@ -39,8 +39,9 @@ les PV, la DEF ou la SPD du monstre.
 | Données | ★ tous les monstres : `bestiaire` télécharge aussi `/api/v2/skills/` (5 418 skills) ; chaque monstre de `/api/v2/monsters/` liste ses skills |
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
-| Stats utilisées | ★ stats de combat : fiche + bonus du compte (tours) + lead de l'équipe, comme pour la vitesse. Les min/max des 8 stats de fiche restent sans bonus ni lead |
-| Bonus du compte (tours) | ★ en % de la stat de base, ajoutés aux % des runes : PV, ATK, DEF, CD, ATK de l'élément du monstre, et SPD (le `bonus_vitesse` existant). Réglables dans le TOML à côté de `bonus_vitesse`, avec les valeurs max par défaut, à confirmer dans la Tour de l'invocateur |
+| Stats utilisées | ★ stats de combat : fiche + tours + compétence de guilde + lead de l'équipe, comme pour la vitesse. Les min/max des 8 stats de fiche restent sans bonus ni lead |
+| Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
+| Compétences de guilde | ★ selon le `contenu` de l'équipe : `dungeon` → Cairos Dungeon, PV/ATK/DEF +5 %. Raid, Labyrinthe et Rift n'ont pas de `contenu` à eux : non comptés |
 | SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
 | Crit | ★ coup critique uniquement |
 | E.HP | ★ formule du jeu, avec et sans défense cassée |
@@ -94,10 +95,11 @@ donc les PV divisés par la part des dégâts que le monstre encaisse.
   de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
   depuis sa v7.8.
 - `ATTACK_SPEED` : on prend la vitesse de combat ; à vérifier en jeu sur un skill SPD.
-- Les tours sont devenues des compétences d'invocateur au patch 8.1.4. L'export les liste dans
-  `wizard_skill_list` (`skill_id` 1 à 20, niveau), mais seul l'id 14 (SPD) est identifié. Les autres
-  bonus se règlent donc à la main, comme `bonus_vitesse`, jusqu'à ce que la table des id soit
-  connue.
+- Tours : valeurs max des anciens bâtiments de gloire (Ancient Sword, Guardstone, Sanctuary of
+  Energy, Fairy Tree, tours d'élément), devenus compétences d'invocateur au patch 8.1.4. Elles
+  ne sont pas lues dans `wizard_skill_list` (seul l'id 14, la SPD, y est identifié) et n'ont pas
+  été revérifiées en jeu depuis 8.1.4.
+- Compétence de guilde : +5 % lu dans le menu « Guild skills » de SWOP, appliqué comme les tours.
 - SWOP 2016 multipliait son « DPS » par la vitesse rapportée à la vitesse de base. Son auteur
   prévenait que ce chiffre ne permettait pas de comparer deux monstres.
 
