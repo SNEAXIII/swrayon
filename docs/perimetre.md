@@ -12,7 +12,7 @@ pas (plusieurs monstres d'un coup, speed tune) sans refaire en moins bien ce qu'
 | Artefacts | ★ ceux équipés comptent dans les stats, non optimisés ([piste](piste-artefacts.md)) | optimisation |
 | Pool | ★ tout le compte sauf les monstres exclus | — |
 | Runes RTA / Siege | ★ séparées en jeu, donc ignorées (voir caveat) | build RTA dédié |
-| Critères | ★ minimums durs, sets imposés, main stats slots 2/4/6, score pondéré | minimums E.HP et dégâts d'un skill ([fiche](ehp-degats.md)) |
+| Critères | ★ minimums durs, sets imposés, main stats slots 2/4/6, score pondéré | E.HP et dégâts d'un skill en minimum et en poids ([fiche](ehp-degats.md)) |
 | Répartition | ★ mode priorité (exact, retour en arrière, simulation sans cut) et mode équilibré (échanges locaux) | — |
 | Speed tune | ★ contraintes « A ≥ B + n » dans une équipe, paliers de tickrate | boosts de barre, buff de vitesse |
 | Lead / bonus | ★ lead choisi dans l'équipe ; bonus de vitesse du compte de 15 % (ex-totem, réglable) | — |
