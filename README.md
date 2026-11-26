@@ -33,6 +33,7 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 - [Périmètre V1](docs/perimetre.md)
 - [Score et efficacité](docs/score.md)
 - [EHP et dégâts](docs/ehp-degats.md)
+- [Donjons](docs/donjons.md)
 - [Ce que contient l'export](docs/donnees-export.md)
 - [Leads et données des monstres](docs/leads.md)
 - [Interface](docs/interface.md)
