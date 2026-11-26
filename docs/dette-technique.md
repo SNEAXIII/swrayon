@@ -23,7 +23,7 @@ y compris ce qui n'est pas encore codé.
 | Égalités départagées par l'ordre d'exploration (2e passe) | quand beaucoup de builds sont à égalité (vitesse coincée entre deux speed tunes), prouver qu'aucune branche placée avant n'en contient coûte cher : Teon en GB12, ~5 s sur 16 threads | si une team passe la minute ; une borne plus fine sur les sommes de SPD |
 | Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
 | Poids sur `EHP`, `EHP_D` et `DMG` : borne du score = part additive + stat dérivée sur les max atteignables ([fiche](ehp-degats.md)) | borne lâche, moins de coupes | si un monstre pondéré en E.HP ou en dégâts ralentit nettement |
-| Tours supposées au max et compétence de guilde Cairos seule, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes, ou en raid / Rift | si le compte change ou si on vise du raid |
+| Tours supposées au max et compétence de guilde à +5 %, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes | si le compte change |
 | Dégâts : ni élément, ni buffs, ni subs d'artefact de dégâts ; 3 % des skills non gérés (PV courants, dés…) | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
 | Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
 

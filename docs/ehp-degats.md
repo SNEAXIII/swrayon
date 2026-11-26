@@ -41,7 +41,7 @@ les PV, la DEF ou la SPD du monstre.
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
 | Stats utilisées | ★ stats de combat : fiche + tours + compétence de guilde + lead de l'équipe, comme pour la vitesse. Les min/max des 8 stats de fiche restent sans bonus ni lead |
 | Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
-| Compétences de guilde | ★ selon le `contenu` de l'équipe : `dungeon` → Cairos Dungeon, PV/ATK/DEF +5 %. Raid, Labyrinthe et Rift n'ont pas de `contenu` à eux : non comptés |
+| Compétences de guilde | ★ toujours PV/ATK/DEF +5 %, quel que soit le contenu : chaque contenu (Cairos, raid, Labyrinthe, Rift) a la sienne, et toutes valent +5 % |
 | SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
 | Crit | ★ coup critique uniquement |
 | E.HP | ★ formule du jeu, avec et sans défense cassée |
@@ -99,7 +99,7 @@ donc les PV divisés par la part des dégâts que le monstre encaisse.
   Energy, Fairy Tree, tours d'élément), devenus compétences d'invocateur au patch 8.1.4. Elles
   ne sont pas lues dans `wizard_skill_list` (seul l'id 14, la SPD, y est identifié) et n'ont pas
   été revérifiées en jeu depuis 8.1.4.
-- Compétence de guilde : +5 % lu dans le menu « Guild skills » de SWOP, appliqué comme les tours.
+- Compétence de guilde : +5 %, comme le menu « Guild skills » de SWOP, appliqué comme les tours.
 - SWOP 2016 multipliait son « DPS » par la vitesse rapportée à la vitesse de base. Son auteur
   prévenait que ce chiffre ne permettait pas de comparer deux monstres.
 
