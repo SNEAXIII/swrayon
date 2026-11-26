@@ -15,8 +15,11 @@ y compris ce qui n'est pas encore codé.
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
 | Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |
 | Joker Intangible : set choisi sur le score et les sets demandés, sans regarder les minimums | un build qui ne tiendrait ses minimums qu'avec un autre choix est écarté ; le « max atteignable » d'un `Impossible` peut venir d'un autre choix | si un build Intangible manque |
+| Mode priorité : complétion des vitesses d'équipe exhaustive | une vitesse sans issue coûte ~70^4 simulations quand plusieurs membres ne sont pas encore runés | si une grosse équipe ralentit ; élaguer par monotonie ou mémoriser les échecs |
 | Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
-| Glouton : un speed tune vers un monstre pas encore runé attend | l'ordre de priorité décide qui porte la contrainte | si une contrainte casse sans raison |
+| Mode priorité : sans solution complète, tout est parcouru avant le repli | exponentiel quand les runes manquent à plusieurs monstres ; au repli, le monstre bloqué prend son meilleur build sans regarder les suivants et son équipe n'est plus simulée | si un calcul ne finit pas ; une borne de faisabilité par paire de monstres |
+| `negliger` : le build le plus modeste = poids −1 sur les 8 stats | le moins de rolls, sans savoir quelles runes les autres voudraient ; son score sort négatif au rapport | si un monstre négligé prend une rune utile |
+| `negliger` : ses runes en place sont gardées d'avance si elles passent ses critères et laissent une issue à son équipe | sa vitesse fixée peut écarter une meilleure solution qui l'aurait reruné | si un monstre négligé bloque son équipe |
 | Égalités départagées par l'ordre d'exploration (2e passe) | quand beaucoup de builds sont à égalité (vitesse coincée entre deux speed tunes), prouver qu'aucune branche placée avant n'en contient coûte cher : Teon en GB12, ~5 s sur 16 threads | si une team passe la minute ; une borne plus fine sur les sommes de SPD |
 | Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
 | Score : pas d'EHP ni de dégâts d'un skill | un tank ou un nuker se règle par poids | si les poids ne suffisent plus |
@@ -37,7 +40,6 @@ y compris ce qui n'est pas encore codé.
 |---|---|---|
 | Seuls les **full boosts** (+100 %) sont simulés | pas de boost partiel, de buff de vitesse (+30 %), de retrait de barre, ni d'effets comme Leo | la prochaine étape après la GUI |
 | Tick à 7 % pour tous les contenus | faux en raid (4,5 %) et en RTA (1,5 %) | si tu tunes du raid ou de la RTA |
-| Le simulateur vérifie après coup, la recherche ne s'en sert pas | l'optimiseur suit les speed tunes, pas la simulation | si les speed tunes ne suffisent pas à éviter les cuts |
 | Bonus de vitesse du compte fixe (15 % par défaut, réglable) | pas lu dans l'export | si la compétence change |
 
 ## Bestiaire

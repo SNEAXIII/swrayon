@@ -183,6 +183,13 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
                 s.elapsed.as_secs_f64()
             );
         }
+        if a.trace.tried > 1 {
+            let _ = writeln!(
+                out,
+                "  builds essayés (retours en arrière compris) : {}",
+                a.trace.tried
+            );
+        }
         if matches!(a.outcome, SearchOutcome::Impossible { .. }) {
             let maxes: Vec<String> = s
                 .relaunches

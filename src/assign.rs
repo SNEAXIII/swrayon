@@ -4,10 +4,11 @@ use std::collections::{HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::config::{self, Config, Mode, SpeedTune};
+use crate::config::{self, Config, Mode, Runage, SpeedTune, Target, Team};
 use crate::export::{Account, Monster, Rune};
 use crate::search::{self, Criteria, PROGRESS, RuneId, SearchOutcome, SearchStats};
 use crate::stats::{self, Fiche};
+use crate::turns;
 
 #[derive(Debug, Clone)]
 pub struct Assignment {
@@ -29,6 +30,8 @@ pub struct Trace {
     /// D'où viennent les bornes SPD : « min 172 (TOML) », « max 178 car Teshar >= Teon + 1 ».
     pub speed_bounds: Vec<String>,
     pub search: SearchStats,
+    /// Mode priorité : builds essayés, retours en arrière compris.
+    pub tried: u64,
 }
 
 /// Vitesse de combat : `ceil(SPD de fiche (runes projetées, sets, Intangible compris) + base ×
@@ -49,8 +52,9 @@ pub fn pool<'a>(account: &'a Account, config: &Config) -> Vec<&'a Rune> {
         .collect()
 }
 
-/// Mode glouton : par priorité croissante, chaque monstre prend son meilleur build parmi les
-/// runes restantes. Résultat dans l'ordre de traitement.
+/// L'ancien glouton, sans retour en arrière ni `runage` (tous optimisés) : par priorité
+/// croissante, chaque monstre prend son meilleur build parmi les runes restantes. Résultat dans
+/// l'ordre de traitement. Il sert de référence à `priority`.
 pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let mut pool = pool(account, config);
@@ -127,6 +131,7 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
             trace: Trace {
                 speed_bounds,
                 search: stats,
+                tried: 0,
             },
         });
     }
@@ -139,62 +144,589 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
 pub fn current(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut order: Vec<_> = config.targets.iter().collect();
     order.sort_by_key(|t| t.priority);
+    order.into_iter().map(|t| worn(account, t)).collect()
+}
+
+/// Les runes en place d'un monstre, en `Assignment` ; `NoBuild` sans ses 6 runes.
+fn worn(account: &Account, t: &Target) -> Assignment {
+    let m = &t.monster;
+    let mut worn: Vec<&Rune> = account
+        .runes
+        .iter()
+        .filter(|r| r.owner == Some(m.unit_id))
+        .collect();
+    worn.sort_by_key(|r| r.slot);
+    let outcome = match <[&Rune; 6]>::try_from(&worn[..]) {
+        Ok(build) => SearchOutcome::Found {
+            runes: build.map(|r| r.id),
+            score: stats::score(
+                m,
+                &search::fiche(m, &worn, &t.criteria),
+                &t.criteria.weights,
+            ),
+        },
+        Err(_) => SearchOutcome::NoBuild {
+            reason: format!("{} runes en place sur 6", worn.len()),
+        },
+    };
+    Assignment {
+        unit_id: m.unit_id,
+        name: t.name.clone(),
+        outcome,
+        criteria: t.criteria.clone(),
+        runes: worn.iter().map(|r| r.id).collect(),
+        trace: Trace::default(),
+    }
+}
+
+/// Répartition du mode de `config` : par priorité, puis `balance` en mode équilibré.
+pub fn run(account: &Account, config: &Config) -> Vec<Assignment> {
+    let out = priority(account, config);
+    match config.mode {
+        Mode::Priorite => out,
+        Mode::Equilibre => balance(account, config, out),
+    }
+}
+
+/// Mode priorité, exact. Les monstres en `garder` gardent leurs runes, et ceux en `negliger`
+/// dont les runes en place passent leurs critères aussi : ils n'apportent que des vitesses
+/// fixes. Les autres (les `optimiser` par priorité croissante, puis les `negliger`) sont traités
+/// un par un : chacun reçoit le premier build, par score décroissant, qui laisse tous les
+/// suivants respecter leurs critères, les speed tunes et la simulation de leur équipe (aucun
+/// cut, boost décalé compris). Un `negliger` vise le build le plus modeste.
+///
+/// Recherche en profondeur : un monstre énumère ses builds (`search::Builds`) et, pour chacun,
+/// les suivants cherchent les leurs ; le premier jeu complet trouvé est le résultat. Les
+/// vitesses sont élaguées d'avance : un build n'est essayé que si sa vitesse de combat laisse
+/// une issue sans cut à son équipe, les membres pas encore runés pris entre leur plus petite
+/// vitesse et la plus grande qu'ils atteignent seuls. Le dernier monstre ne fait qu'un
+/// `best_build` par plage de vitesses permises.
+///
+/// Résultat dans l'ordre de traitement, les `garder` et `negliger` après les `optimiser`.
+// ponytail: un groupe sans solution complète est parcouru en entier avant le repli (le monstre
+// bloqué prend son meilleur build sans regarder les suivants, et son équipe n'est plus
+// simulée) ; exponentiel si les runes manquent à plusieurs. Une borne de faisabilité par paire
+// de monstres si ça arrive.
+pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
+    let mut order: Vec<&Target> = config.targets.iter().collect();
+    order.sort_by_key(|t| (t.runage != Runage::Optimiser, t.priority));
+    let mut s = Solver {
+        by_id: account.runes.iter().map(|r| (r.id, r)).collect(),
+        base: pool(account, config),
+        taken: HashSet::new(),
+        speeds: HashMap::new(),
+        ranges: HashMap::new(),
+        teams: Vec::new(),
+        memo: HashMap::new(),
+        levels: Vec::new(),
+        chosen: Vec::new(),
+        traces: Vec::new(),
+        labels: Vec::new(),
+    };
+    let mut fixed: HashMap<u64, Assignment> = HashMap::new();
+    for t in order.iter().filter(|t| t.runage == Runage::Garder) {
+        let a = worn(account, t);
+        s.fix(&t.monster, &a);
+        fixed.insert(t.monster.unit_id, a);
+    }
+
+    // Vitesse max de chacun, seul : `best_build` sur la vitesse, aux mêmes critères. Sans build,
+    // il est `Impossible` quoi qu'il arrive : il garde ses runes libres, et son équipe n'est
+    // pas simulée.
+    let mut alone: HashMap<u64, (SearchOutcome, SearchStats)> = HashMap::new();
+    for t in order.iter().filter(|t| t.runage != Runage::Garder) {
+        let m = &t.monster;
+        PROGRESS.begin(format!("{} : vitesse max", t.name));
+        let mut c = t.criteria.clone();
+        c.weights = [0.0; 8];
+        c.weights[Fiche::Spd] = 1.0;
+        match search::best_build_stats(m, &s.pool(), &c) {
+            (SearchOutcome::Found { runes, .. }, _) => {
+                let floor = stats::ceil_speed(m.base[Fiche::Spd] * (1.0 + c.spd_bonus_pct / 100.0));
+                let lo = c.min[Fiche::Spd].map_or(floor, |v| stats::ceil_speed(v).max(floor));
+                let hi = s.speed(m, &runes, &c);
+                s.ranges.insert(m.unit_id, (lo as u32, hi as u32));
+            }
+            other => {
+                alone.insert(m.unit_id, other);
+            }
+        }
+    }
+    for team in &config.teams {
+        let at = |u: u64| team.members.iter().position(|&m| m == u);
+        let tunes = config
+            .speed_tunes
+            .iter()
+            .filter_map(|st| Some((at(st.faster)?, at(st.slower)?, st.gap as u32)))
+            .collect();
+        s.teams.push(TeamCheck {
+            team,
+            tunes,
+            enforced: !team.members.iter().any(|u| alone.contains_key(u)),
+        });
+    }
+
+    // `negliger` : ses runes en place, si elles passent ses critères et laissent une issue à
+    // son équipe.
+    // ponytail: décidé d'avance ; sa vitesse fixée peut écarter une meilleure solution qui
+    // l'aurait reruné.
+    for t in order.iter().filter(|t| t.runage == Runage::Negliger) {
+        let m = &t.monster;
+        if alone.contains_key(&m.unit_id) {
+            continue;
+        }
+        let a = worn(account, t);
+        let SearchOutcome::Found { runes, .. } = a.outcome else {
+            continue;
+        };
+        if evaluate(m, &t.criteria, &runes.map(|id| s.by_id[&id])).is_some()
+            && s.speed_ok(m.unit_id, s.speed(m, &runes, &t.criteria) as u32)
+        {
+            s.fix(m, &a);
+            fixed.insert(m.unit_id, a);
+        }
+    }
+
+    s.levels = order
+        .iter()
+        .copied()
+        .filter(|t| {
+            let u = t.monster.unit_id;
+            !fixed.contains_key(&u) && !alone.contains_key(&u)
+        })
+        .collect();
+    s.chosen = vec![None; s.levels.len()];
+    s.traces = vec![Trace::default(); s.levels.len()];
+    s.labels = s
+        .levels
+        .iter()
+        .enumerate()
+        .map(|(k, t)| format!("{} {}/{}", t.name, k + 1, s.levels.len()))
+        .collect();
+    s.solve(0);
+    PROGRESS.begin("");
+
+    let mut by_unit = fixed;
+    for (a, trace) in s.chosen.into_iter().zip(s.traces) {
+        if let Some(a) = a {
+            by_unit.insert(a.unit_id, Assignment { trace, ..a });
+        }
+    }
+    let taken: HashSet<RuneId> = by_unit.values().flat_map(|a| a.runes.clone()).collect();
     order
-        .into_iter()
-        .map(|t| {
-            let m = &t.monster;
-            let mut worn: Vec<&Rune> = account
-                .runes
-                .iter()
-                .filter(|r| r.owner == Some(m.unit_id))
-                .collect();
-            worn.sort_by_key(|r| r.slot);
-            let outcome = match <[&Rune; 6]>::try_from(&worn[..]) {
-                Ok(build) => SearchOutcome::Found {
-                    runes: build.map(|r| r.id),
-                    score: stats::score(
-                        m,
-                        &search::fiche(m, &worn, &t.criteria),
-                        &t.criteria.weights,
-                    ),
-                },
-                Err(_) => SearchOutcome::NoBuild {
-                    reason: format!("{} runes en place sur 6", worn.len()),
-                },
-            };
-            Assignment {
-                unit_id: m.unit_id,
+        .iter()
+        .filter_map(|t| {
+            let u = t.monster.unit_id;
+            if let Some(a) = by_unit.remove(&u) {
+                return Some(a);
+            }
+            let (outcome, search) = alone.remove(&u)?;
+            Some(Assignment {
+                unit_id: u,
                 name: t.name.clone(),
                 outcome,
                 criteria: t.criteria.clone(),
-                runes: worn.iter().map(|r| r.id).collect(),
-                trace: Trace::default(),
-            }
+                // Il garde ses runes actuelles encore libres.
+                runes: account
+                    .runes
+                    .iter()
+                    .filter(|r| r.owner == Some(u) && !taken.contains(&r.id))
+                    .map(|r| r.id)
+                    .collect(),
+                trace: Trace {
+                    search,
+                    ..Trace::default()
+                },
+            })
         })
         .collect()
 }
 
-/// Répartition du mode de `config` : glouton, puis `balance` en mode équilibré.
-pub fn run(account: &Account, config: &Config) -> Vec<Assignment> {
-    let out = greedy(account, config);
-    match config.mode {
-        Mode::Glouton => out,
-        Mode::Equilibre => balance(account, config, out),
+/// Une équipe, côté vitesses : ses speed tunes en positions dans `members` (rapide, lent,
+/// écart), et si sa simulation contraint encore la recherche.
+struct TeamCheck<'a> {
+    team: &'a Team,
+    tunes: Vec<(usize, usize, u32)>,
+    enforced: bool,
+}
+
+/// L'état du mode priorité : runes prises, vitesses connues, et un niveau par monstre traité.
+struct Solver<'a> {
+    by_id: HashMap<u64, &'a Rune>,
+    /// Le pool de départ : il garde son ordre, donc l'ordre d'exploration, au fil des retours
+    /// en arrière.
+    base: Vec<&'a Rune>,
+    taken: HashSet<RuneId>,
+    /// Vitesse de combat des monstres fixés ou déjà runés.
+    speeds: HashMap<u64, u32>,
+    /// (plus petite, plus grande) vitesse de combat possible, seul, de chaque monstre traité.
+    ranges: HashMap<u64, (u32, u32)>,
+    teams: Vec<TeamCheck<'a>>,
+    /// (équipe, vitesses connues des membres) → une issue sans cut existe.
+    memo: HashMap<(usize, Vec<Option<u32>>), bool>,
+    levels: Vec<&'a Target>,
+    chosen: Vec<Option<Assignment>>,
+    traces: Vec<Trace>,
+    /// « Teshar 1/4 » de chaque niveau.
+    labels: Vec<String>,
+}
+
+impl<'a> Solver<'a> {
+    fn pool(&self) -> Vec<&'a Rune> {
+        self.base
+            .iter()
+            .copied()
+            .filter(|r| !self.taken.contains(&r.id))
+            .collect()
+    }
+
+    fn speed(&self, m: &Monster, runes: &[RuneId], c: &Criteria) -> f64 {
+        let worn: Vec<&Rune> = runes
+            .iter()
+            .filter_map(|id| self.by_id.get(id).copied())
+            .collect();
+        combat_speed(m, &worn, c)
+    }
+
+    /// Fixe un monstre sur `a` : ses runes sortent du pool, sa vitesse compte.
+    fn fix(&mut self, m: &Monster, a: &Assignment) {
+        self.taken.extend(&a.runes);
+        let speed = self.speed(m, &a.runes, &a.criteria);
+        self.speeds.insert(m.unit_id, speed as u32);
+    }
+
+    fn team_of(&self, unit_id: u64) -> Option<usize> {
+        self.teams
+            .iter()
+            .position(|t| t.team.members.contains(&unit_id))
+    }
+
+    /// `unit_id` à `speed` laisse-t-il une issue sans cut à son équipe, speed tunes tenus ?
+    fn speed_ok(&mut self, unit_id: u64, speed: u32) -> bool {
+        let Some(ti) = self.team_of(unit_id) else {
+            return true;
+        };
+        let team = &self.teams[ti];
+        if !team.enforced {
+            return true;
+        }
+        let known: Vec<Option<u32>> = team
+            .team
+            .members
+            .iter()
+            .map(|&u| {
+                if u == unit_id {
+                    Some(speed)
+                } else {
+                    self.speeds.get(&u).copied()
+                }
+            })
+            .collect();
+        if let Some(&ok) = self.memo.get(&(ti, known.clone())) {
+            return ok;
+        }
+        let ranges: Vec<(u32, u32)> = team
+            .team
+            .members
+            .iter()
+            .map(|u| self.ranges.get(u).copied().unwrap_or((0, 0)))
+            .collect();
+        let ok = team
+            .tunes
+            .iter()
+            .all(|&(f, s, gap)| match (known[f], known[s]) {
+                (Some(a), Some(b)) => a >= b + gap,
+                _ => true,
+            })
+            && complete(team, &ranges, &mut known.clone());
+        self.memo.insert((ti, known), ok);
+        ok
+    }
+
+    /// Vitesses de combat permises au niveau k, triées : celles qui laissent une issue à son
+    /// équipe. `None` hors équipe. Une équipe qui n'est plus simulée ne garde que ses speed
+    /// tunes vers les monstres déjà runés.
+    fn allowed(&mut self, k: usize) -> Option<Vec<u32>> {
+        let u = self.levels[k].monster.unit_id;
+        let ti = self.team_of(u)?;
+        let (mut lo, mut hi) = self.ranges[&u];
+        if self.teams[ti].enforced {
+            return Some((lo..=hi).filter(|&v| self.speed_ok(u, v)).collect());
+        }
+        let team = &self.teams[ti];
+        let speed = |i: usize| self.speeds.get(&team.team.members[i]).copied();
+        let me = team.team.members.iter().position(|&m| m == u);
+        for &(f, s, gap) in &team.tunes {
+            if Some(f) == me
+                && let Some(b) = speed(s)
+            {
+                lo = lo.max(b + gap);
+            }
+            if Some(s) == me
+                && let Some(a) = speed(f)
+            {
+                hi = hi.min(a.saturating_sub(gap));
+            }
+        }
+        Some((lo..=hi).collect())
+    }
+
+    /// Critères de recherche du niveau k.
+    fn criteria(&self, k: usize) -> Criteria {
+        let t = self.levels[k];
+        let mut c = t.criteria.clone();
+        // ponytail: le build « le plus modeste » d'un `negliger` = poids −1 sur les 8 stats, le
+        // moins de rolls ; il ne sait pas quelles runes les autres voudraient plus tard.
+        if t.runage == Runage::Negliger {
+            c.weights = [-1.0; 8];
+        }
+        c
+    }
+
+    /// Progression : « Teshar 1/4, build n°3 essayé › Luna 2/4 ».
+    fn show(&self, k: usize, tried: u64) {
+        let mut parts = self.labels[..k].to_vec();
+        parts.push(if tried > 1 {
+            format!("{}, build n°{tried} essayé", self.labels[k])
+        } else {
+            self.labels[k].clone()
+        });
+        PROGRESS.begin(parts.join(" › "));
+    }
+
+    /// Pose un résultat au niveau k : ses runes sortent du pool, sa vitesse compte.
+    fn take(
+        &mut self,
+        k: usize,
+        outcome: SearchOutcome,
+        runes: Vec<RuneId>,
+        c: Criteria,
+        allowed: &Option<Vec<u32>>,
+    ) {
+        let t = self.levels[k];
+        let mut speed_bounds: Vec<String> = [("min", &t.criteria.min), ("max", &t.criteria.max)]
+            .into_iter()
+            .filter_map(|(side, b)| b[Fiche::Spd].map(|v| format!("{side} {v} (TOML)")))
+            .collect();
+        if let Some(a) = allowed {
+            speed_bounds.push(format!(
+                "permis par les speed tunes et la simulation : {}",
+                spans(a)
+            ));
+        }
+        self.traces[k].speed_bounds = speed_bounds;
+        self.taken.extend(&runes);
+        let speed = self.speed(&t.monster, &runes, &c);
+        self.speeds.insert(t.monster.unit_id, speed as u32);
+        self.chosen[k] = Some(Assignment {
+            unit_id: t.monster.unit_id,
+            name: t.name.clone(),
+            outcome,
+            criteria: c,
+            runes,
+            trace: Trace::default(),
+        });
+    }
+
+    fn release(&mut self, k: usize) {
+        if let Some(a) = self.chosen[k].take() {
+            for id in &a.runes {
+                self.taken.remove(id);
+            }
+            self.speeds.remove(&a.unit_id);
+        }
+    }
+
+    /// Les niveaux k et suivants, avec le repli décrit dans `priority`.
+    fn solve(&mut self, k: usize) {
+        if k == self.levels.len() || self.level(k) {
+            return;
+        }
+        let m = &self.levels[k].monster;
+        if let Some(ti) = self.team_of(m.unit_id) {
+            self.teams[ti].enforced = false;
+        }
+        let allowed = self.allowed(k);
+        let mut c = self.criteria(k);
+        if let Some(a) = &allowed {
+            // Bornes croisées si les speed tunes se contredisent : `Impossible`.
+            let (lo, hi) = self.ranges[&m.unit_id];
+            config::tighten_min(&mut c, a.first().map_or(hi + 1, |&v| v) as f64);
+            config::tighten_max(&mut c, a.last().map_or(lo.saturating_sub(1), |&v| v) as f64);
+        }
+        self.show(k, 1);
+        let (outcome, stats) = search::best_build_stats(m, &self.pool(), &c);
+        self.traces[k].search.add(stats);
+        let runes = match &outcome {
+            SearchOutcome::Found { runes, .. } => runes.to_vec(),
+            // Il garde ses runes actuelles encore libres.
+            _ => {
+                let mut ids: Vec<RuneId> = self
+                    .by_id
+                    .values()
+                    .filter(|r| r.owner == Some(m.unit_id) && !self.taken.contains(&r.id))
+                    .map(|r| r.id)
+                    .collect();
+                ids.sort();
+                ids
+            }
+        };
+        self.take(k, outcome, runes, c, &allowed);
+        self.solve(k + 1);
+    }
+
+    /// Les niveaux k et suivants ont-ils tous un build ? Si oui, ils sont posés.
+    fn level(&mut self, k: usize) -> bool {
+        let Some(&t) = self.levels.get(k) else {
+            return true;
+        };
+        let m = &t.monster;
+        let allowed = self.allowed(k);
+        let mut c = self.criteria(k);
+        if let Some(a) = &allowed {
+            let (Some(&lo), Some(&hi)) = (a.first(), a.last()) else {
+                return false;
+            };
+            config::tighten_min(&mut c, lo as f64);
+            config::tighten_max(&mut c, hi as f64);
+        }
+        let pool = self.pool();
+
+        if k + 1 == self.levels.len() {
+            // Personne après lui : son meilleur build sur chaque plage de vitesses permises.
+            self.show(k, 1);
+            let spans = match &allowed {
+                Some(a) => runs(a).into_iter().map(Some).collect(),
+                None => vec![None],
+            };
+            let mut best: Option<(f64, [RuneId; 6])> = None;
+            for span in spans {
+                let mut c = c.clone();
+                if let Some((lo, hi)) = span {
+                    config::tighten_min(&mut c, lo as f64);
+                    config::tighten_max(&mut c, hi as f64);
+                }
+                let (outcome, stats) = search::best_build_stats(m, &pool, &c);
+                self.traces[k].search.add(stats);
+                if let SearchOutcome::Found { runes, score } = outcome
+                    && best.is_none_or(|b| score > b.0 + EPS)
+                {
+                    best = Some((score, runes));
+                }
+            }
+            let Some((score, runes)) = best else {
+                return false;
+            };
+            self.traces[k].tried += 1;
+            let found = SearchOutcome::Found { runes, score };
+            self.take(k, found, runes.to_vec(), c, &allowed);
+            return true;
+        }
+
+        let mut builds = search::Builds::new(m, &pool, &c);
+        let mut tried = 0;
+        loop {
+            self.show(k, tried + 1);
+            let Some(runes) = builds.next() else {
+                break;
+            };
+            let speed = self.speed(m, &runes, &c) as u32;
+            if allowed
+                .as_ref()
+                .is_some_and(|a| a.binary_search(&speed).is_err())
+            {
+                continue;
+            }
+            tried += 1;
+            self.traces[k].tried += 1;
+            let worn = runes.map(|id| self.by_id[&id]);
+            let score = stats::score(m, &search::fiche(m, &worn, &c), &c.weights);
+            let found = SearchOutcome::Found { runes, score };
+            self.take(k, found, runes.to_vec(), c.clone(), &allowed);
+            if self.level(k + 1) {
+                break;
+            }
+            self.release(k);
+        }
+        self.traces[k].search.add(builds.stats);
+        self.chosen[k].is_some()
+    }
+}
+
+/// Complète les vitesses inconnues (`None`) de l'équipe dans `ranges`, speed tunes tenus, jusqu'à
+/// une simulation sans cut. `speeds` revient tel quel.
+// ponytail: énumération exhaustive du produit des fourchettes des membres pas encore runés (~70^4
+// simulations pour une vitesse sans issue à 5 membres) ; élaguer par monotonie ou mémoriser les
+// échecs si plusieurs membres restent inconnus.
+fn complete(team: &TeamCheck, ranges: &[(u32, u32)], speeds: &mut [Option<u32>]) -> bool {
+    let Some(i) = speeds.iter().position(Option::is_none) else {
+        let all: Vec<u32> = speeds.iter().flatten().copied().collect();
+        return turns::cut_free(team.team, &all);
+    };
+    let (lo, hi) = ranges[i];
+    for v in lo..=hi {
+        speeds[i] = Some(v);
+        let tunes = team
+            .tunes
+            .iter()
+            .filter(|&&(f, s, _)| f == i || s == i)
+            .all(|&(f, s, gap)| match (speeds[f], speeds[s]) {
+                (Some(a), Some(b)) => a >= b + gap,
+                _ => true,
+            });
+        if tunes && complete(team, ranges, speeds) {
+            speeds[i] = None;
+            return true;
+        }
+    }
+    speeds[i] = None;
+    false
+}
+
+/// Plages contiguës d'une liste triée : [1, 2, 3, 7] → [(1, 3), (7, 7)].
+fn runs(values: &[u32]) -> Vec<(u32, u32)> {
+    let mut out: Vec<(u32, u32)> = Vec::new();
+    for &v in values {
+        match out.last_mut() {
+            Some(r) if r.1 + 1 == v => r.1 = v,
+            _ => out.push((v, v)),
+        }
+    }
+    out
+}
+
+/// « 197–204, 206 », ou « aucune ».
+fn spans(values: &[u32]) -> String {
+    let parts: Vec<String> = runs(values)
+        .into_iter()
+        .map(|(a, b)| {
+            if a == b {
+                a.to_string()
+            } else {
+                format!("{a}–{b}")
+            }
+        })
+        .collect();
+    if parts.is_empty() {
+        "aucune".into()
+    } else {
+        parts.join(", ")
     }
 }
 
 /// Tolérance des comparaisons de stats et d'objectif.
 const EPS: f64 = 1e-9;
 
-/// Mode équilibré, depuis le résultat de `greedy` (ordre de priorité). Maximise
+/// Mode équilibré, depuis le résultat de `priority` (ordre de priorité). Maximise
 /// Σ (N − rang + 1) × score relatif, où rang est la position (1 = le plus prioritaire) après tri
 /// par `priorite`, et le score relatif le score divisé par celui de `best_build` sur le pool
 /// complet, seul (`Target.criteria`). Mouvements : échanger les runes d'un slot entre deux
 /// monstres, puis remplacer une rune par une rune libre du pool. Un mouvement n'est gardé que si
-/// les builds touchés respectent leurs critères, que les speed tunes tiennent et que l'objectif
-/// augmente strictement. Les monstres sans build (glouton ou seul) ne bougent pas.
+/// les builds touchés respectent leurs critères, que les speed tunes et les équipes sans cut le
+/// restent, et que l'objectif augmente strictement. Seuls les monstres en `optimiser` avec un
+/// build (dans `out` et seul) bougent ; N est leur nombre.
 // ponytail: recherche locale (premier mouvement améliorant, 100 passages max), pas d'optimum
-// global ; un speed tune déjà cassé par le glouton n'est pas revérifié.
+// global ; un speed tune déjà cassé, ou une équipe déjà coupée, n'est pas revérifié.
 pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> Vec<Assignment> {
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let full = pool(account, config);
@@ -205,13 +737,19 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
             .find(|t| t.monster.unit_id == unit_id)
             .expect("assignation d'un monstre des critères")
     };
-    let n = out.len();
+    let n = out
+        .iter()
+        .filter(|a| target(a.unit_id).runage == Runage::Optimiser)
+        .count();
     PROGRESS.begin("Mode équilibré");
 
     let solo: Vec<Option<f64>> = out
         .par_iter()
         .map(|a| {
             let t = target(a.unit_id);
+            if t.runage != Runage::Optimiser {
+                return None;
+            }
             match (
                 &a.outcome,
                 search::best_build(&t.monster, &full, &t.criteria),
@@ -250,6 +788,15 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
         .iter()
         .filter(|st| holds(st, &speeds))
         .collect();
+    let cut_free = |team: &Team, speeds: &HashMap<u64, f64>| {
+        let s: Vec<u32> = team.members.iter().map(|u| speeds[u] as u32).collect();
+        turns::cut_free(team, &s)
+    };
+    let teams: Vec<&Team> = config
+        .teams
+        .iter()
+        .filter(|t| cut_free(t, &speeds))
+        .collect();
     let used: HashSet<RuneId> = out.iter().flat_map(|a| a.runes.iter().copied()).collect();
     let mut free: Vec<&Rune> = full.into_iter().filter(|r| !used.contains(&r.id)).collect();
 
@@ -276,7 +823,10 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
                 (u, speeds.insert(u, d.3).unwrap_or_default())
             })
             .collect();
-        if gain <= EPS || !tunes.iter().all(|st| holds(st, &speeds)) {
+        if gain <= EPS
+            || !tunes.iter().all(|st| holds(st, &speeds))
+            || !teams.iter().all(|t| cut_free(t, &speeds))
+        {
             speeds.extend(saved);
             return false;
         }

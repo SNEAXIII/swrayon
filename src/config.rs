@@ -10,11 +10,51 @@ use crate::export::{Account, Monster, Stat};
 use crate::search::Criteria;
 use crate::stats::{self, Fiche};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
-    Glouton,
+    /// Par priorité, avec retour en arrière (`assign::priority`) ; `glouton` en est l'ancien nom.
+    #[default]
+    #[serde(alias = "glouton")]
+    Priorite,
     Equilibre,
+}
+
+/// Ce que l'outil fait des runes d'un monstre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Runage {
+    /// Le meilleur build, par priorité.
+    Optimiser,
+    /// Les runes en place, sans recherche ; elles sortent du pool.
+    Garder,
+    /// Les runes en place si elles passent les critères, sinon le build le plus modeste qui les
+    /// passe, après tous les monstres à optimiser.
+    #[serde(alias = "négliger")]
+    Negliger,
+}
+
+/// Préréglage des main stats des slots 2, 4 et 6 et du runage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Phenotype {
+    Nuker,
+    SwiftNuker,
+    Trash,
+    TrashSpeed,
+}
+
+impl Phenotype {
+    /// Main stats des slots 2, 4 et 6 (vide = toutes), et runage.
+    fn preset(self) -> ([&'static [Stat]; 3], Runage) {
+        use Stat::*;
+        match self {
+            Phenotype::Nuker => ([&[AtkPct], &[Cd], &[AtkPct]], Runage::Optimiser),
+            Phenotype::SwiftNuker => ([&[Spd], &[Cd], &[AtkPct]], Runage::Optimiser),
+            Phenotype::Trash => ([&[], &[], &[]], Runage::Negliger),
+            Phenotype::TrashSpeed => ([&[Spd], &[], &[]], Runage::Negliger),
+        }
+    }
 }
 
 /// Contenu d'une équipe : décide quels leads s'appliquent.
@@ -69,7 +109,9 @@ pub struct Target {
     pub monster: Monster,
     /// Nom du bestiaire.
     pub name: String,
+    /// `i64::MAX` si elle n'est pas écrite (permis hors `optimiser`).
     pub priority: i64,
+    pub runage: Runage,
     /// Critères hors speed tune entre monstres : `spd_bonus_pct` posé, et `min`/`max` de `SPD`
     /// sur la vitesse de combat (le min/max de fiche du TOML plus le bonus et le lead,
     /// `ticks_max` et vitesses fixes compris).
@@ -91,6 +133,7 @@ struct RawConfig {
     seuil_amelioration: u8,
     #[serde(default = "default_speed_bonus")]
     bonus_vitesse: f64,
+    #[serde(default)]
     mode: Mode,
     #[serde(default)]
     exclus: Vec<String>,
@@ -114,15 +157,15 @@ fn default_speed_bonus() -> f64 {
 struct RawMonster {
     nom: String,
     unit_id: Option<u64>,
-    priorite: i64,
+    priorite: Option<i64>,
+    runage: Option<Runage>,
+    phenotype: Option<Phenotype>,
     #[serde(default)]
     sets: Vec<Vec<String>>,
-    #[serde(default)]
-    slot2: Vec<String>,
-    #[serde(default)]
-    slot4: Vec<String>,
-    #[serde(default)]
-    slot6: Vec<String>,
+    /// Absent : celles du phénotype, ou toutes.
+    slot2: Option<Vec<String>>,
+    slot4: Option<Vec<String>>,
+    slot6: Option<Vec<String>>,
     #[serde(default)]
     min: BTreeMap<String, f64>,
     #[serde(default)]
@@ -183,16 +226,31 @@ pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Confi
         {
             return Err(format!("{} est déclaré deux fois dans [[monstre]]", r.nom));
         }
+        let ctx = |e: String| format!("[[monstre]] {} : {e}", r.nom);
+        let runage = r
+            .runage
+            .or(r.phenotype.map(|p| p.preset().1))
+            .unwrap_or(Runage::Optimiser);
+        let priority = match (r.priorite, runage) {
+            (Some(p), _) => p,
+            (None, Runage::Optimiser) => {
+                return Err(ctx(
+                    "priorite manquante (obligatoire en runage optimiser)".into()
+                ));
+            }
+            (None, _) => i64::MAX,
+        };
         targets.push(Target {
             name: bestiary
                 .name(monster.master_id)
                 .unwrap_or(&r.nom)
                 .to_string(),
             monster,
-            priority: r.priorite,
+            priority,
+            runage,
             criteria: Criteria {
                 spd_bonus_pct: raw.bonus_vitesse,
-                ..criteria(r).map_err(|e| format!("[[monstre]] {} : {e}", r.nom))?
+                ..criteria(r).map_err(ctx)?
             },
         });
     }
@@ -373,8 +431,11 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
                 .collect()
         })
         .collect::<Result<_, String>>()?;
-    let mains = |names: &[String]| {
-        names
+    let preset = r.phenotype.map_or([&[][..]; 3], |p| p.preset().0);
+    // Un `slotN` écrit l'emporte sur le phénotype.
+    let mains = |names: &Option<Vec<String>>, preset: &[Stat]| match names {
+        None => Ok(preset.to_vec()),
+        Some(names) => names
             .iter()
             .map(|n| {
                 Stat::from_name(n).ok_or_else(|| {
@@ -384,7 +445,7 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
                     )
                 })
             })
-            .collect::<Result<Vec<_>, String>>()
+            .collect::<Result<Vec<_>, String>>(),
     };
     let bounds = |map: &BTreeMap<String, f64>| {
         let mut out = [None; 8];
@@ -395,9 +456,9 @@ fn criteria(r: &RawMonster) -> Result<Criteria, String> {
     };
     Ok(Criteria {
         sets,
-        slot2: mains(&r.slot2)?,
-        slot4: mains(&r.slot4)?,
-        slot6: mains(&r.slot6)?,
+        slot2: mains(&r.slot2, preset[0])?,
+        slot4: mains(&r.slot4, preset[1])?,
+        slot6: mains(&r.slot6, preset[2])?,
         min: bounds(&r.min)?,
         max: bounds(&r.max)?,
         weights: stats::stats_from_names(r.poids.iter().map(|(k, &v)| (k.as_str(), v)))?,

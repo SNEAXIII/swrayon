@@ -13,10 +13,10 @@ pas (plusieurs monstres d'un coup, speed tune) sans refaire en moins bien ce qu'
 | Pool | ★ tout le compte sauf les monstres exclus | — |
 | Runes RTA / Siege | ★ séparées en jeu, donc ignorées (voir caveat) | build RTA dédié |
 | Critères | ★ minimums durs, sets imposés, main stats slots 2/4/6, score pondéré | EHP, dégâts d'un skill |
-| Répartition | ★ mode glouton et mode équilibré (échanges locaux) | — |
-| Speed tune | ★ contraintes « A ≥ B + n » dans une équipe, paliers de tickrate | boosts de barre, buff de vitesse, simulation |
+| Répartition | ★ mode priorité (exact, retour en arrière, simulation sans cut) et mode équilibré (échanges locaux) | — |
+| Speed tune | ★ contraintes « A ≥ B + n » dans une équipe, paliers de tickrate | boosts de barre, buff de vitesse |
 | Lead / bonus | ★ lead choisi dans l'équipe ; bonus de vitesse du compte de 15 % (ex-totem, réglable) | — |
-| Meules / gemmes | ★ une suggestion par rune après la recherche, sans regarder l'inventaire | prise en compte de l'inventaire |
+| Meules / gemmes | ★ une suggestion de meule par rune, sans regarder l'inventaire ; gemmes coupées | gemmes sûres (tâche 0e), inventaire |
 | Résultat | ★ build par monstre avec la provenance de chaque rune, stats finales, coût de retrait par monstre, liste des donneurs | liste ordonnée des déplacements |
 | Interface | ★ CLI native ([fiche](interface.md)) | Tauri sur le même moteur |
 

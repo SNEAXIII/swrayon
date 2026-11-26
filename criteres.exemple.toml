@@ -9,9 +9,12 @@ seuil_amelioration = 12
 # Sky Tribe Totem). Vitesse de combat = ceil(base × (1 + bonus + lead + Swift) + runes).
 bonus_vitesse = 15
 
-# "glouton" : par priorité, chaque monstre prend son meilleur build parmi les runes restantes.
-# "equilibre" : le glouton, puis des échanges de runes pour relever les moins prioritaires.
-mode = "glouton"
+# "priorite" (par défaut ; "glouton" est son ancien nom) : par priorité, chaque monstre à
+#   optimiser prend son meilleur build parmi ceux qui laissent tous les suivants respecter leurs
+#   critères, leurs speed tunes et la simulation de leur équipe (aucun cut, boost décalé compris).
+#   C'est exact : il revient en arrière tant qu'il le faut, la progression le montre.
+# "equilibre" : le mode priorité, puis des échanges de runes pour relever les moins prioritaires.
+mode = "priorite"
 
 # Monstres auxquels l'outil ne touche pas : ni runés, ni donneurs. Un nom exclut tous ses
 # exemplaires du compte.
@@ -28,7 +31,18 @@ exclus = ["Tarq"]
 [[monstre]]
 nom = "Belladeon"            # nom SWARFARM (nom éveillé), insensible à la casse
 # unit_id = 123456789        # seulement si tu as plusieurs exemplaires : l'erreur liste les unit_id
-priorite = 1                 # 1 se sert en premier
+priorite = 1                 # 1 se sert en premier (obligatoire en runage "optimiser")
+# runage = "optimiser"       # "optimiser" (par défaut) : le meilleur build, par priorité
+#                            # "garder" : ses runes en place, sans recherche (sa vitesse compte)
+#                            # "negliger" : ses runes en place si elles passent ses critères,
+#                            #   sinon le build le plus modeste qui les passe, après les autres
+# Phénotype : préréglage des main stats des slots 2, 4 et 6 et du runage. Un slot2, slot4, slot6
+# ou runage écrit l'emporte, slot par slot.
+#   phenotype      slot 2   slot 4   slot 6   runage
+#   "nuker"        ATK%     CD       ATK%     optimiser
+#   "swift_nuker"  SPD      CD       ATK%     optimiser
+#   "trash"        toutes   toutes   toutes   negliger
+#   "trash_speed"  SPD      toutes   toutes   negliger
 # Combinaisons de sets acceptées (une seule suffit). Vide ou absent = sets libres.
 sets = [["Violent", "Will"], ["Swift", "Will"]]
 slot2 = ["SPD"]              # absent = toutes les main stats
@@ -49,9 +63,7 @@ poids = { SPD = 3, HP = 1, ATK = 1 }
 nom = "Lushen"
 priorite = 3
 sets = [["Fatal", "Blade"], ["Rage", "Blade"]]
-slot2 = ["ATK%"]
-slot4 = ["CD"]
-slot6 = ["ATK%"]
+phenotype = "nuker"          # slot 2 ATK%, slot 4 CD, slot 6 ATK%
 min = { CR = 75 }
 poids = { ATK = 2, CD = 2, CR = 1, SPD = 1 }
 ticks_max = 9                # joue en au plus 9 ticks (minimum de vitesse de combat)

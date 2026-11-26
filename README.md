@@ -15,7 +15,8 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
   vitesse de combat (bonus du compte 15 %, lead, arrondi `ceil`) ; simulation des tours avec
   full boosts pour repérer les cuts.
 - Noms et leads : bestiaire SWARFARM mis en cache.
-- Répartition : mode glouton ou mode équilibré.
+- Répartition : mode priorité (exact, avec retour en arrière et simulation sans cut) ou mode
+  équilibré ; runage `optimiser`, `garder` ou `negliger`, phénotypes.
 - Résultat : provenance de chaque rune, coût de retrait par monstre, liste des donneurs.
 - CLI native en Rust + rayon, critères dans un fichier TOML.
 

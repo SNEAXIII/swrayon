@@ -60,12 +60,19 @@ _Avoid_: victime, source
 **Coût de retrait**:
 Le mana à payer pour retirer de leurs porteurs actuels les runes d'un build.
 
-**Mode glouton**:
-Répartition où chaque monstre, dans l'ordre strict des priorités, prend son meilleur build parmi les
-runes restantes.
+**Runage**:
+Ce que l'outil fait des runes d'un monstre : `optimiser` (le meilleur build, par priorité),
+`garder` (ses runes en place, sans recherche) ou `negliger` (ses runes en place si elles passent
+ses critères, sinon le build le plus modeste qui les passe, après les monstres à optimiser).
+
+**Mode priorité**:
+Répartition exacte où chaque monstre à optimiser, dans l'ordre des priorités, prend son meilleur
+build parmi ceux qui laissent tous les suivants respecter leurs critères, leurs speed tunes et la
+simulation de leur équipe, sans cut. `glouton` en est l'ancien nom.
+_Avoid_: glouton
 
 **Mode équilibré**:
-Répartition qui part du mode glouton puis échange des runes entre monstres tant que la somme
+Répartition qui part du mode priorité puis échange des runes entre monstres tant que la somme
 pondérée par la priorité des scores relatifs augmente.
 
 **Roll**:

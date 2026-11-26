@@ -308,6 +308,44 @@ fn matches_brute_force() {
     );
 }
 
+/// `Builds` rend tous les builds valides, une fois chacun, par score décroissant, sur plusieurs
+/// paquets (4 096 builds possibles, premier paquet de 16).
+#[test]
+fn builds_enumerates_every_valid_build_by_score() {
+    let m = monster();
+    let mut total = 0;
+    for seed in 0..10 {
+        let runes = fixture(seed);
+        let pool: Vec<&Rune> = runes.iter().collect();
+        for c in criteria_cases() {
+            let mut expected = std::collections::HashSet::new();
+            brute(&runes, &m, &c, true, None, |b, _| {
+                let mut ids: Vec<u64> = b.iter().map(|r| r.id).collect();
+                ids.sort();
+                expected.insert(ids);
+            });
+            let mut last = f64::INFINITY;
+            let mut seen = std::collections::HashSet::new();
+            for ids in search::Builds::new(&m, &pool, &c) {
+                let build: Vec<&Rune> = ids
+                    .iter()
+                    .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
+                    .collect();
+                let s = stats::score(&m, &search::fiche(&m, &build, &c), &c.weights);
+                assert!(s <= last + 1e-9, "seed {seed}: {s} après {last}");
+                last = s;
+                let mut sorted = ids.to_vec();
+                sorted.sort();
+                assert!(expected.contains(&sorted), "seed {seed}: build invalide");
+                assert!(seen.insert(sorted), "seed {seed}: build en double");
+            }
+            assert_eq!(seen.len(), expected.len(), "seed {seed}");
+            total += seen.len();
+        }
+    }
+    assert!(total > 1000, "{total}");
+}
+
 #[test]
 fn respects_sets_and_reports_max_speed() {
     let m = monster();

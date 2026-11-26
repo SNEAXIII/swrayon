@@ -26,21 +26,39 @@ const FULL: u64 = 10_000;
 
 /// Rejoue les ticks : `speeds` donne (nom, vitesse de combat) de chaque membre, dans l'ordre de
 /// `team.members`. Les ennemis s'appellent « Ennemi 1 (169) ».
-// ponytail: full boosts seulement, tick à 7 % ; pas de boost partiel, de buff de vitesse ni de
-// retrait de barre.
 pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
-    let allies = speeds.len();
-    // Alliés d'abord, puis ennemis : l'ordre des index départage les égalités.
-    let units: Vec<(String, u64)> = speeds
+    let names: Vec<String> = speeds
         .iter()
-        .map(|(n, s)| (n.clone(), *s as u64))
+        .map(|(n, _)| n.clone())
         .chain(
             team.enemies
                 .iter()
                 .enumerate()
-                .map(|(i, &s)| (format!("Ennemi {} ({s})", i + 1), s as u64)),
+                .map(|(i, s)| format!("Ennemi {} ({s})", i + 1)),
         )
         .collect();
+    let speeds: Vec<u32> = speeds.iter().map(|s| s.1).collect();
+    play(team, &speeds, Some(&names))
+}
+
+/// Aucun cut, boost décalé compris : `simulate` sans noms ni trace, arrêtée au premier cut.
+/// Sans ennemi ni boost, toujours vrai.
+pub fn cut_free(team: &Team, speeds: &[u32]) -> bool {
+    team.enemies.is_empty() && team.boosts.is_empty() || play(team, speeds, None).cut.is_none()
+}
+
+/// Le simulateur. Sans `names`, ni tours ni trace, et il s'arrête au premier cut (vide).
+// ponytail: full boosts seulement, tick à 7 % ; pas de boost partiel, de buff de vitesse ni de
+// retrait de barre.
+fn play(team: &Team, speeds: &[u32], names: Option<&[String]>) -> TurnOrder {
+    let allies = speeds.len();
+    // Alliés d'abord, puis ennemis : l'ordre des index départage les égalités.
+    let units: Vec<u64> = speeds
+        .iter()
+        .chain(&team.enemies)
+        .map(|&s| s as u64)
+        .collect();
+    let name = |i: usize| names.map_or("", |n| n[i].as_str());
     let position = |unit_id: u64| team.members.iter().position(|&m| m == unit_id);
 
     let mut bars = vec![0u64; units.len()];
@@ -55,7 +73,7 @@ pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
     let mut cut = None;
     let mut trace = Vec::new();
     for tick in 1..=MAX_TICKS {
-        for (i, (_, speed)) in units.iter().enumerate() {
+        for (i, speed) in units.iter().enumerate() {
             if last == Some(i) {
                 bars[i] = 0;
             }
@@ -66,23 +84,20 @@ pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
             .filter(|&i| bars[i] >= FULL)
             .reduce(|b, i| if bars[i] > bars[b] { i } else { b });
         let Some(actor) = last else { continue };
-        turns.push((tick, units[actor].0.clone()));
-        let barres: Vec<String> = units
-            .iter()
-            .zip(&bars)
-            .map(|((n, _), &b)| format!("{n} {:.1} %", b as f64 / 100.0))
-            .collect();
-        let mut line = format!(
-            "tick {tick} : {} joue — {}",
-            units[actor].0,
-            barres.join(", ")
-        );
+        let mut line = String::new();
+        if names.is_some() {
+            turns.push((tick, name(actor).to_string()));
+            let barres: Vec<String> = (0..units.len())
+                .map(|i| format!("{} {:.1} %", name(i), bars[i] as f64 / 100.0))
+                .collect();
+            line = format!("tick {tick} : {} joue — {}", name(actor), barres.join(", "));
+        }
 
         if actor >= allies && cut.is_none() && played.contains(&true) && played.contains(&false) {
-            let waiting = played.iter().position(|&p| !p).map_or("", |a| &units[a].0);
+            let waiting = played.iter().position(|&p| !p).map_or("", name);
             cut = Some(format!(
                 "tick {tick} : {} joue avant {waiting}",
-                units[actor].0
+                name(actor)
             ));
         }
         if let Some(k) = due.iter().position(|d| d.0 == actor) {
@@ -92,8 +107,13 @@ pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
         {
             cut = Some(format!(
                 "boost de {} décalé : {} joue avant {}",
-                units[booster].0, units[actor].0, units[target].0
+                name(booster),
+                name(actor),
+                name(target)
             ));
+        }
+        if cut.is_some() && names.is_none() {
+            break;
         }
         if actor < allies {
             // Chaîne finie avant ce tour : ses boosts ne sont plus dus (deux alliés qui se
@@ -115,11 +135,15 @@ pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
                     if t != actor && chained {
                         due.push((t, actor));
                     }
-                    line += &format!(" ; boost → {}", units[t].0);
+                    if names.is_some() {
+                        line += &format!(" ; boost → {}", name(t));
+                    }
                 }
             }
         }
-        trace.push(line);
+        if names.is_some() {
+            trace.push(line);
+        }
         if played.iter().all(|&p| p) && due.is_empty() {
             break;
         }

@@ -11,6 +11,7 @@
 //! sur chaque stat qui a un minimum et, à l'envers, sur chaque stat qui a un plafond : un build
 //! qui utilise la première marche aussi bien avec la seconde.
 
+use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -69,6 +70,23 @@ pub struct SearchStats {
     pub elapsed: Duration,
     /// (stat, max atteignable) de chaque relance d'un `Impossible`, dans l'ordre des stats.
     pub relaunches: Vec<(&'static str, f64)>,
+}
+
+impl SearchStats {
+    /// Cumule une autre recherche : compteurs et temps additionnés, le reste remplacé s'il est
+    /// renseigné.
+    pub fn add(&mut self, other: SearchStats) {
+        self.nodes += other.nodes;
+        self.pruned += other.pruned;
+        self.elapsed += other.elapsed;
+        if !other.candidates.is_empty() {
+            self.candidates = other.candidates;
+            self.branches = other.branches;
+        }
+        if !other.relaunches.is_empty() {
+            self.relaunches = other.relaunches;
+        }
+    }
 }
 
 /// Avancement du calcul en cours, lu par l'affichage de la progression.
@@ -153,16 +171,79 @@ pub fn best_build_stats(
     (outcome, info)
 }
 
-fn search(
-    m: &Monster,
-    pool: &[&Rune],
-    criteria: &Criteria,
-    info: &mut SearchStats,
-) -> SearchOutcome {
-    let base = stats::fiche_stats(m, &[], None);
-    let bonus = m.base[Fiche::Spd] * criteria.spd_bonus_pct / 100.0;
+/// Les builds d'un monstre qui respectent ses critères, du meilleur score au moins bon (à score
+/// égal, dans l'ordre d'exploration), sans filtre de dominance : une rune dominée pour ce
+/// monstre peut laisser la meilleure à un autre. Runes rangées par slot. Ils arrivent par
+/// paquets, de taille doublée à chaque fois : chaque paquet est une recherche qui repasse par
+/// tous les builds déjà rendus.
+pub struct Builds {
+    problem: Option<Problem>,
+    /// (slot, id) de chaque rune du pool.
+    runes: Vec<(u8, RuneId)>,
+    /// Score de la fiche nue, pour la progression.
+    offset: f64,
+    queue: VecDeque<Hit>,
+    after: Option<Hit>,
+    cap: usize,
+    exhausted: bool,
+    /// Nœuds et élagages de tous les paquets, temps compris.
+    pub stats: SearchStats,
+}
+
+impl Builds {
+    pub fn new(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> Builds {
+        let (lo, hi, _, crossed) = limits(m, criteria);
+        let score_of = |s: &Stats| stats::score_gain(m, s, &criteria.weights);
+        let problem = Problem::new(m, pool, criteria, &score_of, lo, hi, false)
+            .ok()
+            .filter(|_| !crossed);
+        let mut stats = SearchStats::default();
+        if let Some(p) = &problem {
+            stats.candidates = p.candidates.clone();
+            stats.branches = p.split().1;
+        }
+        Builds {
+            problem,
+            runes: pool.iter().map(|r| (r.slot, r.id)).collect(),
+            offset: stats::score(m, &stats::fiche_stats(m, &[], None), &criteria.weights),
+            queue: VecDeque::new(),
+            after: None,
+            cap: 16,
+            exhausted: false,
+            stats,
+        }
+    }
+}
+
+impl Iterator for Builds {
+    type Item = [RuneId; 6];
+
+    fn next(&mut self) -> Option<[RuneId; 6]> {
+        if self.queue.is_empty() && !self.exhausted {
+            let p = self.problem.as_ref()?;
+            let clock = Instant::now();
+            let hits = p.collect(self.after, self.cap, self.offset, &mut self.stats);
+            self.stats.elapsed += clock.elapsed();
+            self.exhausted = hits.len() < self.cap;
+            self.after = hits.last().copied().or(self.after);
+            self.cap = (self.cap * 2).min(1 << 12);
+            self.queue.extend(hits);
+        }
+        let hit = self.queue.pop_front()?;
+        let mut build = hit.idx.map(|i| self.runes[i]);
+        build.sort();
+        Some(build.map(|(_, id)| id))
+    }
+}
+
+/// Contraintes (stat, écart) sur la somme runes + sets, minimums puis maximums, l'écart de
+/// chaque stat à la fiche sans runes, et si un minimum dépasse le maximum de la même stat.
+type Limits = (Vec<(usize, f64)>, Vec<(usize, f64)>, Stats, bool);
+
+fn limits(m: &Monster, criteria: &Criteria) -> Limits {
+    let mut shift = stats::fiche_stats(m, &[], None);
     // Les contraintes deviennent des écarts à la fiche sans runes.
-    let shift = |i: usize| base[i] + if i == Fiche::Spd as usize { bonus } else { 0.0 };
+    shift[Fiche::Spd] += m.base[Fiche::Spd] * criteria.spd_bonus_pct / 100.0;
     // La vitesse arrondie x' = ceil(x) : x' ≥ v ⇔ x > ⌈v⌉ − 1, x' ≤ v ⇔ x ≤ ⌊v⌋ (à EPS près,
     // `ceil_speed` comprise ; la recherche compare à EPS près elle aussi).
     let spd_lo = |v: f64| stats::ceil_speed(v) - 1.0 + 3.0 * EPS;
@@ -172,7 +253,7 @@ fn search(
             .filter_map(|i| {
                 b[i].map(|v| {
                     let v = if i == Fiche::Spd as usize { spd(v) } else { v };
-                    (i, v - shift(i))
+                    (i, v - shift[i])
                 })
             })
             .collect()
@@ -181,16 +262,27 @@ fn search(
         bounds(&criteria.min, &spd_lo),
         bounds(&criteria.max, &spd_hi),
     );
-    let weights = criteria.weights;
-
-    let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
     // Un minimum au-dessus du maximum de la même stat : aucun build, inutile de chercher.
     let crossed = lo
         .iter()
         .any(|&(i, v)| hi.iter().any(|&(j, w)| i == j && v > w + EPS));
+    (lo, hi, shift, crossed)
+}
+
+fn search(
+    m: &Monster,
+    pool: &[&Rune],
+    criteria: &Criteria,
+    info: &mut SearchStats,
+) -> SearchOutcome {
+    let (lo, hi, shift, crossed) = limits(m, criteria);
+    let shift = |i: usize| shift[i];
+    let weights = criteria.weights;
+
+    let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
     // Le score d'une fiche vaut l'objectif de ses runes et sets plus celui de la fiche nue.
-    let offset = stats::score(m, &base, &weights);
-    let found = Problem::new(m, pool, criteria, &score_of, lo.clone(), hi.clone()).map(|p| {
+    let offset = stats::score(m, &stats::fiche_stats(m, &[], None), &weights);
+    let found = Problem::new(m, pool, criteria, &score_of, lo.clone(), hi.clone(), true).map(|p| {
         info.candidates = p.candidates.clone();
         info.branches = p.split().1;
         if crossed {
@@ -240,7 +332,7 @@ fn search(
                     }
                 });
             let mut sub = SearchStats::default();
-            let p = Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone()).ok()?;
+            let p = Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone(), true).ok()?;
             let (value, _) = p.solve(stop, None, &mut sub)?;
             Some((value, sub))
         })
@@ -315,8 +407,12 @@ struct State {
     value: f64,
     sets: [u8; 6],
     chosen: [usize; 6],
+    /// Place de chaque candidat posé dans son slot : l'ordre d'exploration.
+    pos: [u32; 6],
     /// Meilleur build de la branche (passe 1), ou le premier assez bon (passe 2).
     best: Option<(f64, [usize; 6])>,
+    /// Énumération : les meilleurs builds vus par ce thread, le dernier dans l'ordre en tête.
+    heap: BinaryHeap<Hit>,
     /// Index de la branche de tête, dans l'ordre d'exploration.
     branch: usize,
     nodes: u64,
@@ -334,7 +430,41 @@ struct Pass {
     stop: f64,
     /// Passe 1 de la recherche principale : le score de la fiche nue, pour la progression.
     publish: Option<f64>,
+    /// Énumération (`Builds`) : les `cap` premiers builds de l'ordre placés après `after`.
+    collect: Option<(Option<Hit>, usize)>,
 }
+
+/// Un build dans l'ordre d'énumération : objectif décroissant, puis ordre d'exploration. Plus
+/// petit = plus tôt ; `idx` ne compte pas dans l'ordre.
+#[derive(Debug, Clone, Copy)]
+struct Hit {
+    total: f64,
+    pos: [u32; 6],
+    idx: [usize; 6],
+}
+
+impl Ord for Hit {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        other
+            .total
+            .total_cmp(&self.total)
+            .then(self.pos.cmp(&other.pos))
+    }
+}
+
+impl PartialOrd for Hit {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Hit {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for Hit {}
 
 /// (branche de tête, objectif, indices dans le pool) d'un build trouvé.
 type Found = (usize, f64, [usize; 6]);
@@ -367,6 +497,7 @@ impl Problem {
         obj: &dyn Fn(&Stats) -> f64,
         lo: Vec<(usize, f64)>,
         hi: Vec<(usize, f64)>,
+        dominance: bool,
     ) -> Result<Self, String> {
         let mut pieces = [2u8; 256];
         for &(id, _, p) in stats::SETS {
@@ -442,7 +573,9 @@ impl Problem {
             .iter_mut()
             .map(|cands| {
                 let before = cands.len();
-                *cands = undominated(std::mem::take(cands), &lo, &hi);
+                if dominance {
+                    *cands = undominated(std::mem::take(cands), &lo, &hi);
+                }
                 (before, cands.len())
             })
             .collect();
@@ -585,6 +718,7 @@ impl Problem {
             first: AtomicUsize::new(first),
             stop,
             publish: publish.filter(|_| floor.is_none()),
+            collect: None,
         };
         let (depth, count) = self.split();
         // Seule la recherche principale (`publish`) compte dans la progression : passe 1 sur
@@ -616,7 +750,9 @@ impl Problem {
                         if b >= count || b > pass.first.load(Relaxed) {
                             break;
                         }
-                        tally = combine(tally, self.branch(b, depth, pass), better);
+                        let st = self.branch(b, depth, pass, BinaryHeap::new());
+                        let found = st.best.map(|(t, idx)| (b, t, idx));
+                        tally = combine(tally, (found, st.nodes, st.pruned), better);
                         // Par paquets : un compteur partagé touché à chaque branche ralentirait
                         // tout le monde.
                         since += 1;
@@ -651,9 +787,65 @@ impl Problem {
         if track { two.and_then(|t| t.0) } else { one.0 }.map(|(_, t, idx)| (t, idx))
     }
 
+    /// Les `cap` premiers builds de l'ordre d'énumération placés après `after`, dans l'ordre.
+    /// Chaque thread garde ses `cap` meilleurs et élague sous le dernier : les `cap` premiers
+    /// de tous sont parmi eux.
+    fn collect(
+        &self,
+        after: Option<Hit>,
+        cap: usize,
+        offset: f64,
+        info: &mut SearchStats,
+    ) -> Vec<Hit> {
+        let pass = Pass {
+            floor: None,
+            best: AtomicU64::new(key(f64::NEG_INFINITY)),
+            first: AtomicUsize::new(usize::MAX),
+            stop: f64::INFINITY,
+            publish: Some(offset),
+            collect: Some((after, cap)),
+        };
+        let (depth, count) = self.split();
+        PROGRESS.total.fetch_add(count as u64, Relaxed);
+        let next = AtomicUsize::new(0);
+        let parts: Vec<(Vec<Hit>, u64, u64)> = (0..rayon::current_num_threads())
+            .into_par_iter()
+            .with_max_len(1)
+            .map(|_| {
+                let (mut heap, mut nodes, mut pruned) = (BinaryHeap::new(), 0, 0);
+                let mut since = 0;
+                loop {
+                    let b = next.fetch_add(1, Relaxed);
+                    if b >= count {
+                        break;
+                    }
+                    let st = self.branch(b, depth, &pass, heap);
+                    (heap, nodes, pruned) = (st.heap, nodes + st.nodes, pruned + st.pruned);
+                    since += 1;
+                    if since == 64 {
+                        PROGRESS.done.fetch_add(since, Relaxed);
+                        since = 0;
+                    }
+                }
+                PROGRESS.done.fetch_add(since, Relaxed);
+                (heap.into_vec(), nodes, pruned)
+            })
+            .collect();
+        let mut hits = Vec::new();
+        for (h, nodes, pruned) in parts {
+            hits.extend(h);
+            info.nodes += nodes;
+            info.pruned += pruned;
+        }
+        hits.sort();
+        hits.truncate(cap);
+        hits
+    }
+
     /// Branche de tête n° b : ses `depth` premiers slots fixés, puis la recherche en profondeur.
-    /// Son build (s'il y en a un), ses nœuds et ses candidats élagués.
-    fn branch(&self, b: usize, depth: usize, pass: &Pass) -> Tally {
+    /// Son état final : son build (s'il y en a un), ses nœuds et ses candidats élagués, et `heap`
+    /// complété en énumération.
+    fn branch(&self, b: usize, depth: usize, pass: &Pass, heap: BinaryHeap<Hit>) -> State {
         let mut pick = [0; 3];
         let mut rest = b;
         for k in (0..depth).rev() {
@@ -666,7 +858,9 @@ impl Problem {
             value: 0.0,
             sets: [0; 6],
             chosen: [0; 6],
+            pos: [0; 6],
             best: None,
+            heap,
             branch: b,
             nodes: 0,
             pruned: 0,
@@ -684,12 +878,12 @@ impl Problem {
                 break;
             }
             st.nodes += 1;
-            st.push(k, c);
+            st.push(k, c, ci);
         }
         if open {
             self.dfs(depth, &mut st, pass);
         }
-        (st.best.map(|(t, idx)| (b, t, idx)), st.nodes, st.pruned)
+        st
     }
 
     /// Faut-il poser `c` en slot k ? `Err(true)` : ni lui ni les suivants, moins bons (les
@@ -704,6 +898,23 @@ impl Problem {
         pass: &Pass,
     ) -> Result<(), bool> {
         let bound = st.value + c.value + rest;
+        if let Some((_, cap)) = pass.collect {
+            // Énumération : il faut au moins égaler le dernier des `cap` gardés.
+            let floor = match st.heap.peek() {
+                Some(h) if st.heap.len() >= cap => h.total - EPS,
+                _ => f64::NEG_INFINITY,
+            };
+            if bound < floor {
+                return Err(true);
+            }
+            if (c.set == INTANGIBLE && st.counts[J] > 0)
+                || self.capped(k, &st.partial, c, set_ub) < floor
+                || !self.stats_ok(k, &st.partial, c, set_ub)
+            {
+                return Err(false);
+            }
+            return Ok(());
+        }
         // Passe 1 : il faut battre le meilleur connu. Passe 2 : atteindre le seuil, tant que ni
         // cette branche ni une branche placée avant n'a trouvé.
         let (floor, tie) = match pass.floor {
@@ -750,7 +961,7 @@ impl Problem {
             return;
         };
         let rest = self.suf_value[k + 1] + ub_value;
-        for c in &self.slots[k] {
+        for (i, c) in self.slots[k].iter().enumerate() {
             match self.admit(k, st, c, rest, &ub, pass) {
                 Err(true) => {
                     st.pruned += 1;
@@ -764,7 +975,7 @@ impl Problem {
             }
             st.nodes += 1;
             let saved = (st.partial, st.value);
-            st.push(k, c);
+            st.push(k, c, i);
             self.dfs(k + 1, st, pass);
             (st.partial, st.value) = saved;
             st.counts[c.set as usize] -= 1;
@@ -889,6 +1100,28 @@ impl Problem {
         {
             return;
         }
+        if let Some((after, cap)) = pass.collect {
+            let hit = Hit {
+                total,
+                pos: st.pos,
+                idx: st.chosen,
+            };
+            if after.is_some_and(|a| hit <= a) {
+                return;
+            }
+            if st.heap.len() < cap {
+                st.heap.push(hit);
+            } else if st.heap.peek().is_some_and(|last| hit < *last) {
+                st.heap.pop();
+                st.heap.push(hit);
+            } else {
+                return;
+            }
+            if let Some(offset) = pass.publish {
+                PROGRESS.best.fetch_max(key(offset + total), Relaxed);
+            }
+            return;
+        }
         match pass.floor {
             None => {
                 if total <= unkey(pass.best.load(Relaxed)) {
@@ -936,7 +1169,7 @@ fn undominated(cands: Vec<Cand>, lo: &[(usize, f64)], hi: &[(usize, f64)]) -> Ve
 }
 
 impl State {
-    fn push(&mut self, k: usize, c: &Cand) {
+    fn push(&mut self, k: usize, c: &Cand, at: usize) {
         for i in 0..8 {
             self.partial[i] += c.stats[i];
         }
@@ -944,5 +1177,6 @@ impl State {
         self.counts[c.set as usize] += 1;
         self.sets[k] = c.set;
         self.chosen[k] = c.idx;
+        self.pos[k] = at as u32;
     }
 }

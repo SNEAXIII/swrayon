@@ -63,7 +63,6 @@ pub struct RuneReport {
     /// « déjà en place », « pris sur <nom> » ou « libre ».
     pub origin: String,
     pub grind: Option<String>,
-    pub gem: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,7 +77,7 @@ pub struct Donor {
 const REMOVAL_COST: [u64; 6] = [1_000, 2_500, 5_000, 10_000, 25_000, 50_000];
 
 // ponytail: valeurs max légendaires à vérifier en jeu (runes anciennes comprises), et
-// l'inventaire de meules et de gemmes n'est pas regardé.
+// l'inventaire de meules n'est pas regardé.
 /// Meule légendaire : PV/ATK/DEF/SPD seulement.
 const GRIND: &[(Stat, f64)] = &[
     (Stat::HpPct, 10.0),
@@ -88,20 +87,6 @@ const GRIND: &[(Stat, f64)] = &[
     (Stat::Hp, 550.0),
     (Stat::Atk, 30.0),
     (Stat::Def, 30.0),
-];
-/// Gemme légendaire.
-const GEM: &[(Stat, f64)] = &[
-    (Stat::HpPct, 13.0),
-    (Stat::AtkPct, 13.0),
-    (Stat::DefPct, 13.0),
-    (Stat::Spd, 10.0),
-    (Stat::Cr, 9.0),
-    (Stat::Cd, 10.0),
-    (Stat::Res, 11.0),
-    (Stat::Acc, 11.0),
-    (Stat::Hp, 580.0),
-    (Stat::Atk, 40.0),
-    (Stat::Def, 40.0),
 ];
 
 pub fn removal_cost(rune: &Rune) -> u64 {
@@ -117,6 +102,7 @@ fn gain(m: &crate::export::Monster, weights: &Stats, stat: Stat, value: f64) -> 
 }
 
 /// La sub qui gagne le plus à être meulée au max légendaire, si une gagne.
+// ponytail: valeur max de la meule, tirage aléatoire et speed tunes ignorés (tâche 0e).
 pub fn grind_suggestion(
     m: &crate::export::Monster,
     rune: &Rune,
@@ -132,54 +118,6 @@ pub fn grind_suggestion(
         .filter(|c| c.0 > 1e-9)
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, stat, margin)| format!("meule {} +{margin}", stat.name()))
-}
-
-/// La gemme légendaire qui gagne le plus en remplaçant une sub de PV, d'ATK ou de DEF fixes, de
-/// RES ou d'ACC : ni la main stat, ni l'innée, ni une stat déjà sur la rune (sauf regemmer la sub
-/// gemmée), et seulement la sub gemmée s'il y en a.
-pub fn gem_suggestion(m: &crate::export::Monster, rune: &Rune, weights: &Stats) -> Option<String> {
-    let gemmed = rune.subs.iter().position(|s| s.gem);
-    let mut best: Option<(f64, usize, Stat, f64)> = None;
-    for (k, old) in rune.subs.iter().enumerate() {
-        let replaceable = matches!(
-            old.stat,
-            Stat::Hp | Stat::Atk | Stat::Def | Stat::Res | Stat::Acc
-        );
-        if !replaceable || gemmed.is_some_and(|g| g != k) {
-            continue;
-        }
-        for &(stat, value) in GEM {
-            let taken = stat == rune.main.stat
-                || rune.innate.is_some_and(|e| e.stat == stat)
-                || rune
-                    .subs
-                    .iter()
-                    .enumerate()
-                    .any(|(j, s)| s.stat == stat && !(j == k && s.gem));
-            // Slot 1 sans DEF, slot 3 sans ATK, comme les subs.
-            let forbidden = match rune.slot {
-                1 => matches!(stat, Stat::Def | Stat::DefPct),
-                3 => matches!(stat, Stat::Atk | Stat::AtkPct),
-                _ => false,
-            };
-            if taken || forbidden {
-                continue;
-            }
-            let g = gain(m, weights, stat, value) - gain(m, weights, old.stat, old.value);
-            if g > 1e-9 && best.is_none_or(|b| g > b.0) {
-                best = Some((g, k, stat, value));
-            }
-        }
-    }
-    best.map(|(_, k, stat, value)| {
-        let old = rune.subs[k];
-        format!(
-            "gemme {} {} → {} {value}",
-            old.stat.name(),
-            old.value,
-            stat.name()
-        )
-    })
 }
 
 /// « SPD ≥ 287 demandé, 279 max », ou les minimums qui ne tiennent pas ensemble.
@@ -253,8 +191,9 @@ pub fn build(
                     upgrade: r.upgrade,
                     main: format!("{} {}", main.stat.name(), main.value),
                     origin,
+                    // ponytail: gemmes coupées tant que le tirage aléatoire et les speed tunes
+                    // ne sont pas gérés (tâche 0e).
                     grind: grind_suggestion(m, r, weights),
-                    gem: gem_suggestion(m, r, weights),
                 }
             })
             .collect();
@@ -377,21 +316,11 @@ pub fn render(report: &Report) -> String {
             .max()
             .unwrap_or(0);
         for r in &m.runes {
-            let tips: Vec<&str> = [&r.grind, &r.gem]
-                .into_iter()
-                .flatten()
-                .map(String::as_str)
-                .collect();
+            let tips = r.grind.as_deref().unwrap_or("");
             let _ = writeln!(
                 out,
                 "   {} {:<11} {}★+{:<2} {:<9} {:<width$}  {}",
-                r.slot,
-                r.set,
-                r.stars,
-                r.upgrade,
-                r.main,
-                r.origin,
-                tips.join(" · ")
+                r.slot, r.set, r.stars, r.upgrade, r.main, r.origin, tips
             );
         }
         out.push('\n');

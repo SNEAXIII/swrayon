@@ -40,8 +40,10 @@ rejoue quand sa barre passe devant, comme dans la chaîne de GAC.
   ticks à 7 % et affiche l'ordre des tours et le premier cut, boost décalé compris. Il continue
   jusqu'à ce que chacun ait joué et que les tours boostés dus soient joués. `--debug` montre les
   barres de chacun à chaque tour.
-- L'optimiseur cherche avec les speed tunes, y compris face à une vitesse fixe (`"A >= 170"`). Le
-  simulateur vérifie le résultat après coup.
+- L'optimiseur cherche avec les speed tunes, y compris face à une vitesse fixe (`"A >= 170"`). En
+  mode priorité, la simulation est une contrainte d'équipe : un cut, boost décalé compris, écarte
+  la solution et déclenche le retour en arrière. Le mode équilibré ne coupe pas une équipe qui ne
+  l'était pas.
 - Un speed tune sans écart (`"A >= B"`) suit l'ordre de `membres` : écart de 0 si A est placé
   avant B (à vitesse égale, A joue déjà d'abord), de 1 si A est placé après B. Un écart écrit
   (`"A >= B + 0"`, `"A >= B + 3"`) reste tel quel.
