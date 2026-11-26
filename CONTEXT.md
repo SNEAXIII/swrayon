@@ -28,6 +28,11 @@ L'importance du runage d'un monstre : un monstre plus prioritaire se sert avant 
 pèse plus lourd. Sans rapport avec l'ordre de jeu, qui ne dépend que des vitesses et des positions.
 _Avoid_: ordre
 
+**Phénotype**:
+Un préréglage de rôle (nuker, swift nuker, trash, trash speed) qui fixe les main stats des slots
+2, 4 et 6 et le runage d'un monstre.
+_Avoid_: profil, preset, rôle
+
 **Équipe**:
 Les monstres qui combattent ensemble : ils partagent un lead et des contraintes de speed tune.
 _Avoid_: team, compo
