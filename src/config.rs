@@ -159,6 +159,31 @@ impl Default for CriteriaFile {
     }
 }
 
+impl CriteriaFile {
+    /// Retire le `[[monstre]]` n° i. Si plus aucun ne porte son nom, il sort aussi des équipes
+    /// (membres, lead) et des speed tunes et boosts qui le citent.
+    pub fn remove_monster(&mut self, i: usize) {
+        let name = self.monstre.remove(i).nom;
+        let is = |s: &str| s.trim().eq_ignore_ascii_case(name.trim());
+        if self.monstre.iter().any(|m| is(&m.nom)) {
+            return;
+        }
+        let cites_tune = |s: &String| parse_speed_tune(s).is_some_and(|(a, b, _)| is(a) || is(b));
+        for m in &mut self.monstre {
+            m.speed_tune.retain(|s| !cites_tune(s));
+        }
+        for t in &mut self.equipe {
+            t.membres.retain(|s| !is(s));
+            if t.lead.as_deref().is_some_and(is) {
+                t.lead = None;
+            }
+            t.speed_tune.retain(|s| !cites_tune(s));
+            t.boosts
+                .retain(|s| s.split_once(" -> ").is_none_or(|(a, b)| !is(a) && !is(b)));
+        }
+    }
+}
+
 fn default_threshold() -> u8 {
     12
 }

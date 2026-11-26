@@ -48,8 +48,11 @@ pub struct App {
     tab: Tab,
     /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
     job: Option<Receiver<Outcome>>,
-    /// Champ texte provisoire, remplacé par `monster_picker` (tâche 3).
-    exclusion_input: String,
+    /// Filtres des listes de monstres : exclusions, et ajout dans l'onglet Monstres.
+    exclusion_filter: String,
+    monster_filter: String,
+    /// Index dans `criteria.monstre` du monstre en cours d'édition.
+    selected: Option<usize>,
 }
 
 impl App {
@@ -65,7 +68,9 @@ impl App {
             error: None,
             tab: Tab::Monsters,
             job: None,
-            exclusion_input: String::new(),
+            exclusion_filter: String::new(),
+            monster_filter: String::new(),
+            selected: None,
         };
         match Bestiary::load(BESTIARY) {
             Ok(b) => app.bestiary = Some(b),
@@ -101,6 +106,7 @@ impl App {
                 self.criteria = c;
                 self.criteria_path = Some(path);
                 self.report = None;
+                self.selected = None;
             }
             Err(e) => self.error = Some(e),
         }
@@ -233,6 +239,7 @@ impl App {
                 self.criteria = CriteriaFile::default();
                 self.criteria_path = None;
                 self.report = None;
+                self.selected = None;
             }
             if ui.button("Enregistrer").clicked() {
                 self.error = None;
@@ -272,15 +279,16 @@ impl App {
             if let Some(i) = removed {
                 self.criteria.exclus.remove(i);
             }
-            let field = ui.text_edit_singleline(&mut self.exclusion_input);
-            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Ajouter").clicked() || entered)
-                && !self.exclusion_input.trim().is_empty()
+            // Un nom exclut tous ses exemplaires : l'`unit_id` ne sert pas.
+            if let Some((name, _)) = monsters::picker_menu(
+                ui,
+                "Ajouter",
+                self.account.as_ref(),
+                self.bestiary.as_ref(),
+                &mut self.exclusion_filter,
+            ) && !self.criteria.exclus.contains(&name)
             {
-                self.criteria
-                    .exclus
-                    .push(self.exclusion_input.trim().to_string());
-                self.exclusion_input.clear();
+                self.criteria.exclus.push(name);
             }
         });
         ui.horizontal(|ui| {

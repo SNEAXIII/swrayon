@@ -90,3 +90,14 @@ fn write_omits_empty_fields() {
         assert!(!text.contains(absent), "{absent} écrit :\n{text}");
     }
 }
+
+#[test]
+fn removing_a_monster_drops_its_references() {
+    let mut file = config::read(FIXTURE).unwrap();
+    file.remove_monster(1); // Rica : membre, lead, speed tune
+    let team = &file.equipe[0];
+    assert_eq!(team.membres, ["Pyro"]);
+    assert_eq!(team.lead, None);
+    assert!(team.speed_tune.is_empty());
+    config::resolve(&file, &account(), &bestiary()).unwrap();
+}

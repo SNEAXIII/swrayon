@@ -1,8 +1,450 @@
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::str::FromStr;
+
 use eframe::egui;
+use swrayon::bestiary::Bestiary;
+use swrayon::config::{self, MonsterEntry, Phenotype, Runage};
+use swrayon::export::{Account, Monster, Stat};
+use swrayon::stats::{self, Fiche};
 
 use crate::App;
 
-// Placeholder : l'onglet Monstres vient d'une tâche suivante du plan.
-pub fn ui(ui: &mut egui::Ui, _app: &mut App) {
-    ui.label("Onglet Monstres : à venir.");
+/// Un champ de filtre et la liste des monstres du compte dont le nom (bestiaire) contient le
+/// texte, sans tenir compte de la casse. Renvoie le nom et l'`unit_id` (seulement si le nom
+/// désigne plusieurs exemplaires) du monstre cliqué.
+pub fn monster_picker(
+    ui: &mut egui::Ui,
+    account: &Account,
+    bestiary: &Bestiary,
+    filter: &mut String,
+) -> Option<(String, Option<u64>)> {
+    ui.add(egui::TextEdit::singleline(filter).hint_text("Filtrer par nom"));
+    let names: HashMap<u32, &str> = bestiary
+        .0
+        .iter()
+        .map(|e| (e.com2us_id, e.name.as_str()))
+        .collect();
+    let needle = filter.trim().to_lowercase();
+    // Exemplaires par nom, filtre ou pas : un nom en double reste en double.
+    let mut copies: HashMap<String, usize> = HashMap::new();
+    let mut rows: Vec<(&str, String, &Monster)> = Vec::new();
+    for m in &account.monsters {
+        let Some(&name) = names.get(&m.master_id) else {
+            continue;
+        };
+        let key = name.to_lowercase();
+        *copies.entry(key.clone()).or_default() += 1;
+        if key.contains(&needle) {
+            rows.push((name, key, m));
+        }
+    }
+    rows.sort_by(|a, b| {
+        a.0.cmp(b.0)
+            .then(b.2.level.cmp(&a.2.level))
+            .then(b.2.stars.cmp(&a.2.stars))
+    });
+    let mut picked = None;
+    let row_height = ui.spacing().interact_size.y;
+    egui::ScrollArea::vertical().max_height(300.0).show_rows(
+        ui,
+        row_height,
+        rows.len(),
+        |ui, range| {
+            for (name, key, m) in &rows[range] {
+                let double = copies.get(key).is_some_and(|&n| n > 1);
+                let text = if double {
+                    format!(
+                        "{name} : {}, niveau {}, {}★, unit_id {}",
+                        config::element_name(m.element),
+                        m.level,
+                        m.stars,
+                        m.unit_id
+                    )
+                } else {
+                    name.to_string()
+                };
+                if ui.selectable_label(false, text).clicked() {
+                    picked = Some((name.to_string(), double.then_some(m.unit_id)));
+                }
+            }
+        },
+    );
+    picked
+}
+
+/// Un bouton `label` qui ouvre `monster_picker` dans un menu, refermé au choix.
+pub fn picker_menu(
+    ui: &mut egui::Ui,
+    label: &str,
+    account: Option<&Account>,
+    bestiary: Option<&Bestiary>,
+    filter: &mut String,
+) -> Option<(String, Option<u64>)> {
+    ui.menu_button(label, |ui| {
+        let (Some(account), Some(bestiary)) = (account, bestiary) else {
+            ui.label("Chargez d'abord un export et le bestiaire.");
+            return None;
+        };
+        let picked = monster_picker(ui, account, bestiary, filter);
+        if picked.is_some() {
+            ui.close();
+        }
+        picked
+    })
+    .inner
+    .flatten()
+}
+
+pub fn ui(ui: &mut egui::Ui, app: &mut App) {
+    egui::Panel::left("liste_monstres")
+        .resizable(true)
+        .show(ui, |ui| list(ui, app));
+    let len = app.criteria.monstre.len();
+    match app.selected.filter(|&i| i < len) {
+        Some(i) => {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.push_id(i, |ui| editor(ui, i, &mut app.criteria.monstre[i]));
+            });
+        }
+        None => {
+            ui.label("Sélectionnez un monstre dans la liste.");
+        }
+    }
+}
+
+enum Action {
+    Up(usize),
+    Down(usize),
+    Remove(usize),
+}
+
+fn list(ui: &mut egui::Ui, app: &mut App) {
+    ui.heading("Monstres");
+    ui.label("Dans l'ordre de priorité.");
+    if let Some((nom, unit_id)) = picker_menu(
+        ui,
+        "Ajouter",
+        app.account.as_ref(),
+        app.bestiary.as_ref(),
+        &mut app.monster_filter,
+    ) {
+        app.criteria.monstre.push(MonsterEntry {
+            nom,
+            unit_id,
+            ..MonsterEntry::default()
+        });
+        app.selected = Some(app.criteria.monstre.len() - 1);
+    }
+    ui.separator();
+    let monsters = &app.criteria.monstre;
+    let mut action = None;
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        for (i, m) in monsters.iter().enumerate() {
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(i > 0, egui::Button::new("▲").small())
+                    .on_hover_text("Plus prioritaire")
+                    .clicked()
+                {
+                    action = Some(Action::Up(i));
+                }
+                if ui
+                    .add_enabled(i + 1 < monsters.len(), egui::Button::new("▼").small())
+                    .on_hover_text("Moins prioritaire")
+                    .clicked()
+                {
+                    action = Some(Action::Down(i));
+                }
+                if ui.small_button("×").on_hover_text("Supprimer").clicked() {
+                    action = Some(Action::Remove(i));
+                }
+                let text = match m.unit_id {
+                    Some(id) => format!("{}. {} ({id})", i + 1, m.nom),
+                    None => format!("{}. {}", i + 1, m.nom),
+                };
+                if ui.selectable_label(app.selected == Some(i), text).clicked() {
+                    app.selected = Some(i);
+                }
+            });
+        }
+    });
+    let monsters = &mut app.criteria.monstre;
+    // La sélection suit le monstre déplacé.
+    let follow = |s: usize, a: usize, b: usize| {
+        if s == a {
+            b
+        } else if s == b {
+            a
+        } else {
+            s
+        }
+    };
+    match action {
+        Some(Action::Up(i)) => {
+            monsters.swap(i, i - 1);
+            app.selected = app.selected.map(|s| follow(s, i, i - 1));
+        }
+        Some(Action::Down(i)) => {
+            monsters.swap(i, i + 1);
+            app.selected = app.selected.map(|s| follow(s, i, i + 1));
+        }
+        Some(Action::Remove(i)) => {
+            app.criteria.remove_monster(i);
+            app.selected = match app.selected {
+                Some(s) if s == i => None,
+                Some(s) if s > i => Some(s - 1),
+                s => s,
+            };
+        }
+        None => {}
+    }
+}
+
+fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
+    egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
+        ui.label("Nom :");
+        ui.text_edit_singleline(&mut m.nom);
+        ui.end_row();
+        ui.label("unit_id :");
+        optional_field(ui, ui.make_persistent_id("unit_id"), &mut m.unit_id, 160.0);
+        ui.end_row();
+        ui.label("Priorité :");
+        ui.label(format!("{} (ordre de la liste)", index + 1));
+        ui.end_row();
+        ui.label("Phénotype :");
+        egui::ComboBox::from_id_salt("phenotype")
+            .selected_text(phenotype_text(m.phenotype))
+            .show_ui(ui, |ui| {
+                for p in [
+                    None,
+                    Some(Phenotype::Nuker),
+                    Some(Phenotype::SwiftNuker),
+                    Some(Phenotype::Trash),
+                    Some(Phenotype::TrashSpeed),
+                ] {
+                    ui.selectable_value(&mut m.phenotype, p, phenotype_text(p));
+                }
+            });
+        ui.end_row();
+        ui.label("Runage :");
+        egui::ComboBox::from_id_salt("runage")
+            .selected_text(runage_text(m.runage))
+            .show_ui(ui, |ui| {
+                for r in [
+                    None,
+                    Some(Runage::Optimiser),
+                    Some(Runage::Garder),
+                    Some(Runage::Negliger),
+                ] {
+                    ui.selectable_value(&mut m.runage, r, runage_text(r));
+                }
+            });
+        ui.end_row();
+        ui.label("ticks_max :");
+        optional_field(
+            ui,
+            ui.make_persistent_id("ticks_max"),
+            &mut m.ticks_max,
+            60.0,
+        );
+        ui.end_row();
+    });
+
+    ui.separator();
+    ui.strong("Combinaisons de sets");
+    let mut removed_combo = None;
+    for (ci, combo) in m.sets.iter_mut().enumerate() {
+        ui.horizontal_wrapped(|ui| {
+            let mut removed_set = None;
+            for (si, set) in combo.iter_mut().enumerate() {
+                egui::ComboBox::from_id_salt(("set", ci, si))
+                    .selected_text(set.as_str())
+                    .show_ui(ui, |ui| {
+                        for &(id, name, _) in stats::SETS {
+                            // Intangible complète déjà n'importe quel set : `resolve` le refuse.
+                            if id != stats::INTANGIBLE {
+                                ui.selectable_value(set, name.to_string(), name);
+                            }
+                        }
+                    });
+                if ui
+                    .small_button("−")
+                    .on_hover_text("Retirer ce set")
+                    .clicked()
+                {
+                    removed_set = Some(si);
+                }
+            }
+            if let Some(si) = removed_set {
+                combo.remove(si);
+            }
+            if ui
+                .small_button("+")
+                .on_hover_text("Ajouter un set")
+                .clicked()
+            {
+                combo.push(stats::SETS[0].1.to_string());
+            }
+            if ui.button("Supprimer la combinaison").clicked() {
+                removed_combo = Some(ci);
+            }
+        });
+    }
+    if let Some(ci) = removed_combo {
+        m.sets.remove(ci);
+    }
+    if ui.button("+ combinaison").clicked() {
+        m.sets.push(vec![stats::SETS[0].1.to_string()]);
+    }
+
+    ui.separator();
+    ui.strong("Main stats");
+    for (label, slot) in [
+        ("Slot 2", &mut m.slot2),
+        ("Slot 4", &mut m.slot4),
+        ("Slot 6", &mut m.slot6),
+    ] {
+        ui.horizontal_wrapped(|ui| {
+            let mut imposed = slot.is_some();
+            if ui
+                .checkbox(&mut imposed, format!("{label} : imposer"))
+                .on_hover_text(
+                    "Décoché : celles du phénotype, sinon toutes. Coché sans aucune case : \
+                     toutes, même avec un phénotype.",
+                )
+                .changed()
+            {
+                *slot = imposed.then(Vec::new);
+            }
+            if let Some(names) = slot {
+                for s in Stat::ALL {
+                    let mut on = names.iter().any(|n| n == s.name());
+                    if ui.checkbox(&mut on, s.name()).changed() {
+                        if on {
+                            names.push(s.name().to_string());
+                        } else {
+                            names.retain(|n| n != s.name());
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    ui.separator();
+    ui.strong("Stats de fiche");
+    ui.label("Case vide : pas de contrainte.");
+    egui::Grid::new("fiche").num_columns(4).show(ui, |ui| {
+        ui.label("");
+        ui.label("min");
+        ui.label("max");
+        ui.label("poids");
+        ui.end_row();
+        let base = ui.scope_id();
+        for f in Fiche::ALL {
+            ui.label(f.name());
+            for (col, map) in [
+                ("min", &mut m.min),
+                ("max", &mut m.max),
+                ("poids", &mut m.poids),
+            ] {
+                let mut value = map.get(f.name()).copied();
+                optional_field(ui, base.with((col, f.name())), &mut value, 60.0);
+                match value {
+                    Some(v) => map.insert(f.name().to_string(), v),
+                    None => map.remove(f.name()),
+                };
+            }
+            ui.end_row();
+        }
+    });
+
+    ui.separator();
+    ui.strong("Vitesses fixes");
+    ui.label("Une par ligne : « Nom >= 170 ».");
+    let mut removed = None;
+    for (k, text) in m.speed_tune.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.text_edit_singleline(text);
+            if ui.small_button("−").clicked() {
+                removed = Some(k);
+            }
+        });
+    }
+    if let Some(k) = removed {
+        m.speed_tune.remove(k);
+    }
+    if ui.small_button("+").clicked() {
+        m.speed_tune.push(format!("{} >= ", m.nom.trim()));
+    }
+}
+
+/// Un champ texte pour une valeur facultative : vide = `None`. Un texte illisible est entouré de
+/// rouge et `value` garde sa dernière valeur valide ; le texte se recale sur `value` quand elle
+/// change ailleurs (autre monstre, réouverture).
+fn optional_field<T: FromStr + Display + Copy>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    value: &mut Option<T>,
+    width: f32,
+) {
+    let buffer_id = id.with("texte");
+    let shown = value.map_or(String::new(), |v| v.to_string());
+    // (texte saisi, valeur affichée quand il a été saisi)
+    let mut text = ui
+        .data(|d| d.get_temp::<(String, String)>(buffer_id))
+        .filter(|(_, synced)| *synced == shown)
+        .map_or_else(|| shown.clone(), |(t, _)| t);
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .id(id)
+            .desired_width(width),
+    );
+    match parse::<T>(&text) {
+        Some(v) => *value = v,
+        None => {
+            ui.painter().rect_stroke(
+                response.rect,
+                2.0,
+                egui::Stroke::new(1.5, egui::Color32::RED),
+                egui::StrokeKind::Outside,
+            );
+        }
+    }
+    let synced = value.map_or(String::new(), |v| v.to_string());
+    ui.data_mut(|d| d.insert_temp(buffer_id, (text, synced)));
+}
+
+/// `Some(None)` si vide, `Some(Some(v))` si lisible (virgule décimale acceptée, pas de lettres),
+/// `None` sinon.
+fn parse<T: FromStr>(text: &str) -> Option<Option<T>> {
+    let text = text.trim().replace(',', ".");
+    if text.is_empty() {
+        Some(None)
+    } else if text.contains(char::is_alphabetic) {
+        // `f64` lirait « inf » et « NaN ».
+        None
+    } else {
+        text.parse().ok().map(Some)
+    }
+}
+
+fn runage_text(r: Option<Runage>) -> &'static str {
+    match r {
+        None => "(du phénotype, sinon optimiser)",
+        Some(Runage::Optimiser) => "optimiser",
+        Some(Runage::Garder) => "garder",
+        Some(Runage::Negliger) => "négliger",
+    }
+}
+
+fn phenotype_text(p: Option<Phenotype>) -> &'static str {
+    match p {
+        None => "(aucun)",
+        Some(Phenotype::Nuker) => "nuker",
+        Some(Phenotype::SwiftNuker) => "swift nuker",
+        Some(Phenotype::Trash) => "trash",
+        Some(Phenotype::TrashSpeed) => "trash speed",
+    }
 }
