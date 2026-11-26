@@ -1,6 +1,7 @@
 pub mod assign;
 pub mod bestiary;
 pub mod config;
+pub mod derived;
 pub mod dungeons;
 pub mod export;
 pub mod report;

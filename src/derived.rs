@@ -1,0 +1,151 @@
+//! Stats dérivées d'un monstre : `DMG` (dégâts d'un skill en coup critique), `EHP` et `EHP_D`
+//! (défense cassée). Voir docs/ehp-degats.md.
+
+use crate::export::Monster;
+use crate::skills::{Formula, Skill, Vars};
+use crate::stats::{self, Fiche, Stats};
+
+/// Stat dérivée, index dans les `[_; 3]` de `DerivedCriteria`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub enum Derived {
+    Dmg,
+    Ehp,
+    EhpD,
+}
+
+impl Derived {
+    pub const ALL: [Derived; 3] = [Derived::Dmg, Derived::Ehp, Derived::EhpD];
+
+    /// Nom dans le TOML et le rapport.
+    pub fn name(self) -> &'static str {
+        ["DMG", "EHP", "EHP_D"][self as usize]
+    }
+
+    pub fn from_name(name: &str) -> Option<Derived> {
+        Derived::ALL.into_iter().find(|d| d.name() == name)
+    }
+}
+
+/// DEF de la cible quand elle n'est pas connue, comme SWOP.
+pub const DEFAULT_TARGET_DEF: f64 = 800.0;
+
+/// Le skill de dégâts d'un monstre, au niveau de l'export.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DamageSkill {
+    pub formula: Formula,
+    /// Σ des montées « Damage », en fraction (0,2 pour +20 %).
+    pub bonus: f64,
+    /// Nombre de coups, au moins 1.
+    pub hits: u32,
+}
+
+impl DamageSkill {
+    /// `skill` au niveau lu dans `m.skills` (niveau 1 si le monstre ne l'a pas).
+    pub fn new(skill: &Skill, m: &Monster) -> Result<Self, String> {
+        let level = m
+            .skills
+            .iter()
+            .find(|(id, _)| *id == skill.com2us_id)
+            .map_or(1, |&(_, level)| level);
+        Ok(DamageSkill {
+            formula: skill.formula()?,
+            bonus: skill.damage_bonus(level),
+            hits: skill.hits(),
+        })
+    }
+}
+
+/// Critères d'un monstre sur ses stats dérivées.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DerivedCriteria {
+    pub min: [Option<f64>; 3],
+    pub weights: [f64; 3],
+    /// % de la stat de base ajoutés à la fiche pour PV, ATK et DEF (tours, guilde, lead).
+    pub combat_pct: [f64; 3],
+    /// Points de CD ajoutés à la fiche (tours, lead).
+    pub cd_points: f64,
+    /// `None` : `DMG` vaut 0, son minimum et son poids sont ignorés.
+    pub skill: Option<DamageSkill>,
+    pub target_hp: f64,
+    pub target_def: f64,
+    pub target_spd: f64,
+    /// Valeurs sans runes (base et artefacts), pour la conversion en rolls : voir `set_without`.
+    pub without: [f64; 3],
+}
+
+impl Default for DerivedCriteria {
+    fn default() -> Self {
+        DerivedCriteria {
+            min: [None; 3],
+            weights: [0.0; 3],
+            combat_pct: [0.0; 3],
+            cd_points: 0.0,
+            skill: None,
+            target_hp: 0.0,
+            target_def: DEFAULT_TARGET_DEF,
+            target_spd: 0.0,
+            without: [0.0; 3],
+        }
+    }
+}
+
+/// PV × (1140 + 3,5 × DEF) / 1000 : les PV divisés par la part des dégâts encaissés.
+fn ehp(hp: f64, def: f64) -> f64 {
+    hp * (1140.0 + 3.5 * def) / 1000.0
+}
+
+impl DerivedCriteria {
+    /// Aucun minimum ni poids (ceux de `DMG` ne comptent pas sans skill).
+    pub fn is_empty(&self) -> bool {
+        Derived::ALL.into_iter().all(|d| {
+            let i = d as usize;
+            (d == Derived::Dmg && self.skill.is_none())
+                || (self.min[i].is_none() && self.weights[i] == 0.0)
+        })
+    }
+
+    /// `[DMG, EHP, EHP_D]` pour une fiche et une vitesse de combat.
+    pub fn values(&self, m: &Monster, fiche: &Stats, combat_speed: f64) -> [f64; 3] {
+        let combat = |f: Fiche, pct: f64| fiche[f] + m.base[f] * pct / 100.0;
+        let hp = combat(Fiche::Hp, self.combat_pct[0]);
+        let atk = combat(Fiche::Atk, self.combat_pct[1]);
+        let def = combat(Fiche::Def, self.combat_pct[2]);
+        let dmg = self.skill.as_ref().map_or(0.0, |s| {
+            let vars = Vars {
+                atk,
+                hp,
+                def,
+                spd: combat_speed,
+                level: f64::from(m.level),
+                target_hp: self.target_hp,
+                target_def: self.target_def,
+                target_spd: self.target_spd,
+            };
+            let crit = 1.0 + (fiche[Fiche::Cd] + self.cd_points) / 100.0;
+            s.formula.eval(&vars) * (1.0 + s.bonus) * f64::from(s.hits) * crit * 1000.0
+                / (1140.0 + 3.5 * self.target_def)
+        });
+        [dmg, ehp(hp, def), ehp(hp, def * 0.3)]
+    }
+
+    /// Σ poids × rolls, 1 roll = +8 % de la valeur sans runes ; une stat sans valeur sans runes
+    /// (`DMG` sans skill) compte zéro. `values` vient de [`Self::values`], calculé une fois pour
+    /// les minimums et le score.
+    pub fn score(&self, values: &[f64; 3]) -> f64 {
+        (0..3)
+            .filter(|&i| self.without[i] > 0.0)
+            .map(|i| self.weights[i] * (values[i] - self.without[i]) / (0.08 * self.without[i]))
+            .sum()
+    }
+
+    /// Remplit `without` : base et artefacts, à la vitesse de combat sans runes (`spd_bonus_pct` =
+    /// bonus du compte plus lead, comme `Criteria::spd_bonus_pct`). À rappeler après tout
+    /// changement de `combat_pct`, `cd_points`, `skill` ou de la cible : sinon les rolls sont faux.
+    pub fn set_without(&mut self, m: &Monster, spd_bonus_pct: f64) {
+        let fiche = stats::fiche_stats(m, &[], None);
+        let speed =
+            stats::ceil_speed(fiche[Fiche::Spd] + m.base[Fiche::Spd] * spd_bonus_pct / 100.0);
+        self.without = self.values(m, &fiche, speed);
+    }
+}

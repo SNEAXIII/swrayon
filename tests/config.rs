@@ -13,6 +13,7 @@ fn account() -> Account {
         element: 2,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
         artifact: [0.0; 8],
+        skills: Vec::new(),
     };
     Account {
         monsters: vec![
