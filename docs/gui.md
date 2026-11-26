@@ -33,6 +33,8 @@ natif (pas de navigateur), rapide à écrire pour un outil à formulaires et tab
   contrainte), `ticks_max` facultatif.
 - **Calculer** enregistre d'abord le TOML, puis calcule ; les erreurs s'affichent en rouge, avec
   le même message que la CLI.
+- **Enregistrer réécrit le TOML** depuis les données : les commentaires sont perdus, les
+  monstres sont triés par priorité et renumérotés de 1 à N. Accepté (pas de `toml_edit`).
 - **Test** : un aller-retour TOML → état de la GUI → TOML qui redonne les mêmes critères. Le reste
   se vérifie en lançant l'appli.
 
