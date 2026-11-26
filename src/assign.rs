@@ -32,6 +32,9 @@ pub struct Trace {
     pub search: SearchStats,
     /// Mode priorité : builds essayés, retours en arrière compris.
     pub tried: u64,
+    /// Mode priorité : builds essayés rejetés par la vérification en avance (un suivant n'avait
+    /// plus de build).
+    pub rejected: u64,
 }
 
 /// Vitesse de combat : `ceil(SPD de fiche (runes projetées, sets, Intangible compris) + base ×
@@ -131,7 +134,7 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
             trace: Trace {
                 speed_bounds,
                 search: stats,
-                tried: 0,
+                ..Trace::default()
             },
         });
     }
@@ -199,14 +202,16 @@ pub fn run(account: &Account, config: &Config) -> Vec<Assignment> {
 /// les suivants cherchent les leurs ; le premier jeu complet trouvé est le résultat. Les
 /// vitesses sont élaguées d'avance : un build n'est essayé que si sa vitesse de combat laisse
 /// une issue sans cut à son équipe, les membres pas encore runés pris entre leur plus petite
-/// vitesse et la plus grande qu'ils atteignent seuls. Le dernier monstre ne fait qu'un
+/// vitesse et la plus grande qu'ils atteignent seuls. Avant de descendre, un build est rejeté
+/// si l'un des suivants n'a plus de build (`Solver::ahead`). Le dernier monstre ne fait qu'un
 /// `best_build` par plage de vitesses permises.
 ///
 /// Résultat dans l'ordre de traitement, les `garder` et `negliger` après les `optimiser`.
 // ponytail: un groupe sans solution complète est parcouru en entier avant le repli (le monstre
 // bloqué prend son meilleur build sans regarder les suivants, et son équipe n'est plus
-// simulée) ; exponentiel si les runes manquent à plusieurs. Une borne de faisabilité par paire
-// de monstres si ça arrive.
+// simulée) ; la vérification en avance ne voit qu'un suivant à la fois, donc exponentiel si les
+// runes manquent à plusieurs ensemble. Une borne de faisabilité par paire de monstres si ça
+// arrive.
 pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut order: Vec<&Target> = config.targets.iter().collect();
     order.sort_by_key(|t| (t.runage != Runage::Optimiser, t.priority));
@@ -222,6 +227,10 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
         chosen: Vec::new(),
         traces: Vec::new(),
         labels: Vec::new(),
+        at: Vec::new(),
+        witness: Vec::new(),
+        dead: Vec::new(),
+        banned: Vec::new(),
     };
     let mut fixed: HashMap<u64, Assignment> = HashMap::new();
     for t in order.iter().filter(|t| t.runage == Runage::Garder) {
@@ -297,6 +306,9 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
         .collect();
     s.chosen = vec![None; s.levels.len()];
     s.traces = vec![Trace::default(); s.levels.len()];
+    s.at = vec![0; s.levels.len()];
+    s.witness = vec![None; s.levels.len()];
+    s.dead = vec![Vec::new(); s.levels.len()];
     s.labels = s
         .levels
         .iter()
@@ -350,6 +362,9 @@ struct TeamCheck<'a> {
     enforced: bool,
 }
 
+/// Un état sans issue : runes prises qu'il pourrait porter, plage de vitesses permises.
+type Dead = (Vec<RuneId>, Option<(u32, u32)>);
+
 /// L'état du mode priorité : runes prises, vitesses connues, et un niveau par monstre traité.
 struct Solver<'a> {
     by_id: HashMap<u64, &'a Rune>,
@@ -369,6 +384,15 @@ struct Solver<'a> {
     traces: Vec<Trace>,
     /// « Teshar 1/4 » de chaque niveau.
     labels: Vec<String>,
+    /// N° du build en cours à chaque niveau, pour la progression.
+    at: Vec<u64>,
+    /// Vérification en avance, par niveau : le dernier build trouvé et sa vitesse de combat.
+    witness: Vec<Option<([RuneId; 6], u32)>>,
+    /// Vérification en avance, par niveau : les états prouvés sans issue, (runes prises qu'il
+    /// pourrait porter, plage de vitesses permises).
+    dead: Vec<Vec<Dead>>,
+    /// Vérification en avance : runes à écarter de l'énumération du niveau en cours (`open`).
+    banned: Vec<RuneId>,
 }
 
 impl<'a> Solver<'a> {
@@ -483,15 +507,127 @@ impl<'a> Solver<'a> {
         c
     }
 
-    /// Progression : « Teshar 1/4, build n°3 essayé › Luna 2/4 ».
-    fn show(&self, k: usize, tried: u64) {
-        let mut parts = self.labels[..k].to_vec();
-        parts.push(if tried > 1 {
-            format!("{}, build n°{tried} essayé", self.labels[k])
-        } else {
-            self.labels[k].clone()
-        });
+    /// Progression : le build en cours à chaque niveau, « Teshar 1/4 (build n°3) › Luna 2/4
+    /// (build n°1) ».
+    fn show(&mut self, k: usize, tried: u64) {
+        self.at[k] = tried;
+        let parts: Vec<String> = (0..=k)
+            .map(|i| format!("{} (build n°{})", self.labels[i], self.at[i]))
+            .collect();
         PROGRESS.begin(parts.join(" › "));
+    }
+
+    /// Vérification en avance : chacun des niveaux après k a-t-il encore un build dans le pool
+    /// restant, vitesse entre la plus petite et la plus grande permises ? C'est nécessaire pour
+    /// que les niveaux suivants aboutissent : le pool et les vitesses permises ne font que
+    /// rétrécir en descendant.
+    fn ahead(&mut self, k: usize) -> bool {
+        (k + 1..self.levels.len()).all(|j| self.open(j, k))
+    }
+
+    /// Le niveau j a-t-il encore un build ? Recherche « existe-t-il », avec dominance. Son
+    /// dernier build trouvé, s'il reste libre et dans les vitesses permises, suffit ; un état
+    /// déjà prouvé sans issue (moins de runes prises parmi celles qu'il pourrait porter, des
+    /// vitesses permises plus larges) n'est pas revérifié. Un échec retient le moins de runes
+    /// possible du build du niveau k : chaque rune dont le retour au pool ne suffit pas à rouvrir
+    /// le niveau j sort de l'état mémorisé, qui sert alors aux autres builds du niveau k.
+    fn open(&mut self, j: usize, k: usize) -> bool {
+        let span = match self.allowed(j) {
+            Some(a) => match (a.first(), a.last()) {
+                (Some(&lo), Some(&hi)) => Some((lo, hi)),
+                _ => return false,
+            },
+            None => None,
+        };
+        let inside = |v: u32| span.is_none_or(|(lo, hi)| (lo..=hi).contains(&v));
+        if let Some((runes, v)) = self.witness[j]
+            && inside(v)
+            && runes.iter().all(|id| !self.taken.contains(id))
+        {
+            return true;
+        }
+        let wider = |s: Option<(u32, u32)>| match (span, s) {
+            (Some((lo, hi)), Some((a, b))) => a <= lo && hi <= b,
+            _ => true,
+        };
+        if self.dead[j]
+            .iter()
+            .any(|(ids, s)| wider(*s) && ids.iter().all(|id| self.taken.contains(id)))
+        {
+            return false;
+        }
+        let mut c = self.criteria(j);
+        if let Some((lo, hi)) = span {
+            config::tighten_min(&mut c, lo as f64);
+            config::tighten_max(&mut c, hi as f64);
+        }
+        let m = &self.levels[j].monster;
+        let (found, stats) = search::any_build(m, &self.pool(), &c);
+        self.traces[j].search.add(stats);
+        if let Some(runes) = found {
+            let v = self.speed(m, &runes, &c) as u32;
+            self.witness[j] = Some((runes, v));
+            return true;
+        }
+        let mine: Vec<RuneId> = self.chosen[k].as_ref().map_or(Vec::new(), |a| {
+            a.runes
+                .iter()
+                .copied()
+                .filter(|id| self.by_id.get(id).is_some_and(|r| fits(&c, r)))
+                .collect()
+        });
+        let mut freed = Vec::new();
+        for &id in &mine {
+            self.taken.remove(&id);
+            let (found, stats) = search::any_build(m, &self.pool(), &c);
+            self.traces[j].search.add(stats);
+            if found.is_some() {
+                self.taken.insert(id);
+            } else {
+                freed.push(id);
+            }
+        }
+        // Une seule rune du build en cause : sans elle, aucun build du niveau k ne laisse
+        // d'issue au niveau j si l'état reste sans issue avec les vitesses permises d'avant le
+        // niveau k. Elle sort alors de son énumération.
+        let mut span = span;
+        if let [x] = mine[..]
+            && !freed.contains(&x)
+        {
+            let u = self.levels[k].monster.unit_id;
+            let speed = self.speeds.remove(&u);
+            let before = self.allowed(j);
+            if let Some(v) = speed {
+                self.speeds.insert(u, v);
+            }
+            let before = before.map(|a| a.first().copied().zip(a.last().copied()));
+            // La plage d'avant le niveau k contient l'actuelle (non vide) : `Some(None)` n'arrive
+            // pas. Égale à l'actuelle, l'échec ci-dessus vaut déjà pour elle.
+            let before = before.flatten();
+            let closed = before == span || {
+                let mut c = self.criteria(j);
+                if let Some((lo, hi)) = before {
+                    config::tighten_min(&mut c, lo as f64);
+                    config::tighten_max(&mut c, hi as f64);
+                }
+                let (found, stats) = search::any_build(m, &self.pool(), &c);
+                self.traces[j].search.add(stats);
+                found.is_none()
+            };
+            if closed {
+                span = before;
+                self.banned.push(x);
+            }
+        }
+        let ids = self
+            .taken
+            .iter()
+            .copied()
+            .filter(|id| self.by_id.get(id).is_some_and(|r| fits(&c, r)))
+            .collect();
+        self.taken.extend(freed);
+        self.dead[j].push((ids, span));
+        false
     }
 
     /// Pose un résultat au niveau k : ses runes sortent du pool, sa vitesse compte.
@@ -643,7 +779,12 @@ impl<'a> Solver<'a> {
             let score = stats::score(m, &search::fiche(m, &worn, &c), &c.weights);
             let found = SearchOutcome::Found { runes, score };
             self.take(k, found, runes.to_vec(), c.clone(), &allowed);
-            if self.level(k + 1) {
+            if !self.ahead(k) {
+                self.traces[k].rejected += 1;
+                for id in std::mem::take(&mut self.banned) {
+                    builds.ban(id);
+                }
+            } else if self.level(k + 1) {
                 break;
             }
             self.release(k);
@@ -681,6 +822,17 @@ fn complete(team: &TeamCheck, ranges: &[(u32, u32)], speeds: &mut [Option<u32>])
     }
     speeds[i] = None;
     false
+}
+
+/// La rune passe-t-elle les main stats imposées de `c` dans son slot ?
+fn fits(c: &Criteria, r: &Rune) -> bool {
+    let mains = match r.slot {
+        2 => &c.slot2,
+        4 => &c.slot4,
+        6 => &c.slot6,
+        _ => return true,
+    };
+    mains.is_empty() || mains.contains(&r.main.stat)
 }
 
 /// Plages contiguës d'une liste triée : [1, 2, 3, 7] → [(1, 3), (7, 7)].

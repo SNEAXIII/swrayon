@@ -598,6 +598,54 @@ speed_tune = ["Pyro >= 270"]
     assert!(speed(&account, pyro, &account.monsters[1]) >= 270.0);
 }
 
+/// Même conflit, avec Lushen (poids PV) entre les deux : les builds de Rica qui prennent la
+/// rune 52 laissent Pyro sans build. La vérification en avance les rejette sans faire chercher
+/// Lushen, qui n'essaie qu'un build ; le résultat reste l'optimum exact.
+#[test]
+fn look_ahead_rejects_a_head_build_without_issue() {
+    let toml = r#"
+exclus = ["Veromos"]
+[[monstre]]
+nom = "Rica"
+priorite = 1
+poids = { SPD = 1 }
+[[monstre]]
+nom = "Lushen"
+priorite = 2
+poids = { HP = 1 }
+[[monstre]]
+nom = "Pyro"
+priorite = 3
+poids = { HP = 1 }
+speed_tune = ["Pyro >= 270"]
+"#;
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::run(&account, &config);
+    assert_valid(&account, &config, &result);
+    let (rica, lushen, pyro) = (get(&result, 1), get(&result, 3), get(&result, 2));
+    assert!(rica.trace.rejected > 0, "{:?}", rica.trace);
+    assert_eq!(lushen.trace.tried, 1, "{:?}", lushen.trace);
+    assert!(pyro.runes.contains(&52), "{pyro:?}");
+
+    // Le résultat exact : Rica a son meilleur build sans la rune 52, Lushen le sien sur le reste.
+    let rica_t = &config.targets[0];
+    let pool: Vec<&Rune> = assign::pool(&account, &config)
+        .into_iter()
+        .filter(|r| r.id != 52)
+        .collect();
+    let SearchOutcome::Found { runes, .. } =
+        search::best_build(&rica_t.monster, &pool, &rica_t.criteria)
+    else {
+        panic!("Rica sans build sans la rune 52");
+    };
+    assert_eq!(rica.runes, runes.to_vec());
+    assert!(
+        lushen.runes.iter().all(|id| (31..=36).contains(id)),
+        "{lushen:?}"
+    );
+}
+
 /// Pyro (n°1, poids SPD) joue au tick 6, l'ennemi (200) au tick 8. En glouton, Rica (n°2, poids
 /// PV) prend les runes PV et joue après l'ennemi : cut. En priorité, elle garde assez de vitesse
 /// (200 ou plus) pour jouer avant lui.

@@ -171,6 +171,32 @@ pub fn best_build_stats(
     (outcome, info)
 }
 
+/// Un build qui respecte les critères, le premier trouvé, ou `None` s'il n'y en a aucun : une
+/// recherche « existe-t-il », avec le filtre de dominance, qui s'arrête au premier build. Lequel
+/// sort dépend des threads ; son existence, non. Compteurs sans les candidats par slot.
+pub fn any_build(
+    m: &Monster,
+    pool: &[&Rune],
+    criteria: &Criteria,
+) -> (Option<[RuneId; 6]>, SearchStats) {
+    let clock = Instant::now();
+    let mut info = SearchStats::default();
+    let (lo, hi, _, crossed) = limits(m, criteria);
+    let score_of = |s: &Stats| stats::score_gain(m, s, &criteria.weights);
+    let found = Problem::new(m, pool, criteria, &score_of, lo, hi, true)
+        .ok()
+        .filter(|_| !crossed)
+        // `stop` sous tout objectif : le premier build arrête la recherche.
+        .and_then(|p| p.solve(f64::MIN, None, &mut info));
+    info.elapsed = clock.elapsed();
+    let build = found.map(|(_, idx)| {
+        let mut runes = idx.map(|i| pool[i]);
+        runes.sort_by_key(|r| r.slot);
+        runes.map(|r| r.id)
+    });
+    (build, info)
+}
+
 /// Les builds d'un monstre qui respectent ses critères, du meilleur score au moins bon (à score
 /// égal, dans l'ordre d'exploration), sans filtre de dominance : une rune dominée pour ce
 /// monstre peut laisser la meilleure à un autre. Runes rangées par slot. Ils arrivent par
@@ -212,6 +238,19 @@ impl Builds {
             exhausted: false,
             stats,
         }
+    }
+}
+
+impl Builds {
+    /// Écarte une rune des builds à venir, ceux déjà en file compris.
+    pub fn ban(&mut self, id: RuneId) {
+        let Some(i) = self.runes.iter().position(|r| r.1 == id) else {
+            return;
+        };
+        if let Some(p) = &mut self.problem {
+            p.banned[i] = true;
+        }
+        self.queue.retain(|h| !h.idx.contains(&i));
     }
 }
 
@@ -398,6 +437,8 @@ struct Problem {
     /// L'objectif est linéaire : sa pente par stat, et le plafond `hi` de chaque stat.
     grad: Stats,
     cap: Stats,
+    /// Énumération : runes du pool (par index) écartées en cours de route (`Builds::ban`).
+    banned: Vec<bool>,
 }
 
 #[derive(Clone)]
@@ -665,6 +706,7 @@ impl Problem {
             .collect();
 
         Ok(Problem {
+            banned: vec![false; pool.len()],
             slots: by_slot,
             candidates,
             suf_value,
@@ -907,7 +949,8 @@ impl Problem {
             if bound < floor {
                 return Err(true);
             }
-            if (c.set == INTANGIBLE && st.counts[J] > 0)
+            if self.banned[c.idx]
+                || (c.set == INTANGIBLE && st.counts[J] > 0)
                 || self.capped(k, &st.partial, c, set_ub) < floor
                 || !self.stats_ok(k, &st.partial, c, set_ub)
             {

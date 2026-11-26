@@ -195,6 +195,13 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
                 a.trace.tried
             );
         }
+        if a.trace.rejected > 0 {
+            let _ = writeln!(
+                out,
+                "  rejetés par la vérification en avance : {}",
+                a.trace.rejected
+            );
+        }
         if matches!(a.outcome, SearchOutcome::Impossible { .. }) {
             let maxes: Vec<String> = s
                 .relaunches
