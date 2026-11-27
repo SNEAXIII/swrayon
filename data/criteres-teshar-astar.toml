@@ -1,0 +1,155 @@
+seuil_amelioration = 9
+bonus_vitesse = 15.0
+mode = "priorite"
+
+[[monstre]]
+nom = "Teshar"
+priorite = 1
+phenotype = "nuker"
+sets = [["Rage"], ["Fatal"]]
+
+[monstre.min]
+CR = 67.0
+EHP = 60000.0
+
+[monstre.poids]
+ATK = 2.0
+CD = 3.0
+CR = 1.0
+SPD = 1.0
+
+[[monstre]]
+nom = "Astar"
+priorite = 2
+phenotype = "nuker"
+sets = [["Vampire"]]
+
+[monstre.min]
+CR = 100.0
+EHP = 95000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 3.0
+CR = 1.0
+
+[[monstre]]
+nom = "Luna"
+priorite = 3
+phenotype = "nuker"
+sets = [["Rage"]]
+
+[monstre.min]
+CR = 67.0
+EHP = 90000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 3.0
+CR = 1.0
+SPD = 1.0
+
+[[monstre]]
+nom = "Abigail"
+priorite = 4
+phenotype = "swift_nuker"
+sets = [["Violent"]]
+
+[monstre.min]
+CR = 100.0
+EHP = 95000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 3.0
+CR = 1.0
+SPD = 1.0
+
+[[monstre]]
+nom = "Homunculus(Attack)"
+priorite = 5
+phenotype = "nuker"
+sets = [["Rage"]]
+
+[monstre.min]
+CR = 67.0
+EHP = 90000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 3.0
+CR = 1.0
+
+[[monstre]]
+nom = "Raoq"
+priorite = 6
+phenotype = "nuker"
+sets = [["Rage"]]
+
+[monstre.min]
+CR = 100.0
+EHP = 95000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 3.0
+CR = 1.0
+
+[[monstre]]
+nom = "Prilea"
+priorite = 7
+phenotype = "nuker"
+sets = [["Rage"], ["Fatal"]]
+
+[monstre.min]
+CR = 67.0
+EHP = 60000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 2.0
+CR = 1.0
+SPD = 1.0
+
+[[monstre]]
+nom = "Shamann"
+priorite = 8
+phenotype = "nuker"
+sets = [["Rage"]]
+
+[monstre.min]
+CR = 95.0
+EHP = 140000.0
+
+[monstre.poids]
+ATK = 1.0
+CD = 3.0
+CR = 1.0
+
+[[monstre]]
+nom = "Teon"
+priorite = 9
+phenotype = "trash_speed"
+
+[[monstre]]
+nom = "Icaru"
+unit_id = 11055924746
+priorite = 10
+runage = "garder"
+
+[[equipe]]
+nom = "gb12"
+contenu = "dungeon"
+lead = "Teshar"
+membres = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
+speed_tune = ["Prilea >= Teshar + 1", "Teshar >= Teon + 1", "Teon >= Luna + 1", "Luna >= Homunculus(Attack) + 1", "Prilea >= 174", "Teshar >= 173", "Teon >= 172", "Luna >= 171", "Homunculus(Attack) >= 170"]
+ennemis = [169, 90]
+boosts = ["Teon -> Teshar", "Luna -> Luna"]
+
+[[equipe]]
+nom = "necro"
+contenu = "dungeon"
+lead = "Abigail"
+membres = ["Abigail", "Icaru", "Raoq", "Astar", "Shamann"]
+speed_tune = ["Abigail >= Icaru", "Icaru >= Raoq", "Raoq >= Astar", "Astar >= Shamann", "Shamann >= 171"]
+ennemis = [170]
