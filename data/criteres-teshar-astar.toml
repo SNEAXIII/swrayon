@@ -135,7 +135,7 @@ contenu = "dungeon"
 lead = "Teshar"
 membres = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
 speed_tune = ["Prilea >= Teshar + 1", "Teshar >= Teon + 1", "Teon >= Luna + 1", "Luna >= Homunculus(Attack) + 1", "Prilea >= 174", "Teshar >= 173", "Teon >= 172", "Luna >= 171", "Homunculus(Attack) >= 170"]
-ennemis = [169, 90]
+donjon = "Giant's Keep B12"
 boosts = ["Teon -> Teshar", "Luna -> Luna"]
 
 [[equipe]]
@@ -144,4 +144,4 @@ contenu = "dungeon"
 lead = "Abigail"
 membres = ["Abigail", "Icaru", "Raoq", "Astar", "Shamann"]
 speed_tune = ["Abigail >= Icaru", "Icaru >= Raoq", "Raoq >= Astar", "Astar >= Shamann", "Shamann >= 171"]
-ennemis = [170]
+donjon = "Necropolis B12"
