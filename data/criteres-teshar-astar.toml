@@ -10,11 +10,10 @@ sets = [["Rage"], ["Fatal"]]
 
 [monstre.min]
 CR = 67.0
-EHP = 60000.0
+EHP = 55000.0
 
 [monstre.poids]
-ATK = 2.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 SPD = 1.0
 
@@ -26,11 +25,10 @@ sets = [["Vampire"]]
 
 [monstre.min]
 CR = 100.0
-EHP = 95000.0
+EHP = 80000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 
 [[monstre]]
@@ -41,11 +39,10 @@ sets = [["Rage"]]
 
 [monstre.min]
 CR = 67.0
-EHP = 90000.0
+EHP = 75000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 SPD = 1.0
 
@@ -57,11 +54,10 @@ sets = [["Violent"]]
 
 [monstre.min]
 CR = 100.0
-EHP = 95000.0
+EHP = 75000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 SPD = 1.0
 
@@ -73,11 +69,10 @@ sets = [["Rage"]]
 
 [monstre.min]
 CR = 67.0
-EHP = 90000.0
+EHP = 70000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 
 [[monstre]]
@@ -88,11 +83,10 @@ sets = [["Rage"]]
 
 [monstre.min]
 CR = 100.0
-EHP = 95000.0
+EHP = 75000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 
 [[monstre]]
@@ -103,11 +97,10 @@ sets = [["Rage"], ["Fatal"]]
 
 [monstre.min]
 CR = 67.0
-EHP = 60000.0
+EHP = 50000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 2.0
+DMG = 2.0
 CR = 1.0
 SPD = 1.0
 
@@ -119,11 +112,10 @@ sets = [["Rage"]]
 
 [monstre.min]
 CR = 95.0
-EHP = 140000.0
+EHP = 120000.0
 
 [monstre.poids]
-ATK = 1.0
-CD = 3.0
+DMG = 3.0
 CR = 1.0
 
 [[monstre]]
