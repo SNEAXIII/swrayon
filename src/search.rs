@@ -130,7 +130,7 @@ impl Progress {
         self.best.store(0, Relaxed);
     }
 
-    /// « Teshar 2/5 : 43 % des branches, 12 s, meilleur score 85.3 », ou `None` hors calcul.
+    /// « Teshar 2/5 · 43 % · 12 s · meilleur 85.3 », ou `None` hors calcul.
     pub fn line(&self, elapsed: Duration) -> Option<String> {
         let label = self.label.lock().ok()?.clone();
         if label.is_empty() {
@@ -139,11 +139,11 @@ impl Progress {
         let (done, total) = (self.done.load(Relaxed), self.total.load(Relaxed));
         let pct = (done * 100).checked_div(total).unwrap_or(0);
         let best = match self.best.load(Relaxed) {
-            0 => "aucun build pour l'instant".to_string(),
-            k => format!("meilleur score {:.1}", unkey(k)),
+            0 => "aucun build".to_string(),
+            k => format!("meilleur {:.1}", unkey(k)),
         };
         Some(format!(
-            "{label} : {pct} % des branches, {} s, {best}",
+            "{label} · {pct} % · {} s · {best}",
             elapsed.as_secs()
         ))
     }

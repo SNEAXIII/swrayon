@@ -74,6 +74,8 @@ fn with_progress<T>(start: Instant, work: impl FnOnce() -> T) -> T {
         let mut width = 0;
         while let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(Duration::from_secs(1)) {
             if let Some(line) = PROGRESS.line(start.elapsed()) {
+                // Plus long que le terminal, la ligne passerait à la ligne et `` ne l'effacerait plus.
+                let line: String = line.chars().take(79).collect();
                 eprint!("\r{line:<width$}");
                 width = width.max(line.chars().count());
             }

@@ -505,14 +505,27 @@ impl<'a> Solver<'a> {
         c
     }
 
-    /// Progression : le build en cours à chaque niveau, « Teshar 1/4 (build n°3) › Luna 2/4
-    /// (build n°1) ».
+    /// Progression courte, pour tenir sur une ligne de terminal : le niveau en cours et ceux déjà
+    /// revenus en arrière, « Luna 3/4 (retours : Teshar n°3) ».
     fn show(&mut self, k: usize, tried: u64) {
         self.at[k] = tried;
-        let parts: Vec<String> = (0..=k)
-            .map(|i| format!("{} (build n°{})", self.labels[i], self.at[i]))
+        let back: Vec<String> = (0..k)
+            .filter(|&i| self.at[i] > 1)
+            .map(|i| {
+                format!(
+                    "{} n°{}",
+                    self.labels[i]
+                        .rsplit_once(' ')
+                        .map_or(&*self.labels[i], |(n, _)| n),
+                    self.at[i]
+                )
+            })
             .collect();
-        PROGRESS.begin(parts.join(" › "));
+        let mut label = self.labels[k].clone();
+        if !back.is_empty() {
+            label += &format!(" (retours : {})", back.join(", "));
+        }
+        PROGRESS.begin(label);
     }
 
     /// Vérification en avance : chacun des niveaux après k a-t-il encore un build dans le pool
