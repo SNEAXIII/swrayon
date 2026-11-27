@@ -622,6 +622,7 @@ pub fn resolve(
                 )
             })?;
             raise_min(&mut c.min[Fiche::Acc], (f64::from(res) - 15.0).max(0.0));
+            c.derived.boss_res = Some(f64::from(res));
         }
     }
     for (i, speed) in fixed {

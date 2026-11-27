@@ -33,6 +33,8 @@ pub const DEFAULT_TARGET_DEF: f64 = 800.0;
 /// Le skill de dégâts d'un monstre, au niveau de l'export.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DamageSkill {
+    /// « S3 Dark Force », pour le rapport.
+    pub name: String,
     pub formula: Formula,
     /// Σ des montées « Damage », en fraction (0,2 pour +20 %).
     pub bonus: f64,
@@ -49,6 +51,7 @@ impl DamageSkill {
             .find(|(id, _)| *id == skill.com2us_id)
             .map_or(1, |&(_, level)| level);
         Ok(DamageSkill {
+            name: format!("S{} {}", skill.slot, skill.name),
             formula: skill.formula()?,
             bonus: skill.damage_bonus(level),
             hits: skill.hits(),
@@ -72,6 +75,8 @@ pub struct DerivedCriteria {
     pub target_spd: f64,
     /// Valeurs sans runes (base et artefacts), pour la conversion en rolls : voir `set_without`.
     pub without: [f64; 3],
+    /// RES du boss pour un debuffeur : le rapport affiche son ACC capée. Hors recherche.
+    pub boss_res: Option<f64>,
 }
 
 impl Default for DerivedCriteria {
@@ -86,6 +91,7 @@ impl Default for DerivedCriteria {
             target_def: DEFAULT_TARGET_DEF,
             target_spd: 0.0,
             without: [0.0; 3],
+            boss_res: None,
         }
     }
 }
@@ -98,11 +104,14 @@ fn ehp(hp: f64, def: f64) -> f64 {
 impl DerivedCriteria {
     /// Aucun minimum ni poids (ceux de `DMG` ne comptent pas sans skill).
     pub fn is_empty(&self) -> bool {
-        Derived::ALL.into_iter().all(|d| {
-            let i = d as usize;
-            (d == Derived::Dmg && self.skill.is_none())
-                || (self.min[i].is_none() && self.weights[i] == 0.0)
-        })
+        !Derived::ALL.into_iter().any(|d| self.used(d))
+    }
+
+    /// `d` a un minimum ou un poids (`DMG` seulement avec un skill).
+    pub fn used(&self, d: Derived) -> bool {
+        let i = d as usize;
+        (d != Derived::Dmg || self.skill.is_some())
+            && (self.min[i].is_some() || self.weights[i] != 0.0)
     }
 
     /// `[DMG, EHP, EHP_D]` pour une fiche et une vitesse de combat.
