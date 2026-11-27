@@ -112,13 +112,13 @@ prennent leur donjon (GB12, Necro B12).
 
 | Variante | Temps |
 |---|---|
-| Poids de fiche (original) | 6,5 s |
-| Poids de fiche + donjons | 29 s |
-| Poids `DMG` en terme dérivé (avant) | plus de 2 min, malgré une borne tangente |
-| Poids `DMG` en poids de fiche (actuel) | 36 s |
+| Poids de fiche (original) | 6,2 s |
+| Poids de fiche + donjons | 6,8 s |
+| Poids `DMG` en terme dérivé (avant) | plus de 2 min, malgré une borne tangente (PC sur batterie) |
+| Poids `DMG` en poids de fiche (actuel) | 7,9 s |
 
-Le terme dérivé coupait trop peu (candidats triés sur CR/SPD seuls) : le poids `DMG` passe en
-poids de fiche. Le reste du temps vient des donjons, qui ajoutent des ennemis à la vitesse.
+PC branché, sauf mention : sur batterie, tout est environ 5 fois plus lent. Le terme dérivé
+coupait trop peu (candidats triés sur CR/SPD seuls) : le poids `DMG` passe en poids de fiche.
 
 ## Caveats
 
