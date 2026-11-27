@@ -465,6 +465,21 @@ fn search(
     }
 }
 
+/// Majorant d'une stat dérivée log-concave (EHP, EHP_D, DMG d'une formule produit) : la
+/// tangente de son logarithme au coin `x0` (max atteignable de chaque stat). Comme toute
+/// complétion x reste sous ce coin et que la pente `a` (différence avant, ≤ la dérivée d'une
+/// fonction concave) est positive, ln v(x) ≤ ln v(x0) + a·(x − x0). Le maximum de a·x se prend
+/// slot par slot sur UNE rune : la borne ne mélange plus l'ATK d'une rune et le CD d'une autre.
+#[derive(Clone)]
+struct Tangent {
+    log_v0: f64,
+    a: Stats,
+    /// a·x0.
+    ax0: f64,
+    /// Σ, des slots k à 6, du meilleur a·(stats) d'un candidat du slot.
+    suf: [f64; 7],
+}
+
 /// Le terme dérivé de l'objectif d'un `Problem`, et les minimums dérivés.
 #[derive(Clone)]
 struct DerivedTerm {
@@ -478,6 +493,8 @@ struct DerivedTerm {
     goal: Option<usize>,
     /// Un poids dérivé négatif : sa borne prend les stats minorées.
     negative: bool,
+    /// Par stat dérivée, le majorant tangent s'il s'applique (posé par `with_tangents`).
+    tangents: [Option<Tangent>; 3],
 }
 
 impl DerivedTerm {
@@ -498,7 +515,61 @@ impl DerivedTerm {
                 .collect(),
             goal: None,
             negative: (0..3).any(|i| live(i) && d.weights[i] < 0.0),
+            tangents: [None, None, None],
         })
+    }
+
+    /// Les valeurs avec une vitesse continue `SPD + 1` (≥ `ceil(SPD)`) : un majorant, affine en
+    /// SPD, que la tangente peut borner.
+    fn values_relaxed(&self, offsets: &Stats) -> [f64; 3] {
+        let fiche: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
+        self.c.values(&self.m, &fiche, fiche[Fiche::Spd] + 1.0)
+    }
+
+    /// Pose les majorants tangents, une fois les candidats (`slots`, dans l'ordre d'exploration)
+    /// et le coin `suf_max[0] + set0` connus.
+    fn with_tangents(mut self, slots: &[Vec<Cand>], suf_max: &[Stats; 7], set0: &Stats) -> Self {
+        self.tangents = [None, None, None];
+        let x0: Stats = std::array::from_fn(|j| suf_max[0][j] + set0[j]);
+        let v0 = self.values_relaxed(&x0);
+        for d in Derived::ALL {
+            let i = d as usize;
+            let concave = match (d, &self.c.skill) {
+                (Derived::Dmg, Some(s)) => s.formula.is_log_concave(),
+                (Derived::Dmg, None) => false,
+                _ => true,
+            };
+            if !concave || v0[i] <= 0.0 {
+                continue;
+            }
+            let log_v0 = v0[i].ln();
+            let a: Stats = std::array::from_fn(|j| {
+                let mut x = x0;
+                x[j] += 1.0;
+                let v = self.values_relaxed(&x)[i];
+                if v > 0.0 {
+                    (v.ln() - log_v0).max(0.0)
+                } else {
+                    0.0
+                }
+            });
+            let dot = |s: &Stats| (0..8).map(|j| a[j] * s[j]).sum::<f64>();
+            let mut suf = [0.0; 7];
+            for k in (0..slots.len().min(6)).rev() {
+                let best = slots[k]
+                    .iter()
+                    .map(|c| dot(&c.stats))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                suf[k] = suf[k + 1] + best;
+            }
+            self.tangents[i] = Some(Tangent {
+                log_v0,
+                ax0: dot(&x0),
+                a,
+                suf,
+            });
+        }
+        self
     }
 
     /// Le terme de la relance du minimum dérivé `i`.
@@ -904,7 +975,7 @@ impl Problem {
             })
             .collect();
 
-        Ok(Problem {
+        let mut problem = Problem {
             banned: vec![false; pool.len()],
             slots: by_slot,
             candidates,
@@ -920,8 +991,15 @@ impl Problem {
             hi,
             grad,
             cap,
-            derived,
-        })
+            derived: None,
+        };
+        if let Some(d) = derived {
+            let set0 = problem
+                .set_bound(0, &[0; 256])
+                .map_or([0.0; 8], |(_, ub)| ub);
+            problem.derived = Some(d.with_tangents(&problem.slots, &problem.suf_max, &set0));
+        }
+        Ok(problem)
     }
 
     /// Slots fixés par chaque branche de tête (jusqu'à trois, assez pour que les threads
@@ -1282,9 +1360,15 @@ impl Problem {
         set_ub: &Stats,
     ) -> (f64, bool) {
         let now = |i: usize| partial[i] + c.map_or(0.0, |s| s[i]);
-        let up = d.values(&std::array::from_fn(|i| {
+        let mut up = d.values(&std::array::from_fn(|i| {
             (now(i) + self.suf_max[from][i] + set_ub[i]).min(self.cap[i])
         }));
+        for (u, t) in up.iter_mut().zip(&d.tangents) {
+            if let Some(t) = t {
+                let placed: f64 = (0..8).map(|j| t.a[j] * (now(j) + set_ub[j])).sum();
+                *u = u.min((t.log_v0 + placed + t.suf[from] - t.ax0).exp());
+            }
+        }
         let reach = d.lo.iter().all(|&(i, v)| up[i] >= v - EPS);
         // Sous un poids négatif, le terme se majore sur les stats minorées (bonus de set ≥ 0).
         let down = if d.negative {

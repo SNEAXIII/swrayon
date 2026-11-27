@@ -251,6 +251,45 @@ impl Formula {
         out
     }
 
+    /// Produit de facteurs affines croissants en ATK/PV/DEF/SPD (une constante, une somme affine,
+    /// ou un produit d'affines divisé par des constantes) : son logarithme est concave, donc
+    /// majoré par sa tangente (borne de la recherche). `false` pour le reste, par exemple
+    /// `ATK × SPD + PV`.
+    pub fn is_log_concave(&self) -> bool {
+        #[derive(Clone, Copy, PartialEq)]
+        enum Class {
+            Const,
+            Affine,
+            Product,
+            Other,
+        }
+        fn join(acc: Class, op: Op, rhs: Class) -> Class {
+            use Class::*;
+            match (op, acc, rhs) {
+                (_, Other, _) | (_, _, Other) => Other,
+                (Op::Add | Op::Sub, Const, Const) => Const,
+                (Op::Add | Op::Sub, Const | Affine, Const | Affine) => Affine,
+                (Op::Add | Op::Sub, _, _) => Other,
+                (Op::Mul, Const, r) => r,
+                (Op::Mul, a, Const) => a,
+                (Op::Mul, _, _) => Product,
+                (Op::Div, a, Const) => a,
+                (Op::Div, _, _) => Other,
+            }
+        }
+        let operand = |o: &Operand| match o {
+            Operand::Var(v) if v.is_monster_stat() => Class::Affine,
+            _ => Class::Const,
+        };
+        let class = self.0.iter().fold(Class::Const, |acc, (op, group)| {
+            let g = group
+                .iter()
+                .fold(Class::Const, |a, (o, x)| join(a, *o, operand(x)));
+            join(acc, *op, g)
+        });
+        class != Class::Other
+    }
+
     /// Décode les termes et refuse ce que la recherche ne sait pas borner : `^`, `FIXED`, une
     /// variable inconnue, ou une stat du monstre après un `-` ou un `/` (dégâts non croissants).
     pub fn parse(terms: &[Vec<Value>]) -> Result<Self, String> {

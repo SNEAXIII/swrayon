@@ -120,3 +120,20 @@ fn cache_round_trip() {
     let _ = std::fs::remove_file(&path);
     assert_eq!(back, skills);
 }
+
+#[test]
+fn log_concave_formulas() {
+    let skills = mini();
+    for id in [LUNA_S3, SHAMANN_S1, SPEED_SKILL] {
+        assert!(
+            skills.get(id).unwrap().formula().unwrap().is_log_concave(),
+            "{id}"
+        );
+    }
+    let parse = |raw: &str| Formula::parse(&serde_json::from_str::<Vec<_>>(raw).unwrap()).unwrap();
+    // ATK × SPD + PV : somme d'un produit et d'un affine, log non concave en général.
+    let mixed = parse(
+        r#"[["ATK", "*", 1], ["*"], ["ATTACK_SPEED", "*", 1], ["+"], ["ATTACK_TOT_HP", "*", 1]]"#,
+    );
+    assert!(!mixed.is_log_concave());
+}
