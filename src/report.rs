@@ -245,7 +245,7 @@ pub fn build(
             stats: Fiche::ALL.map(|f| (f.name(), fiche[f])),
             combat_speed: speed,
             ticks: stats::ticks(speed),
-            score: stats::score(m, &fiche, weights),
+            score: search::objective(m, &fiche, &a.criteria),
             efficiency: stats::efficiency(m, &worn, weights),
             removal_cost: cost,
             before: None,

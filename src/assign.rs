@@ -162,11 +162,7 @@ fn worn(account: &Account, t: &Target) -> Assignment {
     let outcome = match <[&Rune; 6]>::try_from(&worn[..]) {
         Ok(build) => SearchOutcome::Found {
             runes: build.map(|r| r.id),
-            score: stats::score(
-                m,
-                &search::fiche(m, &worn, &t.criteria),
-                &t.criteria.weights,
-            ),
+            score: search::objective(m, &search::fiche(m, &worn, &t.criteria), &t.criteria),
         },
         Err(_) => SearchOutcome::NoBuild {
             reason: format!("{} runes en place sur 6", worn.len()),
@@ -249,6 +245,7 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
         let mut c = t.criteria.clone();
         c.weights = [0.0; 8];
         c.weights[Fiche::Spd] = 1.0;
+        c.derived.weights = [0.0; 3];
         match search::best_build_stats(m, &s.pool(), &c) {
             (SearchOutcome::Found { runes, .. }, _) => {
                 let floor = stats::ceil_speed(m.base[Fiche::Spd] * (1.0 + c.spd_bonus_pct / 100.0));
@@ -503,6 +500,7 @@ impl<'a> Solver<'a> {
         // moins de rolls ; il ne sait pas quelles runes les autres voudraient plus tard.
         if t.runage == Runage::Negliger {
             c.weights = [-1.0; 8];
+            c.derived.weights = [0.0; 3];
         }
         c
     }
@@ -776,7 +774,7 @@ impl<'a> Solver<'a> {
             tried += 1;
             self.traces[k].tried += 1;
             let worn = runes.map(|id| self.by_id[&id]);
-            let score = stats::score(m, &search::fiche(m, &worn, &c), &c.weights);
+            let score = search::objective(m, &search::fiche(m, &worn, &c), &c);
             let found = SearchOutcome::Found { runes, score };
             self.take(k, found, runes.to_vec(), c.clone(), &allowed);
             if !self.ahead(k) {

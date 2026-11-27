@@ -10,6 +10,12 @@
 //! (Intangible à part), toute rune qu'une rune placée avant elle vaut au moins sur l'objectif,
 //! sur chaque stat qui a un minimum et, à l'envers, sur chaque stat qui a un plafond : un build
 //! qui utilise la première marche aussi bien avec la seconde.
+//!
+//! Les stats dérivées (`DMG`, `EHP`, `EHP_D`, voir `derived`) ne sont pas additives : leur terme
+//! s'ajoute à l'objectif sur la fiche absolue de la feuille, et les bornes le calculent sur le
+//! max atteignable de chaque stat, plafonné. Elles croissent avec chaque stat qu'elles utilisent,
+//! donc la borne reste exacte ; ces stats entrent dans le filtre de dominance comme si elles
+//! avaient un minimum. Sans critère dérivé, rien de tout cela ne tourne.
 
 use std::collections::{BinaryHeap, VecDeque};
 use std::sync::Mutex;
@@ -18,8 +24,9 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
-use crate::derived::DerivedCriteria;
+use crate::derived::{Derived, DerivedCriteria};
 use crate::export::{Monster, Rune, Stat};
+use crate::skills::Var;
 use crate::stats::{self, Fiche, INTANGIBLE, Stats};
 
 pub type RuneId = u64;
@@ -47,11 +54,12 @@ pub struct Criteria {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SearchOutcome {
-    /// Runes rangées par slot (1 à 6) ; `score` = `stats::score` de la fiche.
+    /// Runes rangées par slot (1 à 6) ; `score` = `objective` de la fiche.
     Found { runes: [RuneId; 6], score: f64 },
     /// (stat, demandé, max atteignable) pour chaque minimum inatteignable seul, max sur la même
     /// échelle que le minimum (vitesse de combat arrondie pour `SPD`). Si chaque minimum est atteignable
-    /// seul mais pas tous ensemble, tous les minimums sont listés, avec max ≥ demandé.
+    /// seul mais pas tous ensemble, tous les minimums sont listés, avec max ≥ demandé. Les stats de
+    /// fiche d'abord, puis les stats dérivées (`Derived::name`).
     Impossible {
         blocking: Vec<(&'static str, f64, f64)>,
     },
@@ -146,10 +154,39 @@ const EPS: f64 = 1e-9;
 const NO_BUILD: &str = "aucun build ne respecte les sets, les main stats et les maximums";
 const J: usize = INTANGIBLE as usize;
 
-/// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur score
-/// parmi les sets qui respectent les combinaisons demandées.
+/// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur
+/// objectif parmi les sets qui respectent les combinaisons demandées.
 pub fn joker(m: &Monster, runes: &[&Rune], c: &Criteria) -> Option<u8> {
-    stats::best_joker(m, runes, &c.sets, |s| stats::score_gain(m, s, &c.weights))
+    if c.derived.is_empty() {
+        return stats::best_joker(m, runes, &c.sets, |s| stats::score_gain(m, s, &c.weights));
+    }
+    // Le terme dérivé dépend de toute la fiche : runes sans bonus de set, plus ceux du choix.
+    let mut bare = stats::fiche_stats(m, &[], None);
+    for r in runes {
+        for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
+            *b += x;
+        }
+    }
+    stats::best_joker(m, runes, &c.sets, |s| {
+        let fiche: Stats = std::array::from_fn(|i| bare[i] + s[i]);
+        stats::score_gain(m, s, &c.weights) + derived_score(m, &fiche, c)
+    })
+}
+
+/// L'objectif d'une fiche : `stats::score` sur les poids, plus `DerivedCriteria::score` sur les
+/// stats dérivées à la vitesse de combat de la fiche.
+pub fn objective(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
+    let linear = stats::score(m, fiche, &c.weights);
+    if c.derived.is_empty() {
+        linear
+    } else {
+        linear + derived_score(m, fiche, c)
+    }
+}
+
+fn derived_score(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
+    let speed = stats::ceil_speed(fiche[Fiche::Spd] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0);
+    c.derived.score(&c.derived.values(m, fiche, speed))
 }
 
 /// Stats de fiche d'un build, Intangible compris (`joker`).
@@ -184,9 +221,10 @@ pub fn any_build(
 ) -> (Option<[RuneId; 6]>, SearchStats) {
     let clock = Instant::now();
     let mut info = SearchStats::default();
-    let (lo, hi, _, crossed) = limits(m, criteria);
+    let (lo, hi, shift, crossed) = limits(m, criteria);
     let score_of = |s: &Stats| stats::score_gain(m, s, &criteria.weights);
-    let found = Problem::new(m, pool, criteria, &score_of, lo, hi, true)
+    let derived = DerivedTerm::new(m, criteria, &shift);
+    let found = Problem::new(m, pool, criteria, &score_of, lo, hi, true, derived)
         .ok()
         .filter(|_| !crossed)
         // `stop` sous tout objectif : le premier build arrête la recherche.
@@ -221,9 +259,10 @@ pub struct Builds {
 
 impl Builds {
     pub fn new(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> Builds {
-        let (lo, hi, _, crossed) = limits(m, criteria);
+        let (lo, hi, shift, crossed) = limits(m, criteria);
         let score_of = |s: &Stats| stats::score_gain(m, s, &criteria.weights);
-        let problem = Problem::new(m, pool, criteria, &score_of, lo, hi, false)
+        let derived = DerivedTerm::new(m, criteria, &shift);
+        let problem = Problem::new(m, pool, criteria, &score_of, lo, hi, false, derived)
             .ok()
             .filter(|_| !crossed);
         let mut stats = SearchStats::default();
@@ -318,13 +357,25 @@ fn search(
     info: &mut SearchStats,
 ) -> SearchOutcome {
     let (lo, hi, shift, crossed) = limits(m, criteria);
-    let shift = |i: usize| shift[i];
     let weights = criteria.weights;
+    let derived = DerivedTerm::new(m, criteria, &shift);
+    let derived_lo = derived.as_ref().map_or(vec![], |d| d.lo.clone());
 
     let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
-    // Le score d'une fiche vaut l'objectif de ses runes et sets plus celui de la fiche nue.
+    // Le score d'une fiche vaut l'objectif de ses runes et sets plus celui de la fiche nue (la
+    // part dérivée est absolue).
     let offset = stats::score(m, &stats::fiche_stats(m, &[], None), &weights);
-    let found = Problem::new(m, pool, criteria, &score_of, lo.clone(), hi.clone(), true).map(|p| {
+    let main = Problem::new(
+        m,
+        pool,
+        criteria,
+        &score_of,
+        lo.clone(),
+        hi.clone(),
+        true,
+        derived.clone(),
+    );
+    let found = main.map(|p| {
         info.candidates = p.candidates.clone();
         info.branches = p.split().1;
         if crossed {
@@ -338,13 +389,13 @@ fn search(
         Ok(Some((_, idx))) => {
             let mut runes: Vec<&Rune> = idx.iter().map(|&i| pool[i]).collect();
             runes.sort_by_key(|r| r.slot);
-            let score = stats::score(m, &fiche(m, &runes, criteria), &weights);
+            let score = objective(m, &fiche(m, &runes, criteria), criteria);
             return SearchOutcome::Found {
                 runes: std::array::from_fn(|k| runes[k].id),
                 score,
             };
         }
-        Ok(None) if lo.is_empty() => {
+        Ok(None) if lo.is_empty() && derived_lo.is_empty() => {
             return SearchOutcome::NoBuild {
                 reason: NO_BUILD.into(),
             };
@@ -353,13 +404,23 @@ fn search(
     }
 
     // Une relance par minimum, en parallèle : ce minimum devient l'objectif, sans les autres
-    // minimums.
+    // minimums. Stats de fiche (index 0 à 7), puis stats dérivées (8 + `Derived`).
     let mins: Vec<(usize, f64)> = (0..8)
         .filter_map(|i| criteria.min[i].map(|v| (i, v)))
+        .chain(derived_lo.iter().map(|&(i, v)| (8 + i, v)))
         .collect();
     let runs: Vec<Option<(f64, SearchStats)>> = mins
         .par_iter()
         .map(|&(i, _)| {
+            let mut sub = SearchStats::default();
+            if i >= 8 {
+                // Une stat dérivée n'a pas de maximum : la relance va jusqu'au bout.
+                let term = derived.clone().map(|d| d.only(i - 8));
+                let none = |_: &Stats| 0.0;
+                let p = Problem::new(m, pool, criteria, &none, vec![], hi.clone(), true, term);
+                let (value, _) = p.ok()?.solve(f64::INFINITY, None, &mut sub)?;
+                return Some((value, sub));
+            }
             let stat_of = |s: &Stats| s[i];
             // Sous un maximum de la même stat, l'atteindre suffit : rien ne fera mieux (pour
             // `SPD`, une valeur dont l'arrondi l'atteint).
@@ -373,9 +434,8 @@ fn search(
                         v - EPS
                     }
                 });
-            let mut sub = SearchStats::default();
-            let p = Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone(), true).ok()?;
-            let (value, _) = p.solve(stop, None, &mut sub)?;
+            let p = Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone(), true, None);
+            let (value, _) = p.ok()?.solve(stop, None, &mut sub)?;
             Some((value, sub))
         })
         .collect();
@@ -388,18 +448,132 @@ fn search(
         };
         info.nodes += sub.nodes;
         info.pruned += sub.pruned;
-        let max = shift(i) + value;
-        let max = if i == Fiche::Spd as usize {
-            stats::ceil_speed(max)
+        let (name, max) = if i >= 8 {
+            // La relance rend la valeur dérivée elle-même, sur la fiche absolue.
+            (Derived::ALL[i - 8].name(), value)
+        } else if i == Fiche::Spd as usize {
+            (Fiche::ALL[i].name(), stats::ceil_speed(shift[i] + value))
         } else {
-            max
+            (Fiche::ALL[i].name(), shift[i] + value)
         };
-        info.relaunches.push((Fiche::ALL[i].name(), max));
-        all.push((Fiche::ALL[i].name(), requested, max));
+        info.relaunches.push((name, max));
+        all.push((name, requested, max));
     }
     let blocking: Vec<_> = all.iter().copied().filter(|b| b.2 < b.1 - EPS).collect();
     SearchOutcome::Impossible {
         blocking: if blocking.is_empty() { all } else { blocking },
+    }
+}
+
+/// Le terme dérivé de l'objectif d'un `Problem`, et les minimums dérivés.
+#[derive(Clone)]
+struct DerivedTerm {
+    m: Monster,
+    c: DerivedCriteria,
+    /// La fiche sans runes, bonus de vitesse compris (`limits`) : fiche absolue = shift + écart.
+    shift: Stats,
+    /// (index `Derived`, minimum) ; `DMG` seulement avec un skill.
+    lo: Vec<(usize, f64)>,
+    /// Relance d'un minimum dérivé : l'objectif est cette valeur, sans poids.
+    goal: Option<usize>,
+    /// Un poids dérivé négatif : sa borne prend les stats minorées.
+    negative: bool,
+}
+
+impl DerivedTerm {
+    /// `None` sans critère dérivé : la recherche reste celle d'avant.
+    fn new(m: &Monster, c: &Criteria, shift: &Stats) -> Option<DerivedTerm> {
+        if c.derived.is_empty() {
+            return None;
+        }
+        let d = &c.derived;
+        let live = |i: usize| i != Derived::Dmg as usize || d.skill.is_some();
+        Some(DerivedTerm {
+            m: m.clone(),
+            c: d.clone(),
+            shift: *shift,
+            lo: (0..3)
+                .filter(|&i| live(i))
+                .filter_map(|i| d.min[i].map(|v| (i, v)))
+                .collect(),
+            goal: None,
+            negative: (0..3).any(|i| live(i) && d.weights[i] < 0.0),
+        })
+    }
+
+    /// Le terme de la relance du minimum dérivé `i`.
+    fn only(self, i: usize) -> DerivedTerm {
+        DerivedTerm {
+            lo: vec![],
+            goal: Some(i),
+            negative: false,
+            ..self
+        }
+    }
+
+    /// `[DMG, EHP, EHP_D]` d'un écart (runes + sets) à la fiche sans runes.
+    fn values(&self, offsets: &Stats) -> [f64; 3] {
+        let fiche: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
+        let speed = stats::ceil_speed(fiche[Fiche::Spd]);
+        self.c.values(&self.m, &fiche, speed)
+    }
+
+    /// Le terme de l'objectif, sur `up` pour les poids positifs et `down` pour les négatifs.
+    fn score(&self, up: &[f64; 3], down: &[f64; 3]) -> f64 {
+        match self.goal {
+            Some(i) => up[i],
+            None => {
+                let v = std::array::from_fn(|i| {
+                    if self.c.weights[i] < 0.0 {
+                        down[i]
+                    } else {
+                        up[i]
+                    }
+                });
+                self.c.score(&v)
+            }
+        }
+    }
+
+    /// Les stats dont dépend un terme qui compte (poids ou minimum) : celles qu'il vaut mieux
+    /// avoir hautes, puis basses (poids négatif).
+    fn deps(&self) -> (Vec<usize>, Vec<usize>) {
+        let (mut up, mut down) = (vec![], vec![]);
+        for d in Derived::ALL {
+            let i = d as usize;
+            let w = match self.goal {
+                Some(g) if g == i => 1.0,
+                Some(_) => 0.0,
+                None => self.c.weights[i],
+            };
+            let min = self.lo.iter().any(|b| b.0 == i);
+            let used: Vec<Fiche> = match (d, &self.c.skill) {
+                (Derived::Dmg, None) => continue,
+                (Derived::Dmg, Some(s)) => s
+                    .formula
+                    .vars()
+                    .into_iter()
+                    .filter_map(|v| match v {
+                        Var::Atk => Some(Fiche::Atk),
+                        Var::Hp => Some(Fiche::Hp),
+                        Var::Def => Some(Fiche::Def),
+                        Var::Spd => Some(Fiche::Spd),
+                        _ => None,
+                    })
+                    .chain([Fiche::Cd])
+                    .collect(),
+                _ => vec![Fiche::Hp, Fiche::Def],
+            };
+            for f in used {
+                if w > 0.0 || min {
+                    up.push(f as usize);
+                }
+                if w < 0.0 {
+                    down.push(f as usize);
+                }
+            }
+        }
+        (up, down)
     }
 }
 
@@ -442,6 +616,8 @@ struct Problem {
     cap: Stats,
     /// Énumération : runes du pool (par index) écartées en cours de route (`Builds::ban`).
     banned: Vec<bool>,
+    /// Terme dérivé de l'objectif et minimums dérivés ; `None` sans critère dérivé.
+    derived: Option<DerivedTerm>,
 }
 
 #[derive(Clone)]
@@ -534,6 +710,8 @@ fn fill(r: usize, max4: f64, max2: f64) -> f64 {
 }
 
 impl Problem {
+    // Objectif linéaire et terme dérivé à part : la plupart des appels n'ont pas le second.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         m: &Monster,
         pool: &[&Rune],
@@ -542,6 +720,7 @@ impl Problem {
         lo: Vec<(usize, f64)>,
         hi: Vec<(usize, f64)>,
         dominance: bool,
+        derived: Option<DerivedTerm>,
     ) -> Result<Self, String> {
         let mut pieces = [2u8; 256];
         for &(id, _, p) in stats::SETS {
@@ -613,12 +792,29 @@ impl Problem {
         // parmi des égaux (le premier dans l'ordre d'exploration, voir `solve`).
         let mut order: Vec<usize> = (0..6).collect();
         order.sort_by_key(|&k| by_slot[k].len());
+        // Les stats d'un terme dérivé comptent comme si elles avaient un minimum (ou un plafond,
+        // sous un poids négatif) : le terme croît avec chacune.
+        // ponytail: avec un terme dérivé, le set de l'Intangible dépend des stats des runes ; une
+        // rune dominante peut faire changer ce choix vers un set qui casse un minimum ou un
+        // maximum, et le build de la rune dominée est alors perdu. Égalité exigée sur ces stats
+        // si un build Intangible manque.
+        let (up, down) = match &derived {
+            None => (lo.clone(), hi.clone()),
+            Some(d) => {
+                let (u, w) = d.deps();
+                let extra = |v: Vec<usize>| v.into_iter().map(|i| (i, 0.0));
+                (
+                    lo.iter().copied().chain(extra(u)).collect(),
+                    hi.iter().copied().chain(extra(w)).collect(),
+                )
+            }
+        };
         let candidates: Vec<(usize, usize)> = by_slot
             .iter_mut()
             .map(|cands| {
                 let before = cands.len();
                 if dominance {
-                    *cands = undominated(std::mem::take(cands), &lo, &hi);
+                    *cands = undominated(std::mem::take(cands), &up, &down);
                 }
                 (before, cands.len())
             })
@@ -724,6 +920,7 @@ impl Problem {
             hi,
             grad,
             cap,
+            derived,
         })
     }
 
@@ -914,7 +1111,9 @@ impl Problem {
         for (k, &ci) in pick[..depth].iter().enumerate() {
             let c = &self.slots[k][ci];
             let ok = self.set_bound(k, &st.counts).is_some_and(|(ub_value, ub)| {
-                let rest = self.suf_value[k + 1] + ub_value;
+                let rest = self.suf_value[k + 1]
+                    + ub_value
+                    + self.derived_bound(k, &st.partial, None, &ub).0;
                 self.admit(k, &st, c, rest, &ub, pass).is_ok()
             });
             if !ok {
@@ -952,9 +1151,12 @@ impl Problem {
             if bound < floor {
                 return Err(true);
             }
-            if self.banned[c.idx]
-                || (c.set == INTANGIBLE && st.counts[J] > 0)
-                || self.capped(k, &st.partial, c, set_ub) < floor
+            if self.banned[c.idx] || (c.set == INTANGIBLE && st.counts[J] > 0) {
+                return Err(false);
+            }
+            let (derived, reach) = self.derived_bound(k + 1, &st.partial, Some(&c.stats), set_ub);
+            if self.capped(k, &st.partial, c, set_ub) + derived < floor
+                || !reach
                 || !self.stats_ok(k, &st.partial, c, set_ub)
             {
                 return Err(false);
@@ -985,12 +1187,14 @@ impl Problem {
         if c.set == INTANGIBLE && st.counts[J] > 0 {
             return Err(false);
         }
-        let capped = self.capped(k, &st.partial, c, set_ub);
+        let (derived, reach) = self.derived_bound(k + 1, &st.partial, Some(&c.stats), set_ub);
+        let capped = self.capped(k, &st.partial, c, set_ub) + derived;
         if (if tie {
             capped < floor
         } else {
             capped <= floor + EPS
-        }) || !self.stats_ok(k, &st.partial, c, set_ub)
+        }) || !reach
+            || !self.stats_ok(k, &st.partial, c, set_ub)
         {
             return Err(false);
         }
@@ -1006,7 +1210,10 @@ impl Problem {
             st.pruned += 1;
             return;
         };
-        let rest = self.suf_value[k + 1] + ub_value;
+        // Le terme dérivé, majoré sur tout ce qui reste à partir du slot k, vaut pour chaque
+        // candidat du slot : l'arrêt sur le premier trop faible reste juste.
+        let rest =
+            self.suf_value[k + 1] + ub_value + self.derived_bound(k, &st.partial, None, &ub).0;
         for (i, c) in self.slots[k].iter().enumerate() {
             match self.admit(k, st, c, rest, &ub, pass) {
                 Err(true) => {
@@ -1044,6 +1251,48 @@ impl Problem {
                 }
             })
             .sum()
+    }
+
+    /// Borne haute du terme dérivé, et minimums dérivés encore atteignables, sur les stats
+    /// majorées des slots à partir de `from` : `partial` (plus `c` s'il est posé), le maximum
+    /// atteignable de chaque stat (bonus de set `set_ub` compris), plafonné. Les termes dérivés
+    /// croissent avec chaque stat, poids linéaire négatif ou non. `(0, true)` sans terme dérivé :
+    /// ce test seul reste dans les boucles chaudes.
+    #[inline(always)]
+    fn derived_bound(
+        &self,
+        from: usize,
+        partial: &Stats,
+        c: Option<&Stats>,
+        set_ub: &Stats,
+    ) -> (f64, bool) {
+        match &self.derived {
+            None => (0.0, true),
+            Some(d) => self.derived_reach(d, from, partial, c, set_ub),
+        }
+    }
+
+    #[inline(never)]
+    fn derived_reach(
+        &self,
+        d: &DerivedTerm,
+        from: usize,
+        partial: &Stats,
+        c: Option<&Stats>,
+        set_ub: &Stats,
+    ) -> (f64, bool) {
+        let now = |i: usize| partial[i] + c.map_or(0.0, |s| s[i]);
+        let up = d.values(&std::array::from_fn(|i| {
+            (now(i) + self.suf_max[from][i] + set_ub[i]).min(self.cap[i])
+        }));
+        let reach = d.lo.iter().all(|&(i, v)| up[i] >= v - EPS);
+        // Sous un poids négatif, le terme se majore sur les stats minorées (bonus de set ≥ 0).
+        let down = if d.negative {
+            d.values(&std::array::from_fn(|i| now(i) + self.suf_min[from][i]))
+        } else {
+            up
+        };
+        (d.score(&up, &down), reach)
     }
 
     /// Minimums encore atteignables et maximums pas encore dépassés une fois `c` posé en slot k.
@@ -1088,8 +1337,8 @@ impl Problem {
         out
     }
 
-    /// Objectif et fiche d'une feuille avec ces comptes de pièces, ou `None` si aucune
-    /// combinaison n'est respectée.
+    /// Objectif et fiche (écart à la fiche sans runes) d'une feuille avec ces comptes de pièces,
+    /// terme dérivé compris, ou `None` si aucune combinaison n'est respectée.
     fn with_sets(&self, st: &State, counts: &[u8; 256]) -> Option<(f64, Stats)> {
         let ok = |s: u8, n: u8| counts[s as usize] >= n;
         if !self
@@ -1111,6 +1360,10 @@ impl Problem {
                     *f += n * b;
                 }
             }
+        }
+        if let Some(d) = &self.derived {
+            let values = d.values(&fiche);
+            total += d.score(&values, &values);
         }
         Some((total, fiche))
     }
@@ -1145,6 +1398,13 @@ impl Problem {
             || self.hi.iter().any(|&(i, v)| fiche[i] > v + EPS)
         {
             return;
+        }
+        // Minimums dérivés, sur la fiche du set retenu.
+        if let Some(d) = self.derived.as_ref().filter(|d| !d.lo.is_empty()) {
+            let values = d.values(&fiche);
+            if d.lo.iter().any(|&(i, v)| values[i] < v - EPS) {
+                return;
+            }
         }
         if let Some((after, cap)) = pass.collect {
             let hit = Hit {
@@ -1196,8 +1456,9 @@ const SPLIT: usize = 1 << 14;
 /// Les candidats (triés par objectif décroissant) qu'aucun candidat placé avant eux, du même
 /// set, ne domine : objectif au moins égal, au moins autant sur chaque stat de `lo`, au plus
 /// autant sur chaque stat de `hi`. Un build qui utilise un candidat dominé marche aussi bien
-/// avec son dominant : même set (Intangible à part, donc), même Intangible choisi, objectif et
-/// contraintes au moins aussi bons, et il passe avant dans l'ordre d'exploration.
+/// avec son dominant : même set (Intangible à part, donc), même Intangible choisi (sans terme
+/// dérivé ; voir le ponytail de `Problem::new`), objectif et contraintes au moins aussi bons, et
+/// il passe avant dans l'ordre d'exploration.
 fn undominated(cands: Vec<Cand>, lo: &[(usize, f64)], hi: &[(usize, f64)]) -> Vec<Cand> {
     let mut kept: Vec<Cand> = Vec::with_capacity(cands.len());
     for c in cands {
