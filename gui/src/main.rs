@@ -9,10 +9,14 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
 use swrayon::config::{self, CriteriaFile, Mode};
+use swrayon::dungeons::Dungeons;
 use swrayon::export::{self, Account};
 use swrayon::report::Report;
+use swrayon::skills::Skills;
 
 const BESTIARY: &str = "data/bestiary.json";
+const SKILLS: &str = "data/skills.json";
+const DUNGEONS: &str = "data/donjons.json";
 const KEY_EXPORT: &str = "export";
 const KEY_CRITERIA: &str = "criteres";
 
@@ -35,7 +39,7 @@ enum Tab {
 enum Outcome {
     /// Le rapport, le `resultat.json` écrit, le temps de calcul et les avertissements.
     Computed(Result<(Report, PathBuf, Duration, Vec<String>), String>),
-    Bestiary(Result<Bestiary, String>),
+    Bestiary(Result<(Bestiary, Skills, Dungeons), String>),
 }
 
 pub struct App {
@@ -45,6 +49,9 @@ pub struct App {
     pub export_path: Option<PathBuf>,
     pub account: Option<Account>,
     pub bestiary: Option<Bestiary>,
+    /// Caches SWARFARM des skills et des donjons ; absents tant que `bestiaire` n'a pas tourné.
+    pub skills: Option<Skills>,
+    pub dungeons: Option<Dungeons>,
     pub report: Option<Report>,
     /// Le `resultat.json` écrit et le temps du dernier calcul, avec `report`.
     pub result_path: PathBuf,
@@ -71,6 +78,8 @@ impl App {
             export_path: None,
             account: None,
             bestiary: None,
+            skills: Skills::load(SKILLS).ok(),
+            dungeons: Dungeons::load(DUNGEONS).ok(),
             report: None,
             result_path: PathBuf::new(),
             elapsed: Duration::ZERO,
@@ -180,9 +189,7 @@ impl App {
     }
 
     fn update_bestiary(&mut self, ctx: &egui::Context) {
-        self.spawn(ctx, || {
-            Outcome::Bestiary(swrayon::download_caches("data").map(|(bestiary, ..)| bestiary))
-        });
+        self.spawn(ctx, || Outcome::Bestiary(swrayon::download_caches("data")));
     }
 
     fn spawn(&mut self, ctx: &egui::Context, work: impl FnOnce() -> Outcome + Send + 'static) {
@@ -216,7 +223,11 @@ impl App {
                 self.elapsed = elapsed;
                 self.tab = Tab::Result;
             }
-            Outcome::Bestiary(Ok(b)) => self.bestiary = Some(b),
+            Outcome::Bestiary(Ok((b, s, d))) => {
+                self.bestiary = Some(b);
+                self.skills = Some(s);
+                self.dungeons = Some(d);
+            }
             Outcome::Computed(Err(e)) | Outcome::Bestiary(Err(e)) => self.error = Some(e),
         }
     }

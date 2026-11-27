@@ -1,11 +1,13 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Display;
 use std::str::FromStr;
 
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
 use swrayon::config::{self, MonsterEntry, Phenotype, Runage};
+use swrayon::derived::Derived;
 use swrayon::export::{Account, Monster, Stat};
+use swrayon::skills::{Skill, Skills};
 use swrayon::stats::{self, Fiche};
 
 use crate::App;
@@ -104,7 +106,13 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     match app.selected.filter(|&i| i < len) {
         Some(i) => {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.push_id(i, |ui| editor(ui, i, &mut app.criteria.monstre[i]));
+                let entry = &mut app.criteria.monstre[i];
+                let monster = match (&app.account, &app.bestiary) {
+                    (Some(a), Some(b)) => export_monster(entry, a, b),
+                    _ => None,
+                };
+                let skills = app.skills.as_ref();
+                ui.push_id(i, |ui| editor(ui, i, entry, monster, skills));
             });
         }
         None => {
@@ -196,7 +204,83 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
     }
 }
 
-fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
+/// Le monstre de l'export qu'une entrée désigne : son `unit_id`, sinon le premier qui porte
+/// son nom.
+fn export_monster<'a>(
+    entry: &MonsterEntry,
+    account: &'a Account,
+    bestiary: &Bestiary,
+) -> Option<&'a Monster> {
+    match entry.unit_id {
+        Some(id) => account.monsters.iter().find(|m| m.unit_id == id),
+        None => {
+            let ids = bestiary.find(entry.nom.trim());
+            account.monsters.iter().find(|m| ids.contains(&m.master_id))
+        }
+    }
+}
+
+/// La liste « Skill pour DMG » : les skills du monstre avec formule et montées ; passifs et
+/// formules refusées grisés, avec la raison au survol.
+fn skill_choice(ui: &mut egui::Ui, m: &mut MonsterEntry, mon: &Monster, skills: &Skills) {
+    let default = config::default_damage_slot(mon, skills);
+    let text = |slot: Option<u8>| match slot {
+        Some(s) => format!("S{s}"),
+        None => format!(
+            "par défaut ({})",
+            default.map_or("aucun".into(), |s| format!("S{s}"))
+        ),
+    };
+    let level = |s: &Skill| {
+        mon.skills
+            .iter()
+            .find(|(id, _)| *id == s.com2us_id)
+            .map_or(1, |&(_, l)| l)
+    };
+    egui::ComboBox::from_id_salt("skill")
+        .selected_text(text(m.skill))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut m.skill, None, text(None));
+            for s in mon.skills.iter().filter_map(|&(id, _)| skills.get(id)) {
+                let Ok(slot) = u8::try_from(s.slot) else {
+                    continue;
+                };
+                let refused = if s.passive {
+                    Some("passif".to_string())
+                } else {
+                    s.formula().err()
+                };
+                let label = format!(
+                    "S{slot} {} — {} (montées +{:.0} %)",
+                    s.name,
+                    s.multiplier_formula,
+                    s.damage_bonus(level(s)) * 100.0
+                );
+                ui.add_enabled_ui(refused.is_none(), |ui| {
+                    ui.selectable_value(&mut m.skill, Some(slot), label)
+                        .on_disabled_hover_text(refused.unwrap_or_default());
+                });
+            }
+        });
+}
+
+/// Une case facultative d'une table `min`/`max`/`poids` du TOML.
+fn map_cell(ui: &mut egui::Ui, id: egui::Id, map: &mut BTreeMap<String, f64>, key: &str) {
+    let mut value = map.get(key).copied();
+    optional_field(ui, id, &mut value, 60.0);
+    match value {
+        Some(v) => map.insert(key.to_string(), v),
+        None => map.remove(key),
+    };
+}
+
+fn editor(
+    ui: &mut egui::Ui,
+    index: usize,
+    m: &mut MonsterEntry,
+    monster: Option<&Monster>,
+    skills: Option<&Skills>,
+) {
     egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
         ui.label("Nom :");
         ui.text_edit_singleline(&mut m.nom);
@@ -217,6 +301,7 @@ fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
                     Some(Phenotype::SwiftNuker),
                     Some(Phenotype::Trash),
                     Some(Phenotype::TrashSpeed),
+                    Some(Phenotype::Debuffeur),
                 ] {
                     ui.selectable_value(&mut m.phenotype, p, phenotype_text(p));
                 }
@@ -243,6 +328,14 @@ fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
             &mut m.ticks_max,
             60.0,
         );
+        ui.end_row();
+        ui.label("Skill pour DMG :");
+        match (monster, skills) {
+            (Some(mon), Some(s)) => skill_choice(ui, m, mon, s),
+            _ => {
+                ui.weak("chargez l'export et lancez « Mettre à jour le bestiaire »");
+            }
+        }
         ui.end_row();
     });
 
@@ -344,13 +437,16 @@ fn editor(ui: &mut egui::Ui, index: usize, m: &mut MonsterEntry) {
                 ("max", &mut m.max),
                 ("poids", &mut m.poids),
             ] {
-                let mut value = map.get(f.name()).copied();
-                optional_field(ui, base.with((col, f.name())), &mut value, 60.0);
-                match value {
-                    Some(v) => map.insert(f.name().to_string(), v),
-                    None => map.remove(f.name()),
-                };
+                map_cell(ui, base.with((col, f.name())), map, f.name());
             }
+            ui.end_row();
+        }
+        // Stats de combat (tours, guilde, lead) : minimum et poids, pas de maximum.
+        for d in Derived::ALL {
+            ui.label(d.name());
+            map_cell(ui, base.with(("min", d.name())), &mut m.min, d.name());
+            ui.weak("—");
+            map_cell(ui, base.with(("poids", d.name())), &mut m.poids, d.name());
             ui.end_row();
         }
     });
