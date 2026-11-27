@@ -290,6 +290,10 @@ impl App {
                     .range(0.0..=100.0)
                     .suffix(" %"),
             );
+            ui.checkbox(&mut self.criteria.ehp_combat, "EHP en combat")
+                .on_hover_text(
+                    "Tours, guilde et lead dans EHP et EHP_D. Décoché : la fiche, comme SWOP.",
+                );
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Exclusions :");

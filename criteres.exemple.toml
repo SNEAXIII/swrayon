@@ -16,6 +16,9 @@ bonus_vitesse = 15
 # "equilibre" : le mode priorité, puis des échanges de runes pour relever les moins prioritaires.
 mode = "priorite"
 
+# EHP et EHP_D sur la fiche, comme SWOP (par défaut). true : avec tours, guilde et lead (~+27 %).
+# ehp_combat = true
+
 # Monstres auxquels l'outil ne touche pas : ni runés, ni donneurs. Un nom exclut tous ses
 # exemplaires du compte.
 exclus = ["Tarq"]

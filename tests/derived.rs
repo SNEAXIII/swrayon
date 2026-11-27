@@ -42,8 +42,11 @@ fn ehp_and_broken_def() {
     // DEF × 0,3 = 150 : 11 000 × (1140 + 525) / 1000 = 18 315.
     close(ehp_d, 18_315.0);
 
-    // Tours + guilde, +25 % de base : PV 11 000 + 2 500 = 13 500, DEF 500 + 125 = 625.
+    // Tours + guilde, +25 % de base : ignorés par défaut (fiche, comme SWOP).
     c.combat_pct = [25.0, 25.0, 25.0];
+    close(c.values(&m, &fiche, 100.0)[1], 31_790.0);
+    // `ehp_combat` : PV 11 000 + 2 500 = 13 500, DEF 500 + 125 = 625.
+    c.ehp_combat = true;
     let [_, ehp, ehp_d] = c.values(&m, &fiche, 100.0);
     // 13 500 × (1140 + 2187,5) / 1000 = 44 921,25.
     close(ehp, 44_921.25);

@@ -145,6 +145,10 @@ pub struct CriteriaFile {
     pub bonus_vitesse: f64,
     #[serde(default)]
     pub mode: Mode,
+    /// `EHP` et `EHP_D` sur les stats de combat (tours, guilde, lead) au lieu de la fiche, comme
+    /// SWOP par défaut.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ehp_combat: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclus: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -160,6 +164,7 @@ impl Default for CriteriaFile {
             seuil_amelioration: default_threshold(),
             bonus_vitesse: default_speed_bonus(),
             mode: Mode::default(),
+            ehp_combat: false,
             exclus: Vec::new(),
             monstre: Vec::new(),
             equipe: Vec::new(),
@@ -416,6 +421,7 @@ pub fn resolve(
             TOWER_PCT + GUILD_PCT,
         ];
         d.cd_points = TOWER_CD;
+        d.ehp_combat = raw.ehp_combat;
         targets.push(Target {
             name: bestiary
                 .name(monster.master_id)

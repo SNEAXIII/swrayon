@@ -68,6 +68,8 @@ pub struct DerivedCriteria {
     pub combat_pct: [f64; 3],
     /// Points de CD ajoutés à la fiche (tours, lead).
     pub cd_points: f64,
+    /// `EHP` et `EHP_D` avec `combat_pct` ; sinon sur la fiche, comme SWOP.
+    pub ehp_combat: bool,
     /// `None` : `DMG` vaut 0, son minimum et son poids sont ignorés.
     pub skill: Option<DamageSkill>,
     pub target_hp: f64,
@@ -86,6 +88,7 @@ impl Default for DerivedCriteria {
             weights: [0.0; 3],
             combat_pct: [0.0; 3],
             cd_points: 0.0,
+            ehp_combat: false,
             skill: None,
             target_hp: 0.0,
             target_def: DEFAULT_TARGET_DEF,
@@ -135,6 +138,11 @@ impl DerivedCriteria {
             s.formula.eval(&vars) * (1.0 + s.bonus) * f64::from(s.hits) * crit * 1000.0
                 / (1140.0 + 3.5 * self.target_def)
         });
+        let (hp, def) = if self.ehp_combat {
+            (hp, def)
+        } else {
+            (fiche[Fiche::Hp], fiche[Fiche::Def])
+        };
         [dmg, ehp(hp, def), ehp(hp, def * 0.3)]
     }
 
