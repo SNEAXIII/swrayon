@@ -392,6 +392,24 @@ pub fn resolve(
         let skill = damage_skill(r, &monster, d, skills).map_err(ctx)?;
         d.skill = skill.as_ref().map(|(_, s)| s.clone());
         skill_slots.push(skill.map(|(slot, _)| slot));
+        // Un poids DMG devient le même poids sur CD et sur chaque stat du monstre de la formule :
+        // linéaire, donc aussi rapide que des poids écrits. Le min DMG reste exact.
+        if let Some(s) = &d.skill {
+            let w = std::mem::take(&mut d.weights[Derived::Dmg as usize]);
+            if w != 0.0 {
+                for v in s.formula.vars() {
+                    let f = match v {
+                        Var::Atk => Fiche::Atk,
+                        Var::Hp => Fiche::Hp,
+                        Var::Def => Fiche::Def,
+                        Var::Spd => Fiche::Spd,
+                        _ => continue,
+                    };
+                    criteria.weights[f] += w;
+                }
+                criteria.weights[Fiche::Cd] += w;
+            }
+        }
         d.combat_pct = [
             TOWER_PCT + GUILD_PCT,
             TOWER_PCT + ELEMENT_ATK_PCT + GUILD_PCT,

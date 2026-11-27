@@ -56,6 +56,12 @@ de PV% seul donne donc environ 1 roll d'E.HP. Avec `poids EHP = 1`, une rune PV%
 riche en DEF vaut plus qu'une rune DEF% sur un monstre sans PV : c'est la synergie que les poids
 séparés de PV et de DEF ne voient pas.
 
+**Exception, le poids `DMG`** : il devient le même poids sur `CD` et sur chaque stat du monstre de
+la formule du skill (`ATK`, `PV`, `DEF`, `SPD`). Un skill sur les PV max de la cible seuls ne
+pondère donc que `CD`. C'est linéaire, donc aussi rapide que des poids écrits ; le vrai produit
+ATK × CD n'est plus suivi par le score. Le **minimum** `DMG` reste exact, et le rapport affiche
+`DMG` dès qu'il y a un skill.
+
 ## Recherche
 
 Tous les coefficients sont positifs sur les stats du monstre, et les soustractions ne portent
@@ -107,10 +113,12 @@ prennent leur donjon (GB12, Necro B12).
 | Variante | Temps |
 |---|---|
 | Poids de fiche (original) | 6,5 s |
-| Poids `DMG` | arrêté après 36 s au 5e monstre sur 8 (41 % des branches) ; un essai précédent en était au 6e, à 17 %, après 52 s |
+| Poids de fiche + donjons | 29 s |
+| Poids `DMG` en terme dérivé (avant) | plus de 2 min, malgré une borne tangente |
+| Poids `DMG` en poids de fiche (actuel) | 36 s |
 
-Plus de 5 fois plus lent : la borne du terme dérivé, prise sur le max de chaque stat séparément,
-coupe trop peu. Il faut la resserrer avant de pondérer des nukers en `DMG`.
+Le terme dérivé coupait trop peu (candidats triés sur CR/SPD seuls) : le poids `DMG` passe en
+poids de fiche. Le reste du temps vient des donjons, qui ajoutent des ennemis à la vitesse.
 
 ## Caveats
 

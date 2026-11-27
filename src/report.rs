@@ -262,7 +262,8 @@ pub fn build(
         let values = d.values(m, &fiche, speed);
         let derived = Derived::ALL
             .into_iter()
-            .filter(|&k| d.used(k))
+            // Un poids DMG est devenu des poids de fiche : DMG s'affiche dès qu'il a un skill.
+            .filter(|&k| d.used(k) || (k == Derived::Dmg && d.skill.is_some()))
             .map(|k| DerivedReport {
                 name: k.name(),
                 skill: (k == Derived::Dmg)

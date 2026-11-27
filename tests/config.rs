@@ -205,7 +205,10 @@ fn shamann_defaults_to_s2_and_warns_without_target() {
     let s2 = DamageSkill::new(skills.get(2559).unwrap(), &account.monsters[0]).unwrap();
     let d = &config.targets[0].criteria.derived;
     assert_eq!(d.skill.as_ref(), Some(&s2));
-    assert_eq!(d.weights, [1.0, 0.0, 0.0]);
+    // Poids DMG → ATK (dans la formule) et CD ; les PV de la cible ne sont pas une stat du monstre.
+    assert_eq!(d.weights, [0.0; 3]);
+    let w = &config.targets[0].criteria.weights;
+    assert_eq!((w[Fiche::Atk], w[Fiche::Cd], w[Fiche::Hp]), (1.0, 1.0, 0.0));
     assert_eq!((d.target_hp, d.target_def), (0.0, 800.0));
     // Tours et guilde ; ATK +21 % pour l'élément.
     assert_eq!(d.combat_pct, [25.0, 46.0, 25.0]);
