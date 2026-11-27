@@ -99,6 +99,19 @@ monstre, pas pour prédire le chiffre affiché.
 Vérification prévue : comparer à l'option 2 de SWOP (dégâts par skill) sur 2 ou 3 monstres, avec
 les mêmes réglages (DEF ennemie 800, montées max, crit).
 
+## Mesure (2026-11-27)
+
+`criteres-teshar-astar` : les 8 nukers passent de `ATK` + `CD` à `DMG = 3`, et les équipes
+prennent leur donjon (GB12, Necro B12).
+
+| Variante | Temps |
+|---|---|
+| Poids de fiche (original) | 6,5 s |
+| Poids `DMG` | arrêté après 36 s au 5e monstre sur 8 (41 % des branches) ; un essai précédent en était au 6e, à 17 %, après 52 s |
+
+Plus de 5 fois plus lent : la borne du terme dérivé, prise sur le max de chaque stat séparément,
+coupe trop peu. Il faut la resserrer avant de pondérer des nukers en `DMG`.
+
 ## Caveats
 
 - La part liée aux PV max de la cible ne dépend pas des runes. Elle ne change pas le classement
