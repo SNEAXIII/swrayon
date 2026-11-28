@@ -16,7 +16,7 @@ Critère : ne plus taper à la main les vitesses ennemies (`ennemis`) ni la cibl
 | Sujet | Choix |
 |---|---|
 | Choix du donjon | ★ `donjon = "Giant's Keep B12"` dans `[[equipe]]`, liste déroulante dans la GUI. Il remplit `ennemis` et la cible des dégâts. Un `ennemis` ou une `cible` écrits à la main l'emportent |
-| Données | ★ figées dans `assets/dungeons.json`, versionné et compilé dans le programme : les étages de fin de jeu de Cairos tirés de SWARFARM (GB, DB, Necro B10 et B12 ; Steel Fortress, Punisher's Crypt, Spiritual Realm B10 ; tous les Abyss), régénérés par `swrayon dungeons` (`/api/v2/dungeons/`, `/api/v2/levels/`), plus les étages que SWARFARM n'a pas, écrits à la main : **Rift Raid R5**, boss à RES 30 (PV, DEF et vitesse inconnus : 0, 800 et 0) |
+| Données | ★ figées dans `assets/dungeons.json`, versionné et compilé dans le programme : le plus haut étage de chaque donjon de fin de jeu, tiré de SWARFARM (GB, DB, Necro B12 ; Steel Fortress, Punisher's Crypt, Spiritual Realm B10 ; les quatre Abyss B2), régénérés par `swrayon dungeons` (`/api/v2/dungeons/`, `/api/v2/levels/`), plus les étages que SWARFARM n'a pas, écrits à la main : **Rift Raid R5**, boss à RES 30 (PV, DEF et vitesse inconnus : 0, 800 et 0) |
 | Vitesses simulées | ★ trash le plus rapide, mini-boss et boss : 169, 164 et 90 pour GB12 |
 | Cible des dégâts | ★ PV et DEF du boss |
 | Précision | ★ option `cap_acc` du monstre : `min ACC = RES max des ennemis − 15`, sur toutes les vagues ([fiche](cap-accu-crit.md)). Remplace le phénotype `debuffeur`. Le rapport et l'onglet Résultat affichent « capé » ou « manque X % » |
