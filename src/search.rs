@@ -142,7 +142,7 @@ impl Progress {
         let (done, total) = (self.done.load(Relaxed), self.total.load(Relaxed));
         let pct = (done * 100).checked_div(total).unwrap_or(0);
         let best = match self.best.load(Relaxed) {
-            0 => "aucun build".to_string(),
+            0 => "no build".to_string(),
             k => format!("meilleur {:.1}", unkey(k)),
         };
         Some(format!(
@@ -154,7 +154,7 @@ impl Progress {
 
 /// Tolérance des comparaisons de stats (sommes de f64 dans des ordres différents).
 const EPS: f64 = 1e-9;
-const NO_BUILD: &str = "aucun build ne respecte les sets, les main stats et les maximums";
+const NO_BUILD: &str = "no build meets the sets, the main stats and the maximums";
 const J: usize = INTANGIBLE as usize;
 
 /// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur
@@ -877,7 +877,7 @@ impl Problem {
             }
         }
         if needs.is_empty() {
-            return Err("aucune combinaison de sets ne tient en 6 runes".into());
+            return Err("no set combination fits in 6 runes".into());
         }
         // Si chaque combinaison occupe les 6 runes, seules leurs runes servent, plus l'Intangible.
         let full = !c.sets.is_empty() && needs.iter().all(|n| n.1 == 6);
@@ -912,7 +912,7 @@ impl Problem {
             })
             .collect();
         if let Some(k) = by_slot.iter().position(|s| s.is_empty()) {
-            return Err(format!("aucune rune ne convient en slot {}", k + 1));
+            return Err(format!("no rune fits slot {}", k + 1));
         }
         // Les slots les plus étroits d'abord : moins de branches près de la racine. L'ordre se
         // décide avant le filtre de dominance, pour que le filtre ne change pas le build retenu

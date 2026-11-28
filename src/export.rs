@@ -37,7 +37,7 @@ impl TryFrom<u8> for Stat {
             10 => Cd,
             11 => Res,
             12 => Acc,
-            _ => return Err(format!("id d'effet de rune inconnu : {id}")),
+            _ => return Err(format!("unknown rune effect id: {id}")),
         })
     }
 }

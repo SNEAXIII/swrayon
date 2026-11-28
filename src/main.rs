@@ -6,16 +6,16 @@ use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Sheet};
 
-const USAGE: &str = "Usage : swrayon bestiaire | swrayon run <criteres.toml> [--export <fichier>] \
-                     [--debug] | swrayon actuel <criteres.toml> [--export <fichier>] [--debug]";
+const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--export <file>] [--debug] \
+                     | swrayon current <criteria.toml> [--export <file>] [--debug]";
 const BESTIARY: &str = "data/bestiary.json";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
-        Some("bestiaire") => bestiary_command(),
+        Some("bestiary") => bestiary_command(),
         Some("run") => run(&args[1..], false),
-        Some("actuel") => run(&args[1..], true),
+        Some("current") => run(&args[1..], true),
         _ => Err(USAGE.to_string()),
     };
     if let Err(e) = result {
@@ -27,7 +27,7 @@ fn main() {
 fn bestiary_command() -> Result<(), String> {
     let (bestiary, skills, dungeons) = swrayon::download_caches("data")?;
     println!(
-        "{} monstres, {} skills et {} étages de donjon écrits dans data/",
+        "{} monsters, {} skills and {} dungeon floors written to data/",
         bestiary.0.len(),
         skills.0.len(),
         dungeons.0.len()
@@ -59,7 +59,7 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         eprint!("{}", debug_text(&assignments, &report));
     }
     println!(
-        "Résultat écrit dans {} — calculé en {:.2} s",
+        "Result written to {} — computed in {:.2} s",
         out.display(),
         start.elapsed().as_secs_f64()
     );
@@ -115,7 +115,7 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
         let sets = if sets.is_empty() {
             "libres".to_string()
         } else {
-            sets.join(" ou ")
+            sets.join(" or ")
         };
         let _ = writeln!(out, "  sets : {sets}");
         for (slot, mains) in [(2, &c.slot2), (4, &c.slot4), (6, &c.slot6)] {
@@ -134,9 +134,9 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
         limits.extend(bounds("max", &c.max));
         let _ = writeln!(
             out,
-            "  bornes (SPD en vitesse de combat) : {}",
+            "  bounds (SPD as combat speed): {}",
             if limits.is_empty() {
-                "aucune".to_string()
+                "none".to_string()
             } else {
                 limits.join(", ")
             }
@@ -149,10 +149,10 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
             .filter(|&f| c.weights[f] != 0.0)
             .map(|f| format!("{} {}", f.name(), c.weights[f]))
             .collect();
-        let _ = writeln!(out, "  poids : {}", weights.join(", "));
+        let _ = writeln!(out, "  weights: {}", weights.join(", "));
         let _ = writeln!(
             out,
-            "  bonus de vitesse (compte + lead) : {} %",
+            "  speed bonus (account + lead): {} %",
             c.spd_bonus_pct
         );
         let s = &a.trace.search;
@@ -165,12 +165,12 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
                 .collect();
             let _ = writeln!(
                 out,
-                "  candidats (avant → après dominance) : {}",
+                "  candidates (before → after dominance): {}",
                 slots.join(", ")
             );
             let _ = writeln!(
                 out,
-                "  recherche : {} nœuds, {} élagués, {} branches de tête, {:.2} s, {threads} threads",
+                "  search: {} nodes, {} pruned, {} top branches, {:.2} s, {threads} threads",
                 s.nodes,
                 s.pruned,
                 s.branches,
@@ -180,14 +180,14 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
         if a.trace.tried > 1 {
             let _ = writeln!(
                 out,
-                "  builds essayés (retours en arrière compris) : {}",
+                "  builds tried (backtracking included): {}",
                 a.trace.tried
             );
         }
         if a.trace.rejected > 0 {
             let _ = writeln!(
                 out,
-                "  rejetés par la vérification en avance : {}",
+                "  rejected by the look-ahead check: {}",
                 a.trace.rejected
             );
         }
@@ -201,7 +201,7 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
         }
     }
     for t in &report.teams {
-        let _ = writeln!(out, "[debug] équipe {}", t.name);
+        let _ = writeln!(out, "[debug] team {}", t.name);
         for line in &t.order.trace {
             let _ = writeln!(out, "  {line}");
         }

@@ -165,7 +165,7 @@ fn worn(account: &Account, t: &Target) -> Assignment {
             score: search::objective(m, &search::sheet(m, &worn, &t.criteria), &t.criteria),
         },
         Err(_) => SearchOutcome::NoBuild {
-            reason: format!("{} runes en place sur 6", worn.len()),
+            reason: format!("{} of 6 runes equipped", worn.len()),
         },
     };
     Assignment {
@@ -241,7 +241,7 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut alone: HashMap<u64, (SearchOutcome, SearchStats)> = HashMap::new();
     for t in order.iter().filter(|t| t.rune_mode != RuneMode::Keep) {
         let m = &t.monster;
-        PROGRESS.begin(format!("{} : vitesse max", t.name));
+        PROGRESS.begin(format!("{} : max speed", t.name));
         let mut c = t.criteria.clone();
         c.weights = [0.0; 8];
         c.weights[Sheet::Spd] = 1.0;
@@ -657,7 +657,7 @@ impl<'a> Solver<'a> {
             .collect();
         if let Some(a) = allowed {
             speed_bounds.push(format!(
-                "permis par les speed tunes et la simulation : {}",
+                "allowed by the speed tunes and the simulation: {}",
                 spans(a)
             ));
         }
@@ -871,7 +871,7 @@ fn spans(values: &[u32]) -> String {
         })
         .collect();
     if parts.is_empty() {
-        "aucune".into()
+        "none".into()
     } else {
         parts.join(", ")
     }
@@ -898,13 +898,13 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
             .targets
             .iter()
             .find(|t| t.monster.unit_id == unit_id)
-            .expect("assignation d'un monstre des critères")
+            .expect("assignment of a monster from the criteria")
     };
     let n = out
         .iter()
         .filter(|a| target(a.unit_id).rune_mode == RuneMode::Optimize)
         .count();
-    PROGRESS.begin("Mode équilibré");
+    PROGRESS.begin("Balanced mode");
 
     let solo: Vec<Option<f64>> = out
         .par_iter()

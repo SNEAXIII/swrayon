@@ -96,7 +96,7 @@ fn play(team: &Team, speeds: &[u32], names: Option<&[String]>) -> TurnOrder {
         if actor >= allies && cut.is_none() && played.contains(&true) && played.contains(&false) {
             let waiting = played.iter().position(|&p| !p).map_or("", name);
             cut = Some(format!(
-                "tick {tick} : {} joue avant {waiting}",
+                "tick {tick}: {} plays before {waiting}",
                 name(actor)
             ));
         }
@@ -106,7 +106,7 @@ fn play(team: &Team, speeds: &[u32], names: Option<&[String]>) -> TurnOrder {
             && cut.is_none()
         {
             cut = Some(format!(
-                "boost de {} décalé : {} joue avant {}",
+                "{}'s boost delayed: {} plays before {}",
                 name(booster),
                 name(actor),
                 name(target)

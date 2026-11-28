@@ -43,7 +43,7 @@ impl Sheet {
     /// « stat inconnue : … (attendu : HP, ATK, …) ».
     pub fn unknown(name: &str) -> String {
         format!(
-            "stat inconnue : {name} (attendu : {})",
+            "unknown stat: {name} (expected: {})",
             Sheet::ALL.map(Sheet::name).join(", ")
         )
     }

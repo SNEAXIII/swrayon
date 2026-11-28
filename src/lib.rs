@@ -19,7 +19,7 @@ use report::Report;
 use skills::Skills;
 
 /// Les caches SWARFARM, dans le dossier du bestiaire.
-const CACHES: [&str; 3] = ["bestiary.json", "skills.json", "donjons.json"];
+const CACHES: [&str; 3] = ["bestiary.json", "skills.json", "dungeons.json"];
 
 /// Charge l'export, le bestiaire et les critères, calcule, puis écrit le rapport à côté du TOML :
 /// `resultat.json`, ou `resultat-actuel.json` si `current` (les runes en place, sans recherche,
@@ -65,13 +65,13 @@ pub fn compute(
         (report, assignments)
     };
     let out = criteria_path.with_file_name(if current {
-        "resultat-actuel.json"
+        "result-current.json"
     } else {
-        "resultat.json"
+        "result.json"
     });
     let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
     std::fs::write(&out, json)
-        .map_err(|e| format!("Impossible d'écrire {} : {e}", out.display()))?;
+        .map_err(|e| format!("Cannot write {}: {e}", out.display()))?;
     Ok((report, assignments, out, config.warnings))
 }
 
@@ -83,7 +83,7 @@ pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills, Dunge
     let skills = Skills::download()?;
     let dungeons = Dungeons::download(&names)?;
     std::fs::create_dir_all(dir)
-        .map_err(|e| format!("Impossible de créer {} : {e}", dir.display()))?;
+        .map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     bestiary.save(dir.join(CACHES[0]))?;
     skills.save(dir.join(CACHES[1]))?;
     dungeons.save(dir.join(CACHES[2]))?;
@@ -93,19 +93,19 @@ pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills, Dunge
 /// Le seul `.json` de `data/` hors les caches SWARFARM et les `resultat*.json`.
 pub fn default_export() -> Result<PathBuf, String> {
     let dir = std::fs::read_dir("data")
-        .map_err(|e| format!("Impossible de lire data/ ({e}) : précisez --export <fichier>"))?;
+        .map_err(|e| format!("Cannot read data/ ({e}): pass --export <file>"))?;
     let found: Vec<_> = dir
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| !CACHES.contains(&n) && !n.starts_with("resultat"))
+                .is_some_and(|n| !CACHES.contains(&n) && !n.starts_with("result"))
         })
         .collect();
     match &found[..] {
         [p] => Ok(p.clone()),
-        [] => Err("Aucun export .json dans data/ : précisez --export <fichier>".into()),
-        _ => Err("Plusieurs exports .json dans data/ : précisez --export <fichier>".into()),
+        [] => Err("No .json export in data/: pass --export <file>".into()),
+        _ => Err("Several .json exports in data/: pass --export <file>".into()),
     }
 }

@@ -79,7 +79,7 @@ pub struct Skills(pub Vec<Skill>);
 
 impl Skills {
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
-        load_json(path, "Cache des skills")
+        load_json(path, "Skill cache")
     }
 
     /// Parcourt toutes les pages de `/api/v2/skills/`.
@@ -295,14 +295,14 @@ impl Formula {
     pub fn parse(terms: &[Vec<Value>]) -> Result<Self, String> {
         let unreadable = || format!("formule illisible : {}", Value::from(terms.to_vec()));
         if terms.is_empty() {
-            return Err("pas de formule de dégâts".into());
+            return Err("no damage formula".into());
         }
         for token in terms.iter().flatten() {
             match token.as_str() {
-                Some("^") => return Err("formule non gérée : puissance (^)".into()),
-                Some("FIXED") => return Err("formule non gérée : dégâts fixes (FIXED)".into()),
+                Some("^") => return Err("unsupported formula: power (^)".into()),
+                Some("FIXED") => return Err("unsupported formula: fixed damage (FIXED)".into()),
                 Some(s) if Op::from_name(s).is_none() && Var::from_name(s).is_none() => {
-                    return Err(format!("formule non gérée : variable {s}"));
+                    return Err(format!("unsupported formula: variable {s}"));
                 }
                 _ => {}
             }
@@ -338,7 +338,7 @@ impl Formula {
                     Value::String(s) => {
                         let v = Var::from_name(s).ok_or_else(unreadable)?;
                         if v.is_monster_stat() && (op.is_decreasing() || group_op.is_decreasing()) {
-                            return Err(format!("formule non monotone : {s} après un - ou un /"));
+                            return Err(format!("non-monotone formula: {s} after a - or a /"));
                         }
                         Operand::Var(v)
                     }
