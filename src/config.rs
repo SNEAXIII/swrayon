@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::bestiary::{Bestiary, Lead};
 use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, Derived, DerivedCriteria};
 use crate::dungeons::{Dungeons, Summary};
-use crate::export::{Account, Monster, Stat};
+use crate::export::{Account, Monster, Rune, Stat};
 use crate::search::Criteria;
 use crate::skills::{Skills, Var};
 use crate::stats::{self, Fiche};
@@ -397,24 +397,6 @@ pub fn resolve(
         let skill = damage_skill(r, &monster, d, skills).map_err(ctx)?;
         d.skill = skill.as_ref().map(|(_, s)| s.clone());
         skill_slots.push(skill.map(|(slot, _)| slot));
-        // Un poids DMG devient le même poids sur CD et sur chaque stat du monstre de la formule :
-        // linéaire, donc aussi rapide que des poids écrits. Le min DMG reste exact.
-        if let Some(s) = &d.skill {
-            let w = std::mem::take(&mut d.weights[Derived::Dmg as usize]);
-            if w != 0.0 {
-                for v in s.formula.vars() {
-                    let f = match v {
-                        Var::Atk => Fiche::Atk,
-                        Var::Hp => Fiche::Hp,
-                        Var::Def => Fiche::Def,
-                        Var::Spd => Fiche::Spd,
-                        _ => continue,
-                    };
-                    criteria.weights[f] += w;
-                }
-                criteria.weights[Fiche::Cd] += w;
-            }
-        }
         d.combat_pct = [
             TOWER_PCT + GUILD_PCT,
             TOWER_PCT + ELEMENT_ATK_PCT + GUILD_PCT,
@@ -656,6 +638,12 @@ pub fn resolve(
     for t in &mut targets {
         let c = &mut t.criteria;
         c.derived.set_without(&t.monster, c.spd_bonus_pct);
+        let worn: Vec<_> = account
+            .runes
+            .iter()
+            .filter(|r| r.owner == Some(t.monster.unit_id))
+            .collect();
+        dmg_weights(c, &t.monster, &worn);
     }
 
     Ok(Config {
@@ -667,6 +655,37 @@ pub fn resolve(
         teams,
         warnings,
     })
+}
+
+/// Un poids `DMG` devient des poids de fiche : chaque stat pèse ce qu'un roll d'elle ajoute au
+/// `DMG` du build actuel, la plus utile prenant le poids entier. Un skill sur les PV max de la
+/// cible pondère donc surtout `CD`. Linéaire, donc aussi rapide que des poids écrits ; le min
+/// `DMG` reste exact.
+fn dmg_weights(c: &mut Criteria, m: &Monster, worn: &[&Rune]) {
+    let w = std::mem::take(&mut c.derived.weights[Derived::Dmg as usize]);
+    let dmg = |f: &stats::Stats| {
+        let speed = stats::ceil_speed(f[Fiche::Spd] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0);
+        c.derived.values(m, f, speed)[0]
+    };
+    let fiche = stats::fiche_stats(m, worn, None);
+    let v0 = dmg(&fiche);
+    if w == 0.0 || v0 <= 0.0 {
+        return;
+    }
+    let gains = [Fiche::Hp, Fiche::Atk, Fiche::Def, Fiche::Spd, Fiche::Cd].map(|f| {
+        let mut up = fiche;
+        up[f] += stats::ROLL[f]
+            * if f as usize <= Fiche::Def as usize {
+                m.base[f] / 100.0
+            } else {
+                1.0
+            };
+        (f, dmg(&up) / v0 - 1.0)
+    });
+    let best = gains.iter().map(|g| g.1).fold(0.0, f64::max);
+    for (f, g) in gains {
+        c.weights[f] += w * g / best;
+    }
 }
 
 /// Le skill de `DMG` d'un monstre et son slot, s'il a un minimum ou un poids `DMG` ou un

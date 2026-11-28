@@ -56,11 +56,13 @@ de PV% seul donne donc environ 1 roll d'E.HP. Avec `poids EHP = 1`, une rune PV%
 riche en DEF vaut plus qu'une rune DEF% sur un monstre sans PV : c'est la synergie que les poids
 séparés de PV et de DEF ne voient pas.
 
-**Exception, le poids `DMG`** : il devient le même poids sur `CD` et sur chaque stat du monstre de
-la formule du skill (`ATK`, `PV`, `DEF`, `SPD`). Un skill sur les PV max de la cible seuls ne
-pondère donc que `CD`. C'est linéaire, donc aussi rapide que des poids écrits ; le vrai produit
-ATK × CD n'est plus suivi par le score. Le **minimum** `DMG` reste exact, et le rapport affiche
-`DMG` dès qu'il y a un skill.
+**Exception, le poids `DMG`** : il devient des poids de fiche sur `ATK`, `PV`, `DEF`, `SPD` et
+`CD`, chacun selon ce qu'un roll de la stat ajoute au `DMG` du build actuel, contre la cible de
+l'équipe ; la stat la plus utile prend le poids `DMG` entier. Un skill sur l'ATK seule pondère
+ATK et CD presque pareil ; un skill sur les PV max de la cible (Luna, Shamann contre un géant)
+pondère surtout `CD`, sans oublier sa part d'ATK. C'est linéaire, donc aussi rapide que des
+poids écrits ; le score ne suit plus le produit ATK × CD loin du build actuel. Le **minimum**
+`DMG` reste exact, et le rapport affiche `DMG` dès qu'il y a un skill.
 
 ## Recherche
 
