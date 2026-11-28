@@ -490,3 +490,65 @@ target = { hp = 1000 }
     let b: config::CriteriaFile = toml::from_str(english).unwrap();
     assert_eq!(a, b);
 }
+
+/// En raid, les leads de toutes les équipes `raid` s'appliquent à tous leurs membres ; sans
+/// donjon, `cap_crit` vise 100 % moins le lead CR (cible neutre).
+#[test]
+fn raid_leads_apply_to_every_raid_team() {
+    let lead = |amount: f64, area: &str, element: Option<&str>| Lead {
+        stat: "Critical Rate".into(),
+        amount,
+        area: area.into(),
+        element: element.map(Into::into),
+    };
+    let bestiary = Bestiary(vec![
+        Entry {
+            com2us_id: 90003,
+            name: "Shamann".into(),
+            element: "Fire".into(),
+            lead: Some(lead(19.0, "General", None)),
+            image_filename: String::new(),
+        },
+        Entry {
+            com2us_id: 90004,
+            name: "Gourd".into(),
+            element: "Fire".into(),
+            lead: Some(lead(23.0, "Element", Some("Fire"))),
+            image_filename: String::new(),
+        },
+    ]);
+    let cr = |content: &str| {
+        let text = format!(
+            "[[monster]]
+name = \"Shamann\"
+priority = 1
+cap_crit = true
+[[monster]]
+name = \"Gourd\"
+priority = 2
+cap_crit = true
+[[team]]
+name = \"a\"
+content = \"{content}\"
+lead = \"Shamann\"
+members = [\"Shamann\"]
+[[team]]
+name = \"b\"
+content = \"{content}\"
+lead = \"Gourd\"
+members = [\"Gourd\"]
+"
+        );
+        let raw: config::CriteriaFile = toml::from_str(&text).unwrap();
+        let config = config::resolve(&raw, &derived_account(), &bestiary, None, None).unwrap();
+        config
+            .targets
+            .iter()
+            .map(|t| t.criteria.min[Sheet::Cr])
+            .collect::<Vec<_>>()
+    };
+    // Raid : 19 + 23 (les deux sont Feu) pour chacun.
+    assert_eq!(cr("raid"), [Some(58.0), Some(58.0)]);
+    // Hors raid : chacun son lead.
+    assert_eq!(cr("general"), [Some(81.0), Some(77.0)]);
+}

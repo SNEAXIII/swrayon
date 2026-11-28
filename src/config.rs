@@ -75,6 +75,9 @@ pub enum Content {
     #[default]
     #[serde(rename = "general")]
     General,
+    /// Rift Raid : les leads de toutes les équipes `raid` s'appliquent à tous leurs membres.
+    #[serde(rename = "raid")]
+    Raid,
 }
 
 #[derive(Debug, Clone)]
@@ -468,6 +471,19 @@ pub fn resolve(
     let mut team_of: Vec<Option<usize>> = vec![None; targets.len()];
     // Lead CR reçu par chaque `[[monstre]]`, pour `cap_crit`.
     let mut lead_cr = vec![0.0; targets.len()];
+    // Membres de toutes les équipes `raid` : chaque lead de raid s'applique à eux tous. Un nom
+    // inconnu est signalé par la boucle des équipes.
+    let raid_members: Vec<usize> = raw
+        .teams
+        .iter()
+        .filter(|t| t.content == Content::Raid)
+        .flat_map(|t| &t.members)
+        .filter_map(|name| {
+            raw.monsters
+                .iter()
+                .position(|m| m.name.eq_ignore_ascii_case(name.trim()))
+        })
+        .collect();
     let mut speed_tunes = Vec::new();
     let mut teams = Vec::with_capacity(raw.teams.len());
     // Le donjon de chaque équipe, résumé.
@@ -525,7 +541,12 @@ pub fn resolve(
         if let Some(l) = lead {
             let lead_monster = &targets[l].monster;
             if let Some(skill) = bestiary.lead(lead_monster.master_id) {
-                for &i in &members {
+                let led = if r.content == Content::Raid {
+                    &raid_members
+                } else {
+                    &members
+                };
+                for &i in led {
                     let element = targets[i].monster.element;
                     let pct = |f| lead_pct(skill, r.content, element, f);
                     let c = &mut targets[i].criteria;
@@ -539,7 +560,7 @@ pub fn resolve(
                         *p += pct(f);
                     }
                     c.derived.cd_points += pct(Sheet::Cd);
-                    lead_cr[i] = pct(Sheet::Cr);
+                    lead_cr[i] += pct(Sheet::Cr);
                 }
             }
         }
@@ -652,11 +673,18 @@ pub fn resolve(
             ));
         }
         match summary {
-            None if r.cap_acc || r.cap_crit => warnings.push(format!(
-                "{}: cap_acc and cap_crit need a [[team]] with a dungeon: no effect",
-                r.name
-            )),
-            None => {}
+            None => {
+                // Sans donjon (raid, arène…) : crit contre une cible neutre, lead CR seul.
+                if r.cap_crit {
+                    cap_stat(c, Sheet::Cr, (100.0 - lead_cr[i]).max(0.0));
+                }
+                if r.cap_acc {
+                    warnings.push(format!(
+                        "{}: cap_acc needs a [[team]] with a dungeon (enemy RES): no effect",
+                        r.name
+                    ));
+                }
+            }
             Some(s) => {
                 // Les ennemis visés : le boss seul, ou tous ceux du donjon.
                 let (max_res, elements) = if r.cap_boss {

@@ -24,7 +24,7 @@
 | debuffer | slot 2 SPD | `SPD = 2, EHP = 1` | `cap_acc` si le joueur dit oui (question posée, oui recommandé) |
 | healer | slot 2 SPD | `EHP = 2, SPD = 1` | — |
 | booster | slot 2 SPD | `SPD = 3, EHP = 1` | — |
-| filler | `trash_speed` (négligé) | — | — |
+| filler | `trash` (négligé, aucune stat) | — | — |
 
 Une stat cappée ne s'écrit jamais à la main : pas de `CR` en `min` ou en `weights` avec
 `cap_crit`, pas d'`ACC` avec `cap_acc` (le cap pose le minimum et un poids plafonné).

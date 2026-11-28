@@ -21,8 +21,9 @@ Decisions behind this skill: `docs/skill-ajout-equipe.md`.
 
 One `AskUserQuestion` round, a recommendation on each question:
 
-- **Content**: `dungeon` (default), `arena`, `guild` or `general`. It decides which lead
-  applies.
+- **Content**: `dungeon` (default), `arena`, `guild`, `general` or `raid`. It decides which
+  lead applies. In `raid`, the leads of every `raid` team apply to every raid member (Rift Raid),
+  and `cap_crit` aims at 100 % minus the lead CR (neutral boss, no dungeon needed).
 - **Dungeon** (dungeon content only): the exact floor name from `data/dungeons.json`
   (`"Giant's Keep B12"`, `"Necropolis B12"`, `"Dragon's Lair B12"`…). If the file is missing,
   tell the user to click "Update the bestiary" in the GUI or run `cargo bestiary`. The dungeon
@@ -52,11 +53,12 @@ Each role sets these criteria by default:
 | debuffer | `slot2 = ["SPD"]` | `SPD = 2, EHP = 1` | `cap_acc = true` if the user says yes |
 | healer | `slot2 = ["SPD"]` | `EHP = 2, SPD = 1` | — |
 | booster | `slot2 = ["SPD"]` | `SPD = 3, EHP = 1` | — |
-| filler | `phenotype = "trash_speed"` | — | — |
+| filler | `phenotype = "trash"` | — (no stat at all) | — |
 
 - **Nukers and swift nukers always get `cap_crit = true`**, without asking: the CR for 100 %
   crit against every enemy of the dungeon (lead CR and +15 with element advantage on all of
   them counted). Drop it only if the user asks.
+- **Fillers get nothing**: `phenotype = "trash"`, no `min`, no `weights`, no cap.
 - **Ask each debuffer** whether to cap its accuracy (recommended: yes). Yes writes
   `cap_acc = true`: ACC = max enemy RES − 15 (55 in GB12 and Necro B12).
 - With a cap set, offer `cap_boss = true` when the user only cares about the boss (the boss's

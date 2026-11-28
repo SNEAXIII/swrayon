@@ -92,6 +92,7 @@ fn editor<'a>(
                     Content::Arena,
                     Content::Guild,
                     Content::General,
+                    Content::Raid,
                 ] {
                     ui.selectable_value(&mut t.content, c, content_text(c));
                 }
@@ -368,5 +369,6 @@ fn content_text(c: Content) -> &'static str {
         Content::Arena => "arena",
         Content::Guild => "guild",
         Content::General => "general",
+        Content::Raid => "raid",
     }
 }
