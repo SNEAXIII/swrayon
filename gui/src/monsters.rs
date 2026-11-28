@@ -347,6 +347,8 @@ fn editor(
             ui.checkbox(&mut m.cap_crit, "Capper le crit").on_hover_text(
                 "CR min pour 100 % contre tous les ennemis du donjon (lead CR, +15 si avantage                  d'élément sur tous) ; poids CR ignoré",
             );
+            ui.checkbox(&mut m.cap_boss, "Boss seulement")
+                .on_hover_text("Les deux caps visent le boss au lieu du pire ennemi du donjon");
         });
         ui.end_row();
         ui.label("Skill pour DMG :");

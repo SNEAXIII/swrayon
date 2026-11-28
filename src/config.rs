@@ -248,6 +248,9 @@ pub struct MonsterEntry {
     /// poids CR à 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cap_crit: bool,
+    /// `cap_acc` et `cap_crit` sur le boss seul au lieu du pire ennemi du donjon.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cap_boss: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sets: Vec<Vec<String>>,
     /// Absent : celles du phénotype, ou toutes. `Some(vide)` (toutes) s'écrit, car il l'emporte
@@ -634,8 +637,14 @@ pub fn resolve(
             )),
             None => {}
             Some(s) => {
+                // Les ennemis visés : le boss seul, ou tous ceux du donjon.
+                let (max_res, elements) = if r.cap_boss {
+                    (s.boss.res, std::slice::from_ref(&s.boss.element))
+                } else {
+                    (s.max_res, &s.elements[..])
+                };
                 if r.cap_acc {
-                    let res = f64::from(s.max_res);
+                    let res = f64::from(max_res);
                     raise_min(&mut c.min[Fiche::Acc], (res - 15.0).max(0.0));
                     c.weights[Fiche::Acc] = 0.0;
                     c.derived.boss_res = Some(res);
@@ -643,7 +652,7 @@ pub fn resolve(
                 if r.cap_crit {
                     // Le pire ennemi : +15 seulement avec l'avantage sur tous ; le désavantage
                     // n'est pas compté. Cristaux et tours (Pure, neutres pour tous) ne comptent pas.
-                    let mut elements = s.elements.iter().filter(|e| *e != "Pure").peekable();
+                    let mut elements = elements.iter().filter(|e| *e != "Pure").peekable();
                     let advantage = elements.peek().is_some()
                         && elements.all(|e| has_advantage(t.monster.element, e));
                     let bonus = lead_cr[i] + if advantage { 15.0 } else { 0.0 };

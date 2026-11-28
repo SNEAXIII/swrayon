@@ -332,6 +332,26 @@ membres = [\"Shamann\"]
         Some(100.0)
     );
 
+    // Boss seul : sa RES (69) et son élément ; le Golem Eau ne compte plus.
+    let raw_boss: config::CriteriaFile = toml::from_str(&format!(
+        "{monster}cap_boss = true
+{team}"
+    ))
+    .unwrap();
+    let c = config::resolve(
+        &raw_boss,
+        &derived_account(),
+        &derived_bestiary(),
+        Some(&skills),
+        Some(&dungeons),
+    )
+    .unwrap()
+    .targets
+    .remove(0)
+    .criteria;
+    assert_eq!(c.min[Fiche::Acc], Some(54.0));
+    assert_eq!(c.min[Fiche::Cr], Some(85.0));
+
     // Sans donjon d'équipe : avertissement, aucun minimum posé.
     let config = resolve_derived(monster).unwrap();
     assert_eq!(config.targets[0].criteria.min[Fiche::Acc], None);

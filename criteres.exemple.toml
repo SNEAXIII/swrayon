@@ -53,6 +53,7 @@ priorite = 1                 # 1 se sert en premier (obligatoire en runage "opti
 # cap_acc = true             # min ACC = RES max des ennemis − 15 (55 en GB12), poids ACC ignoré
 # cap_crit = true            # min CR pour 100 % : 100 − lead CR − 15 si avantage sur tous les
 #                            #   ennemis (le désavantage n'est pas compté), poids CR ignoré
+# cap_boss = true            # les deux caps visent le boss seul au lieu du pire ennemi
 # Combinaisons de sets acceptées (une seule suffit). Vide ou absent = sets libres.
 sets = [["Violent", "Will"], ["Swift", "Will"]]
 slot2 = ["SPD"]              # absent = toutes les main stats

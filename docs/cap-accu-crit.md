@@ -12,7 +12,7 @@
 | Forme | ★ deux cases par monstre (`cap_acc`, `cap_crit` dans `[[monstre]]`, cases dans l'onglet Monstres). Phénotype + options, sans bouton |
 | Effet | ★ minimum de la stat = valeur cappée (le plus haut des deux si un minimum est déjà écrit) ; poids de la stat mis à 0, car au-delà du cap elle ne sert plus |
 | Donjon | ★ ceux des équipes du monstre qui ont un `donjon`. Plusieurs : le pire. Aucun : avertissement, option sans effet |
-| Ennemi visé | ★ le pire de **tous** les ennemis de toutes les vagues, pas seulement trash / mini-boss / boss |
+| Ennemi visé | ★ le pire de **tous** les ennemis de toutes les vagues ; option `cap_boss` (case « Boss seulement ») : le boss seul, sa RES et son élément |
 | Accu | ★ ACC min = RES max des ennemis − 15 (résistance = max(RES − ACC, 15 %)). GB12 et Necro B12 : RES 70 → ACC 55 |
 | Crit | ★ CR min = 100 − lead CR de l'équipe − bonus d'élément |
 | Bonus d'élément | ★ +15 seulement si le monstre a l'avantage sur **tous** les ennemis, sinon 0. Le désavantage (−15) n'est pas compté : on n'envoie pas un nuker désavantagé. Les ennemis Pure (cristaux, tours), neutres pour tous, sont ignorés : Lumière en Necro B12 → 85 |
