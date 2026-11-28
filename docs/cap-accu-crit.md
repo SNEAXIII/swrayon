@@ -32,6 +32,23 @@ boss. Un ancien `donjons.json` sans l'élément des ennemis donne un bonus de 0 
 - SWARFARM ne donne aucune résistance au crit pour les ennemis de donjon : son `crit_bonus` est le
   crit de l'ennemi, pas une défense.
 
+## Ce que disent Gemini et Grok (2026-11-28)
+
+Réponses aux prompts ci-dessous, non vérifiées en jeu :
+
+| Point | Gemini | Grok | swrayon |
+|---|---|---|---|
+| Avantage / désavantage | CR +15 / −15, glancing 50 % à −30 %, crushing +30 % | pareil | ★ conforme |
+| Lumière ↔ Ténèbres | avantage mutuel | pareil | ★ conforme |
+| Ennemis Pure | neutres : ni bonus ni malus | pareil | ★ conforme : un ennemi Pure annule le +15 |
+| Résistance | max(RES − ACC, 15) | pareil | ★ conforme |
+| Lead CR | points ajoutés au CR ; General, Dungeon et Element en donjon, pas Arena ni Guild | pareil | ★ conforme |
+| RES des boss B12 (GB, Necro) | 50 depuis la refonte « Reloaded » | ~60 | SWARFARM : 69–70. **Désaccord** : les deux IA se contredisent aussi entre elles |
+| Spiritual Realm | le boss divise le CR des attaquants par 2 | « réduit le CR » | non géré : `cap_crit` y est faux |
+
+À faire si besoin : une RES écrite à la main dans la `cible` de l'équipe pour passer outre
+SWARFARM, et refuser ou corriger `cap_crit` en Spiritual Realm.
+
 ## Pistes non retenues (pour plus tard)
 
 - `cap_res` : RES pour résister aux debuffs des ennemis, depuis leur `accuracy_bonus` SWARFARM.
