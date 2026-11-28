@@ -49,14 +49,18 @@ Each role sets these criteria by default:
 |---|---|---|---|
 | nuker | `phenotype = "nuker"` | `DMG = 3` | `cap_crit = true` |
 | swift nuker | `phenotype = "swift_nuker"` | `DMG = 3, SPD = 1` | `cap_crit = true` |
-| debuffer | `slot2 = ["SPD"]` | `SPD = 2, EHP = 1` | `cap_acc = true` |
+| debuffer | `slot2 = ["SPD"]` | `SPD = 2, EHP = 1` | `cap_acc = true` if the user says yes |
 | healer | `slot2 = ["SPD"]` | `EHP = 2, SPD = 1` | — |
 | booster | `slot2 = ["SPD"]` | `SPD = 3, EHP = 1` | — |
 | filler | `phenotype = "trash_speed"` | — | — |
 
-- `cap_crit` gives the CR for 100 % crit against every enemy of the dungeon (lead CR and +15
-  with element advantage on all of them counted); `cap_acc` gives ACC = max enemy RES − 15.
-  Offer `cap_boss = true` when the user only cares about the boss.
+- **Nukers and swift nukers always get `cap_crit = true`**, without asking: the CR for 100 %
+  crit against every enemy of the dungeon (lead CR and +15 with element advantage on all of
+  them counted). Drop it only if the user asks.
+- **Ask each debuffer** whether to cap its accuracy (recommended: yes). Yes writes
+  `cap_acc = true`: ACC = max enemy RES − 15 (55 in GB12 and Necro B12).
+- With a cap set, offer `cap_boss = true` when the user only cares about the boss (the boss's
+  RES and element instead of the worst enemy's).
 - `DMG` needs a damage skill: if the run says "DMG without a supported damage skill", ask which
   skill slot hits (`skill = 3`) or drop `DMG` for `ATK = 1, CD = 1`.
 - Sets: ask once for the whole team ("sets per monster? empty = free"), e.g. `[["Rage"]]`,

@@ -19,9 +19,9 @@
 
 | Rôle | phenotype / slot 2 | poids | caps |
 |---|---|---|---|
-| nuker | `nuker` | `DMG = 3` | `cap_crit` |
-| swift nuker | `swift_nuker` | `DMG = 3, SPD = 1` | `cap_crit` |
-| debuffer | slot 2 SPD | `SPD = 2, EHP = 1` | `cap_acc` |
+| nuker | `nuker` | `DMG = 3` | `cap_crit` d'office |
+| swift nuker | `swift_nuker` | `DMG = 3, SPD = 1` | `cap_crit` d'office |
+| debuffer | slot 2 SPD | `SPD = 2, EHP = 1` | `cap_acc` si le joueur dit oui (question posée, oui recommandé) |
 | healer | slot 2 SPD | `EHP = 2, SPD = 1` | — |
 | booster | slot 2 SPD | `SPD = 3, EHP = 1` | — |
 | filler | `trash_speed` (négligé) | — | — |
