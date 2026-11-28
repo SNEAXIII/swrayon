@@ -304,7 +304,12 @@ membres = [\"Shamann\"]
     let c = &config.targets[0].criteria;
     assert_eq!(c.min[Fiche::Acc], Some(55.0));
     assert_eq!(c.min[Fiche::Cr], Some(100.0));
-    assert_eq!((c.weights[Fiche::Acc], c.weights[Fiche::Cr]), (0.0, 0.0));
+    // Poids gardés, plafonnés au cap : au-delà, ACC et CR ne rapportent plus rien.
+    assert_eq!((c.weights[Fiche::Acc], c.weights[Fiche::Cr]), (2.0, 1.0));
+    assert_eq!(
+        (c.score_cap[Fiche::Acc], c.score_cap[Fiche::Cr]),
+        (Some(55.0), Some(100.0))
+    );
     assert_eq!(c.weights[Fiche::Atk], 1.0);
     assert_eq!(c.derived.boss_res, Some(70.0));
 

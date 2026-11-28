@@ -46,6 +46,9 @@ pub struct Criteria {
     pub min: [Option<f64>; 8],
     pub max: [Option<f64>; 8],
     pub weights: Stats,
+    /// Plafond de score par stat de fiche (CR, ACC, RES) : au-delà, un poids positif ne
+    /// rapporte plus rien. Ce n'est pas un maximum : le build reste permis. `None` = sans plafond.
+    pub score_cap: [Option<f64>; 8],
     /// Bonus de vitesse en pourcent de la base : bonus du compte plus lead (15 + 24 = 39).
     pub spd_bonus_pct: f64,
     /// `DMG`, `EHP` et `EHP_D` : vide par défaut.
@@ -157,10 +160,11 @@ const J: usize = INTANGIBLE as usize;
 /// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur
 /// objectif parmi les sets qui respectent les combinaisons demandées.
 pub fn joker(m: &Monster, runes: &[&Rune], c: &Criteria) -> Option<u8> {
-    if c.derived.is_empty() {
+    if c.derived.is_empty() && c.score_cap.iter().all(Option::is_none) {
         return stats::best_joker(m, runes, &c.sets, |s| stats::score_gain(m, s, &c.weights));
     }
-    // Le terme dérivé dépend de toute la fiche : runes sans bonus de set, plus ceux du choix.
+    // Terme dérivé et plafonds dépendent de toute la fiche : runes sans bonus de set, plus ceux
+    // du choix.
     let mut bare = stats::fiche_stats(m, &[], None);
     for r in runes {
         for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
@@ -169,14 +173,21 @@ pub fn joker(m: &Monster, runes: &[&Rune], c: &Criteria) -> Option<u8> {
     }
     stats::best_joker(m, runes, &c.sets, |s| {
         let fiche: Stats = std::array::from_fn(|i| bare[i] + s[i]);
-        stats::score_gain(m, s, &c.weights) + derived_score(m, &fiche, c)
+        stats::score_gain(m, s, &c.weights) - over_cap(m, &fiche, c) + derived_score(m, &fiche, c)
     })
 }
 
-/// L'objectif d'une fiche : `stats::score` sur les poids, plus `DerivedCriteria::score` sur les
-/// stats dérivées à la vitesse de combat de la fiche.
+/// Ce que les plafonds de score retirent à une fiche : poids positif × dépassement, en rolls.
+fn over_cap(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
+    let excess: Stats =
+        std::array::from_fn(|i| c.score_cap[i].map_or(0.0, |cap| (fiche[i] - cap).max(0.0)));
+    stats::score_gain(m, &excess, &c.weights.map(|w| w.max(0.0)))
+}
+
+/// L'objectif d'une fiche : `stats::score` sur les poids moins ce qui dépasse les plafonds de
+/// score, plus `DerivedCriteria::score` sur les stats dérivées à la vitesse de combat de la fiche.
 pub fn objective(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
-    let linear = stats::score(m, fiche, &c.weights);
+    let linear = stats::score(m, fiche, &c.weights) - over_cap(m, fiche, c);
     if c.derived.is_empty() {
         linear
     } else {
@@ -224,11 +235,21 @@ pub fn any_build(
     let (lo, hi, shift, crossed) = limits(m, criteria);
     let score_of = |s: &Stats| stats::score_gain(m, s, &criteria.weights);
     let derived = DerivedTerm::new(m, criteria, &shift);
-    let found = Problem::new(m, pool, criteria, &score_of, lo, hi, true, derived)
-        .ok()
-        .filter(|_| !crossed)
-        // `stop` sous tout objectif : le premier build arrête la recherche.
-        .and_then(|p| p.solve(f64::MIN, None, &mut info));
+    let found = Problem::new(
+        m,
+        pool,
+        criteria,
+        &score_of,
+        lo,
+        hi,
+        true,
+        derived,
+        &criteria.score_cap,
+    )
+    .ok()
+    .filter(|_| !crossed)
+    // `stop` sous tout objectif : le premier build arrête la recherche.
+    .and_then(|p| p.solve(f64::MIN, None, &mut info));
     info.elapsed = clock.elapsed();
     let build = found.map(|(_, idx)| {
         let mut runes = idx.map(|i| pool[i]);
@@ -262,9 +283,19 @@ impl Builds {
         let (lo, hi, shift, crossed) = limits(m, criteria);
         let score_of = |s: &Stats| stats::score_gain(m, s, &criteria.weights);
         let derived = DerivedTerm::new(m, criteria, &shift);
-        let problem = Problem::new(m, pool, criteria, &score_of, lo, hi, false, derived)
-            .ok()
-            .filter(|_| !crossed);
+        let problem = Problem::new(
+            m,
+            pool,
+            criteria,
+            &score_of,
+            lo,
+            hi,
+            false,
+            derived,
+            &criteria.score_cap,
+        )
+        .ok()
+        .filter(|_| !crossed);
         let mut stats = SearchStats::default();
         if let Some(p) = &problem {
             stats.candidates = p.candidates.clone();
@@ -374,6 +405,7 @@ fn search(
         hi.clone(),
         true,
         derived.clone(),
+        &criteria.score_cap,
     );
     let found = main.map(|p| {
         info.candidates = p.candidates.clone();
@@ -417,7 +449,17 @@ fn search(
                 // Une stat dérivée n'a pas de maximum : la relance va jusqu'au bout.
                 let term = derived.clone().map(|d| d.only(i - 8));
                 let none = |_: &Stats| 0.0;
-                let p = Problem::new(m, pool, criteria, &none, vec![], hi.clone(), true, term);
+                let p = Problem::new(
+                    m,
+                    pool,
+                    criteria,
+                    &none,
+                    vec![],
+                    hi.clone(),
+                    true,
+                    term,
+                    &[None; 8],
+                );
                 let (value, _) = p.ok()?.solve(f64::INFINITY, None, &mut sub)?;
                 return Some((value, sub));
             }
@@ -434,7 +476,17 @@ fn search(
                         v - EPS
                     }
                 });
-            let p = Problem::new(m, pool, criteria, &stat_of, vec![], hi.clone(), true, None);
+            let p = Problem::new(
+                m,
+                pool,
+                criteria,
+                &stat_of,
+                vec![],
+                hi.clone(),
+                true,
+                None,
+                &[None; 8],
+            );
             let (value, _) = p.ok()?.solve(stop, None, &mut sub)?;
             Some((value, sub))
         })
@@ -685,6 +737,9 @@ struct Problem {
     /// L'objectif est linéaire : sa pente par stat, et le plafond `hi` de chaque stat.
     grad: Stats,
     cap: Stats,
+    /// Plafonds de score en écart à la fiche sans runes (infini sans plafond) : l'objectif
+    /// d'une stat de pente positive s'arrête là.
+    score_cap: Stats,
     /// Énumération : runes du pool (par index) écartées en cours de route (`Builds::ban`).
     banned: Vec<bool>,
     /// Terme dérivé de l'objectif et minimums dérivés ; `None` sans critère dérivé.
@@ -792,6 +847,7 @@ impl Problem {
         hi: Vec<(usize, f64)>,
         dominance: bool,
         derived: Option<DerivedTerm>,
+        score_cap: &[Option<f64>; 8],
     ) -> Result<Self, String> {
         let mut pieces = [2u8; 256];
         for &(id, _, p) in stats::SETS {
@@ -880,12 +936,32 @@ impl Problem {
                 )
             }
         };
+        // Plafonds de score : au-delà, une stat ne compte plus. Une rune ne domine alors une autre
+        // que si elle a autant de ces stats et un objectif au moins égal sans elles.
+        let fiche0 = stats::fiche_stats(m, &[], None);
+        let unit = |i: usize| {
+            let mut e = [0.0; 8];
+            e[i] = 1.0;
+            obj(&e)
+        };
+        let score_cap: Stats = std::array::from_fn(|i| match score_cap[i] {
+            Some(v) if unit(i) > 0.0 => v - fiche0[i],
+            _ => f64::INFINITY,
+        });
+        let capped_grad: Vec<(usize, f64)> = (0..8)
+            .filter(|&i| score_cap[i].is_finite())
+            .map(|i| (i, unit(i)))
+            .collect();
+        let up: Vec<(usize, f64)> = up
+            .into_iter()
+            .chain(capped_grad.iter().map(|&(i, _)| (i, 0.0)))
+            .collect();
         let candidates: Vec<(usize, usize)> = by_slot
             .iter_mut()
             .map(|cands| {
                 let before = cands.len();
                 if dominance {
-                    *cands = undominated(std::mem::take(cands), &up, &down);
+                    *cands = undominated(std::mem::take(cands), &up, &down, &capped_grad);
                 }
                 (before, cands.len())
             })
@@ -991,6 +1067,7 @@ impl Problem {
             hi,
             grad,
             cap,
+            score_cap,
             derived: None,
         };
         if let Some(d) = derived {
@@ -1322,7 +1399,9 @@ impl Problem {
                 let g = self.grad[i];
                 let now = partial[i] + c.stats[i];
                 if g > 0.0 {
-                    g * (now + self.suf_max[k + 1][i] + set_ub[i]).min(self.cap[i])
+                    g * (now + self.suf_max[k + 1][i] + set_ub[i])
+                        .min(self.cap[i])
+                        .min(self.score_cap[i])
                 } else {
                     // Les bonus de set ne baissent jamais une stat.
                     g * (now + self.suf_min[k + 1][i])
@@ -1445,6 +1524,11 @@ impl Problem {
                 }
             }
         }
+        for i in 0..8 {
+            if fiche[i] > self.score_cap[i] {
+                total -= self.grad[i] * (fiche[i] - self.score_cap[i]);
+            }
+        }
         if let Some(d) = &self.derived {
             let values = d.values(&fiche);
             total += d.score(&values, &values);
@@ -1538,17 +1622,24 @@ impl Problem {
 const SPLIT: usize = 1 << 14;
 
 /// Les candidats (triés par objectif décroissant) qu'aucun candidat placé avant eux, du même
-/// set, ne domine : objectif au moins égal, au moins autant sur chaque stat de `lo`, au plus
-/// autant sur chaque stat de `hi`. Un build qui utilise un candidat dominé marche aussi bien
+/// set, ne domine : objectif au moins égal (hors stats plafonnées, `capped`), au moins autant sur
+/// chaque stat de `lo`, au plus autant sur chaque stat de `hi`. Un build qui utilise un candidat dominé marche aussi bien
 /// avec son dominant : même set (Intangible à part, donc), même Intangible choisi (sans terme
 /// dérivé ; voir le ponytail de `Problem::new`), objectif et contraintes au moins aussi bons, et
 /// il passe avant dans l'ordre d'exploration.
-fn undominated(cands: Vec<Cand>, lo: &[(usize, f64)], hi: &[(usize, f64)]) -> Vec<Cand> {
+fn undominated(
+    cands: Vec<Cand>,
+    lo: &[(usize, f64)],
+    hi: &[(usize, f64)],
+    capped: &[(usize, f64)],
+) -> Vec<Cand> {
+    // L'objectif sans les stats plafonnées (pente, stat) : elles sont comparées à part, dans `lo`.
+    let free = |c: &Cand| c.value - capped.iter().map(|&(i, g)| g * c.stats[i]).sum::<f64>();
     let mut kept: Vec<Cand> = Vec::with_capacity(cands.len());
     for c in cands {
         let dominated = kept.iter().any(|b| {
             b.set == c.set
-                && b.value >= c.value
+                && free(b) >= free(&c)
                 && lo.iter().all(|&(i, _)| b.stats[i] >= c.stats[i])
                 && hi.iter().all(|&(i, _)| b.stats[i] <= c.stats[i])
         });

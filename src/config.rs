@@ -645,8 +645,7 @@ pub fn resolve(
                 };
                 if r.cap_acc {
                     let res = f64::from(max_res);
-                    raise_min(&mut c.min[Fiche::Acc], (res - 15.0).max(0.0));
-                    c.weights[Fiche::Acc] = 0.0;
+                    cap_stat(c, Fiche::Acc, (res - 15.0).max(0.0));
                     c.derived.boss_res = Some(res);
                 }
                 if r.cap_crit {
@@ -656,8 +655,7 @@ pub fn resolve(
                     let advantage = elements.peek().is_some()
                         && elements.all(|e| has_advantage(t.monster.element, e));
                     let bonus = lead_cr[i] + if advantage { 15.0 } else { 0.0 };
-                    raise_min(&mut c.min[Fiche::Cr], (100.0 - bonus).max(0.0));
-                    c.weights[Fiche::Cr] = 0.0;
+                    cap_stat(c, Fiche::Cr, (100.0 - bonus).max(0.0));
                 }
             }
         }
@@ -776,6 +774,27 @@ pub fn tighten_max(c: &mut Criteria, v: f64) {
     c.max[Fiche::Spd] = Some(c.max[Fiche::Spd].map_or(v, |m| m.min(v)));
 }
 
+/// CR et RES ne servent plus au-delà de 100, ni l'ACC au-delà de 85 (une cible résiste toujours
+/// à 15 %, et sa RES ne dépasse pas 100) : leur poids s'arrête là.
+const DEFAULT_SCORE_CAP: [Option<f64>; 8] = {
+    let mut cap = [None; 8];
+    cap[Fiche::Cr as usize] = Some(100.0);
+    cap[Fiche::Res as usize] = Some(100.0);
+    cap[Fiche::Acc as usize] = Some(85.0);
+    cap
+};
+
+/// Le cap d'une stat (`cap_acc`, `cap_crit`) : minimum, plafond de score, et un poids s'il n'y
+/// en a pas. Le minimum force le cap, donc le poids plafonné ne change pas le build retenu ; il
+/// fait seulement essayer d'abord les runes qui portent la stat.
+fn cap_stat(c: &mut Criteria, f: Fiche, v: f64) {
+    raise_min(&mut c.min[f], v);
+    c.score_cap[f] = Some(c.min[f].unwrap_or(v));
+    if c.weights[f] <= 0.0 {
+        c.weights[f] = 1.0;
+    }
+}
+
 fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
     if r.ticks_max == Some(0) {
         return Err("ticks_max doit valoir au moins 1".into());
@@ -857,6 +876,7 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
         min,
         max,
         weights: weights.map(|w| w.unwrap_or(0.0)),
+        score_cap: DEFAULT_SCORE_CAP,
         spd_bonus_pct: 0.0,
         derived: DerivedCriteria {
             min: derived_min,

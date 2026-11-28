@@ -6,14 +6,13 @@ mode = "priorite"
 nom = "Teshar"
 priorite = 1
 phenotype = "nuker"
+cap_crit = true
 sets = [["Rage", "Blade"], ["Fatal", "Blade"]]
 
 [monstre.min]
-CR = 67.0
 EHP = 55000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 SPD = 1.0
 
@@ -21,28 +20,26 @@ SPD = 1.0
 nom = "Astar"
 priorite = 2
 phenotype = "nuker"
+cap_crit = true
 sets = [["Vampire"]]
 
 [monstre.min]
-CR = 100.0
 EHP = 80000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 
 [[monstre]]
 nom = "Luna"
 priorite = 3
 phenotype = "nuker"
+cap_crit = true
 sets = [["Rage"]]
 
 [monstre.min]
-CR = 67.0
 EHP = 70000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 SPD = 1.0
 
@@ -51,14 +48,13 @@ nom = "Abigail"
 priorite = 4
 phenotype = "swift_nuker"
 cap_acc = true
+cap_crit = true
 sets = [["Violent"]]
 
 [monstre.min]
-CR = 100.0
 EHP = 75000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 SPD = 1.0
 
@@ -66,57 +62,53 @@ SPD = 1.0
 nom = "Homunculus(Attack)"
 priorite = 5
 phenotype = "nuker"
+cap_crit = true
 sets = [["Rage"]]
 
 [monstre.min]
-CR = 67.0
 EHP = 70000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 
 [[monstre]]
 nom = "Raoq"
 priorite = 6
 phenotype = "nuker"
+cap_crit = true
 sets = [["Rage"]]
 
 [monstre.min]
-CR = 100.0
 EHP = 75000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 
 [[monstre]]
 nom = "Prilea"
 priorite = 7
 phenotype = "nuker"
+cap_crit = true
 sets = [["Rage"], ["Fatal"]]
 
 [monstre.min]
-CR = 67.0
 EHP = 50000.0
 
 [monstre.poids]
-CR = 1.0
-DMG = 2.0
+DMG = 3.0
 SPD = 1.0
 
 [[monstre]]
 nom = "Shamann"
 priorite = 8
 phenotype = "nuker"
+cap_crit = true
 sets = [["Rage"]]
 
 [monstre.min]
-CR = 95.0
 EHP = 120000.0
 
 [monstre.poids]
-CR = 1.0
 DMG = 3.0
 
 [[monstre]]

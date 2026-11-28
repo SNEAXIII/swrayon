@@ -10,7 +10,7 @@
 | Question | Choix |
 |---|---|
 | Forme | ★ deux cases par monstre (`cap_acc`, `cap_crit` dans `[[monstre]]`, cases dans l'onglet Monstres). Phénotype + options, sans bouton |
-| Effet | ★ minimum de la stat = valeur cappée (le plus haut des deux si un minimum est déjà écrit) ; poids de la stat mis à 0, car au-delà du cap elle ne sert plus |
+| Effet | ★ minimum de la stat = valeur cappée (le plus haut des deux si un minimum est déjà écrit) ; **poids plafonné** au cap (poids 1 s'il n'y en a pas) : au-delà, la stat ne rapporte plus rien. Le minimum force déjà le cap, donc le build retenu est le même qu'avec un poids nul, mais les runes qui portent la stat sont essayées plus tôt : teshar-astar 45 → 36,5 s, même résultat |
 | Donjon | ★ ceux des équipes du monstre qui ont un `donjon`. Plusieurs : le pire. Aucun : avertissement, option sans effet |
 | Ennemi visé | ★ le pire de **tous** les ennemis de toutes les vagues ; option `cap_boss` (case « Boss seulement ») : le boss seul, sa RES et son élément |
 | Accu | ★ ACC min = RES max des ennemis − 15 (résistance = max(RES − ACC, 15 %)). GB12 et Necro B12 : RES 70 → ACC 55 |

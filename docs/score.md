@@ -25,6 +25,10 @@ légendaire 6★.
 poids. `DMG`, `EHP` et `EHP_D` prennent aussi un poids, avec 1 roll = +8 % de leur valeur sans
 runes ([fiche](ehp-degats.md)). Toutes les autres comptent **zéro**, quelle que soit leur valeur.
 
+**Plafonds de score** : CR et RES ne rapportent plus rien au-delà de 100, ni l'ACC au-delà de 85
+(une cible résiste toujours à 15 %). `cap_acc` et `cap_crit` abaissent ce plafond au cap du
+donjon. Ce n'est pas un maximum : un build au-dessus reste permis, son excédent ne compte pas.
+
 **Efficacité** affichée : le score du build divisé par le score maximum théorique, c'est-à-dire
 6 runes dont toutes les substats seraient des rolls max sur les stats pondérées. C'est un repère pour
 toi, pas une variable de la recherche.
