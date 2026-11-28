@@ -16,7 +16,6 @@ use swrayon::skills::Skills;
 
 const BESTIARY: &str = "data/bestiary.json";
 const SKILLS: &str = "data/skills.json";
-const DUNGEONS: &str = "data/dungeons.json";
 const KEY_EXPORT: &str = "export";
 /// Images SWARFARM, chargées à l'affichage et gardées en mémoire par egui.
 const IMAGES: &str = "https://swarfarm.com/static/herders/images";
@@ -44,7 +43,7 @@ enum Tab {
 enum Outcome {
     /// Le rapport, le `resultat.json` écrit, le temps de calcul et les avertissements.
     Computed(Result<(Report, PathBuf, Duration, Vec<String>), String>),
-    Bestiary(Result<(Bestiary, Skills, Dungeons), String>),
+    Bestiary(Result<(Bestiary, Skills), String>),
 }
 
 /// Icône carrée de `size` points.
@@ -124,7 +123,7 @@ impl App {
             account: None,
             bestiary: None,
             skills: Skills::load(SKILLS).ok(),
-            dungeons: Dungeons::load(DUNGEONS).ok(),
+            dungeons: Some(Dungeons::bundled()),
             report: None,
             result_path: PathBuf::new(),
             elapsed: Duration::ZERO,
@@ -268,10 +267,9 @@ impl App {
                 self.elapsed = elapsed;
                 self.tab = Tab::Result;
             }
-            Outcome::Bestiary(Ok((b, s, d))) => {
+            Outcome::Bestiary(Ok((b, s))) => {
                 self.bestiary = Some(b);
                 self.skills = Some(s);
-                self.dungeons = Some(d);
             }
             Outcome::Computed(Err(e)) | Outcome::Bestiary(Err(e)) => self.error = Some(e),
         }

@@ -14,6 +14,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("bestiary" | "bestiaire") => bestiary_command(),
+        Some("dungeons") => swrayon::refresh_bundled_dungeons("assets/dungeons.json").map(|d| {
+            println!(
+                "{} dungeon floors written to assets/dungeons.json",
+                d.0.len()
+            );
+        }),
         Some("run") => run(&args[1..], false),
         Some("current" | "actuel") => run(&args[1..], true),
         _ => Err(USAGE.to_string()),
@@ -25,12 +31,11 @@ fn main() {
 }
 
 fn bestiary_command() -> Result<(), String> {
-    let (bestiary, skills, dungeons) = swrayon::download_caches("data")?;
+    let (bestiary, skills) = swrayon::download_caches("data")?;
     println!(
-        "{} monsters, {} skills and {} dungeon floors written to data/",
+        "{} monsters and {} skills written to data/",
         bestiary.0.len(),
-        skills.0.len(),
-        dungeons.0.len()
+        skills.0.len()
     );
     Ok(())
 }

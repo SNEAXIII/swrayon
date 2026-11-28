@@ -616,6 +616,7 @@ pub fn resolve(
         }
         // Un `ennemis` écrit l'emporte sur le donjon.
         let enemies = match &summary {
+            // Une vitesse 0 (boss de raid sans vitesse connue) ne joue jamais : rien à simuler.
             Some(s) if r.enemies.is_empty() => [
                 s.fastest_trash,
                 s.mini_boss.as_ref().map(|e| e.spd),
@@ -623,6 +624,7 @@ pub fn resolve(
             ]
             .into_iter()
             .flatten()
+            .filter(|&v| v > 0)
             .collect(),
             _ => r.enemies.clone(),
         };
@@ -661,7 +663,8 @@ pub fn resolve(
             d.target_hp = target.hp;
             d.target_def = target.def.unwrap_or(DEFAULT_TARGET_DEF);
         }
-        if boss.is_none()
+        // Un boss sans PV connus (Rift Raid R5) compte comme pas de boss.
+        if boss.is_none_or(|b| b.hp == 0)
             && target.is_none()
             && let (Some(slot), Some(s)) = (skill_slots[i], &d.skill)
             && s.formula.vars().contains(&Var::TargetHp)

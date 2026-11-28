@@ -41,10 +41,7 @@ pub fn compute(
         .needs_skills()
         .then(|| Skills::load(bestiary_path.with_file_name(CACHES[1])))
         .transpose()?;
-    let dungeons = raw
-        .needs_dungeons()
-        .then(|| Dungeons::load(bestiary_path.with_file_name(CACHES[2])))
-        .transpose()?;
+    let dungeons = raw.needs_dungeons().then(Dungeons::bundled);
     let config = config::resolve(
         &raw,
         &account,
@@ -74,18 +71,31 @@ pub fn compute(
     Ok((report, assignments, out, config.warnings))
 }
 
-/// Télécharge depuis SWARFARM le bestiaire, les skills et les donjons, puis les écrit dans `dir`
-/// sous les noms de [`CACHES`].
-pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills, Dungeons), String> {
+/// Télécharge depuis SWARFARM le bestiaire et les skills, puis les écrit dans `dir` sous les noms
+/// de [`CACHES`]. Les donjons sont figés dans le code : voir [`Dungeons::bundled`].
+pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills), String> {
     let dir = dir.as_ref();
-    let (bestiary, names) = Bestiary::download()?;
+    let (bestiary, _) = Bestiary::download()?;
     let skills = Skills::download()?;
-    let dungeons = Dungeons::download(&names)?;
     std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     bestiary.save(dir.join(CACHES[0]))?;
     skills.save(dir.join(CACHES[1]))?;
-    dungeons.save(dir.join(CACHES[2]))?;
-    Ok((bestiary, skills, dungeons))
+    Ok((bestiary, skills))
+}
+
+/// Régénère `assets/dungeons.json` depuis SWARFARM (donjons de Cairos), en gardant les étages
+/// écrits à la main qu'il n'a pas. Pour le dépôt : le fichier est versionné.
+pub fn refresh_bundled_dungeons(path: impl AsRef<Path>) -> Result<Dungeons, String> {
+    let (_, names) = Bestiary::download()?;
+    let mut fresh = Dungeons::download(&names)?;
+    let manual: Vec<_> = Dungeons::bundled()
+        .0
+        .into_iter()
+        .filter(|f| fresh.floor(&f.name).is_none())
+        .collect();
+    fresh.0.extend(manual);
+    fresh.save(path)?;
+    Ok(fresh)
 }
 
 /// Le seul `.json` de `data/` hors les caches SWARFARM et les `resultat*.json`.
