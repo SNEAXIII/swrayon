@@ -642,11 +642,10 @@ pub fn resolve(
                 }
                 if r.cap_crit {
                     // Le pire ennemi : +15 seulement avec l'avantage sur tous ; le désavantage
-                    // n'est pas compté.
-                    let advantage = !s.elements.is_empty()
-                        && s.elements
-                            .iter()
-                            .all(|e| has_advantage(t.monster.element, e));
+                    // n'est pas compté. Cristaux et tours (Pure, neutres pour tous) ne comptent pas.
+                    let mut elements = s.elements.iter().filter(|e| *e != "Pure").peekable();
+                    let advantage = elements.peek().is_some()
+                        && elements.all(|e| has_advantage(t.monster.element, e));
                     let bonus = lead_cr[i] + if advantage { 15.0 } else { 0.0 };
                     raise_min(&mut c.min[Fiche::Cr], (100.0 - bonus).max(0.0));
                     c.weights[Fiche::Cr] = 0.0;

@@ -15,7 +15,7 @@
 | Ennemi visé | ★ le pire de **tous** les ennemis de toutes les vagues, pas seulement trash / mini-boss / boss |
 | Accu | ★ ACC min = RES max des ennemis − 15 (résistance = max(RES − ACC, 15 %)). GB12 et Necro B12 : RES 70 → ACC 55 |
 | Crit | ★ CR min = 100 − lead CR de l'équipe − bonus d'élément |
-| Bonus d'élément | ★ +15 seulement si le monstre a l'avantage sur **tous** les ennemis, sinon 0. Le désavantage (−15) n'est pas compté : on n'envoie pas un nuker désavantagé |
+| Bonus d'élément | ★ +15 seulement si le monstre a l'avantage sur **tous** les ennemis, sinon 0. Le désavantage (−15) n'est pas compté : on n'envoie pas un nuker désavantagé. Les ennemis Pure (cristaux, tours), neutres pour tous, sont ignorés : Lumière en Necro B12 → 85 |
 | Lead CR | ★ lead « Critical Rate » du leader, s'il s'applique (général, donjon, élément du monstre). Plusieurs équipes : le plus faible |
 | Phénotype `debuffeur` | ★ retiré ; la ligne « capé / manque X % » du rapport suit `cap_acc` |
 
@@ -40,7 +40,7 @@ Réponses aux prompts ci-dessous, non vérifiées en jeu :
 |---|---|---|---|
 | Avantage / désavantage | CR +15 / −15, glancing 50 % à −30 %, crushing +30 % | pareil | ★ conforme |
 | Lumière ↔ Ténèbres | avantage mutuel | pareil | ★ conforme |
-| Ennemis Pure | neutres : ni bonus ni malus | pareil | ★ conforme : un ennemi Pure annule le +15 |
+| Ennemis Pure | neutres : ni bonus ni malus | pareil | ★ ignorés pour le bonus d'élément (cristaux et tours) |
 | Résistance | max(RES − ACC, 15) | pareil | ★ conforme |
 | Lead CR | points ajoutés au CR ; General, Dungeon et Element en donjon, pas Arena ni Guild | pareil | ★ conforme |
 | RES des boss B12 (GB, Necro) | 50 depuis la refonte « Reloaded » | ~60 | ★ **SWARFARM fait foi** : 69–70 (cache du 2026-11-28 ; GB12 vagues 60 / 70 / 58–60 / 69–70). Les IA se contredisent entre elles |

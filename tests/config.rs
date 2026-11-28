@@ -320,7 +320,13 @@ membres = [\"Shamann\"]
         resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
         Some(85.0)
     );
-    dungeons.0[0].waves[0][0].element = "Water".into();
+    // Les cristaux Pure ne comptent pas ; un ennemi Eau, si.
+    dungeons.0[0].waves[0][0].element = "Pure".into();
+    assert_eq!(
+        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        Some(85.0)
+    );
+    dungeons.0[0].waves[0][1].element = "Water".into();
     assert_eq!(
         resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
         Some(100.0)
