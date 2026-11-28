@@ -43,11 +43,11 @@ Réponses aux prompts ci-dessous, non vérifiées en jeu :
 | Ennemis Pure | neutres : ni bonus ni malus | pareil | ★ conforme : un ennemi Pure annule le +15 |
 | Résistance | max(RES − ACC, 15) | pareil | ★ conforme |
 | Lead CR | points ajoutés au CR ; General, Dungeon et Element en donjon, pas Arena ni Guild | pareil | ★ conforme |
-| RES des boss B12 (GB, Necro) | 50 depuis la refonte « Reloaded » | ~60 | SWARFARM : 69–70. **Désaccord** : les deux IA se contredisent aussi entre elles |
+| RES des boss B12 (GB, Necro) | 50 depuis la refonte « Reloaded » | ~60 | ★ **SWARFARM fait foi** : 69–70 (cache du 2026-11-28 ; GB12 vagues 60 / 70 / 58–60 / 69–70). Les IA se contredisent entre elles |
 | Spiritual Realm | le boss divise le CR des attaquants par 2 | « réduit le CR » | non géré : `cap_crit` y est faux |
 
-À faire si besoin : une RES écrite à la main dans la `cible` de l'équipe pour passer outre
-SWARFARM, et refuser ou corriger `cap_crit` en Spiritual Realm.
+Décision : SWARFARM reste la source de vérité des stats d'ennemis, pas de RES écrite à la main.
+À faire si besoin : refuser ou corriger `cap_crit` en Spiritual Realm.
 
 ## Pistes non retenues (pour plus tard)
 
