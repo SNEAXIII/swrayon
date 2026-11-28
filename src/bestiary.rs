@@ -158,7 +158,7 @@ pub(crate) fn load_json<T: DeserializeOwned>(
             path.display()
         )
     })?;
-    serde_json::from_str(&text).map_err(|e| format!("{what} {} invalide : {e}", path.display()))
+    serde_json::from_str(&text).map_err(|e| format!("{what} {} invalid: {e}", path.display()))
 }
 
 pub(crate) fn save_json<T: Serialize>(value: &T, path: impl AsRef<Path>) -> Result<(), String> {

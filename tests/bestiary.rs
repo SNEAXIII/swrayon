@@ -33,7 +33,7 @@ fn find_ignores_case() {
 #[test]
 fn missing_cache_says_what_to_run() {
     let err = Bestiary::load("tests/fixtures/absent.json").unwrap_err();
-    assert!(err.contains("swrayon bestiaire"), "{err}");
+    assert!(err.contains("swrayon bestiary"), "{err}");
 }
 
 #[test]

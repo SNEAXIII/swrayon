@@ -1,0 +1,26 @@
+mode = "priority"
+excluded = ["Veromos"]
+
+# Lushen vient en premier dans le fichier mais passe en dernier.
+[[monster]]
+name = "Lushen"
+priority = 3
+weights = { SPD = 1 }
+
+[[monster]]
+name = "Rica"
+priority = 1
+slot2 = ["SPD"]
+weights = { SPD = 1 }
+
+[[monster]]
+name = "Pyro"
+priority = 2
+weights = { HP = 1 }
+
+[[team]]
+name = "arena"
+content = "arena"
+lead = "Rica"
+members = ["Rica", "Pyro"]
+speed_tune = ["Pyro >= Rica + 3"]

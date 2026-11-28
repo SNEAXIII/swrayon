@@ -1,5 +1,5 @@
 use eframe::egui;
-use swrayon::config::{self, DamageTarget, Content, TeamEntry};
+use swrayon::config::{self, Content, DamageTarget, TeamEntry};
 use swrayon::dungeons::Dungeons;
 
 use crate::App;
@@ -7,13 +7,13 @@ use crate::monsters::optional_field;
 
 const RED: egui::Color32 = egui::Color32::RED;
 /// Choix de la droite d'un speed tune quand c'est une vitesse de combat fixe.
-const FIXED: &str = "vitesse fixe";
+const FIXED: &str = "fixed speed";
 /// Valeur proposée pour une nouvelle vitesse fixe ou un nouvel ennemi.
 const DEFAULT_SPEED: u32 = 100;
 
 pub fn ui(ui: &mut egui::Ui, app: &mut App) {
-    if ui.button("Ajouter une équipe").clicked() {
-        let name = format!("équipe {}", app.criteria.teams.len() + 1);
+    if ui.button("Add a team").clicked() {
+        let name = format!("team {}", app.criteria.teams.len() + 1);
         app.criteria.teams.push(TeamEntry {
             name,
             ..TeamEntry::default()
@@ -44,16 +44,16 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         for (ti, team) in app.criteria.teams.iter_mut().enumerate() {
             let title = if team.name.trim().is_empty() {
-                "(sans nom)".to_string()
+                "(no name)".to_string()
             } else {
                 team.name.clone()
             };
             ui.push_id(ti, |ui| {
                 egui::CollapsingHeader::new(title)
-                    .id_salt("equipe")
+                    .id_salt("team")
                     .default_open(true)
                     .show(ui, |ui| {
-                        if ui.button("Supprimer l'équipe").clicked() {
+                        if ui.button("Remove the team").clicked() {
                             removed = Some(ti);
                         }
                         let elsewhere = |name: &str| {
@@ -79,12 +79,12 @@ fn editor<'a>(
     elsewhere: &dyn Fn(&str) -> Option<&'a str>,
     dungeons: Option<&Dungeons>,
 ) {
-    egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
-        ui.label("Nom :");
+    egui::Grid::new("identity").num_columns(2).show(ui, |ui| {
+        ui.label("Name:");
         ui.text_edit_singleline(&mut t.name);
         ui.end_row();
-        ui.label("Contenu :");
-        egui::ComboBox::from_id_salt("contenu")
+        ui.label("Content:");
+        egui::ComboBox::from_id_salt("content")
             .selected_text(content_text(t.content))
             .show_ui(ui, |ui| {
                 for c in [
@@ -97,40 +97,40 @@ fn editor<'a>(
                 }
             });
         ui.end_row();
-        ui.label("Lead :");
+        ui.label("Lead:");
         egui::ComboBox::from_id_salt("lead")
-            .selected_text(t.lead.as_deref().unwrap_or("aucun"))
+            .selected_text(t.lead.as_deref().unwrap_or("none"))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut t.lead, None, "aucun");
+                ui.selectable_value(&mut t.lead, None, "none");
                 for m in &t.members {
                     ui.selectable_value(&mut t.lead, Some(m.clone()), m);
                 }
             });
         ui.end_row();
-        ui.label("Donjon :");
+        ui.label("Dungeon:");
         match dungeons {
             Some(d) => {
-                egui::ComboBox::from_id_salt("donjon")
-                    .selected_text(t.dungeon.as_deref().unwrap_or("aucun"))
+                egui::ComboBox::from_id_salt("dungeon")
+                    .selected_text(t.dungeon.as_deref().unwrap_or("none"))
                     .height(400.0)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut t.dungeon, None, "aucun");
+                        ui.selectable_value(&mut t.dungeon, None, "none");
                         for f in &d.0 {
                             ui.selectable_value(&mut t.dungeon, Some(f.name.clone()), &f.name);
                         }
                     });
             }
             None => {
-                ui.weak("lancez « Mettre à jour le bestiaire »");
+                ui.weak("click \"Update the bestiary\"");
             }
         }
         ui.end_row();
-        ui.label("Cible (PV, DEF) :");
+        ui.label("Target (HP, DEF):");
         ui.horizontal(|ui| {
             let mut hp = t.target.as_ref().map(|c| c.hp);
             let mut def = t.target.as_ref().and_then(|c| c.def);
-            optional_field(ui, ui.make_persistent_id("cible_pv"), &mut hp, 90.0);
-            optional_field(ui, ui.make_persistent_id("cible_def"), &mut def, 60.0);
+            optional_field(ui, ui.make_persistent_id("target_hp"), &mut hp, 90.0);
+            optional_field(ui, ui.make_persistent_id("target_def"), &mut def, 60.0);
             let target = (hp.is_some() || def.is_some()).then(|| DamageTarget {
                 hp: hp.unwrap_or(0.0),
                 def,
@@ -138,7 +138,7 @@ fn editor<'a>(
             if target != t.target {
                 t.target = target;
             }
-            ui.weak("vide : le boss du donjon");
+            ui.weak("empty: the dungeon boss");
         });
         ui.end_row();
     });
@@ -155,7 +155,7 @@ fn editor<'a>(
             .map_or("—".into(), |e| format!("{} {}", e.name, e.spd));
         let b = &s.boss;
         ui.label(format!(
-            "Trash {trash} · mini-boss {mini} · boss {} {} : {} PV, {} DEF, RES {} %              (ACC capée {} %)",
+            "Trash {trash} · mini-boss {mini} · boss {} {}: {} HP, {} DEF, RES {} % (ACC capped at {} %)",
             b.name,
             b.spd,
             b.hp,
@@ -166,7 +166,7 @@ fn editor<'a>(
     }
 
     ui.separator();
-    ui.strong("Membres");
+    ui.strong("Members");
     ui.horizontal_wrapped(|ui| {
         let mut toggled = None;
         for name in declared {
@@ -179,7 +179,7 @@ fn editor<'a>(
             let mut response =
                 ui.add_enabled(on || other.is_none(), egui::Checkbox::new(&mut on, name));
             if let Some(team) = other {
-                response = response.on_disabled_hover_text(format!("Déjà dans l'équipe {team}"));
+                response = response.on_disabled_hover_text(format!("Already in team {team}"));
             }
             if response.changed() {
                 toggled = Some((name, on));
@@ -192,24 +192,19 @@ fn editor<'a>(
         }
     });
     ui.horizontal_wrapped(|ui| {
-        ui.label("De gauche à droite :");
+        ui.label("Left to right:");
         let mut moved = None;
         let mut dropped = None;
         for (i, m) in t.members.iter().enumerate() {
-            if i > 0
-                && ui
-                    .small_button("◀")
-                    .on_hover_text("Placer plus à gauche")
-                    .clicked()
-            {
+            if i > 0 && ui.small_button("◀").on_hover_text("Move left").clicked() {
                 moved = Some(i);
             }
             if declared.iter().any(|d| d.eq_ignore_ascii_case(m.trim())) {
                 ui.label(m);
             } else {
                 ui.colored_label(RED, m)
-                    .on_hover_text("n'est pas déclaré dans [[monstre]]");
-                if ui.small_button("×").on_hover_text("Retirer").clicked() {
+                    .on_hover_text("is not declared in [[monster]]");
+                if ui.small_button("×").on_hover_text("Remove").clicked() {
                     dropped = Some(m.clone());
                 }
             }
@@ -224,19 +219,19 @@ fn editor<'a>(
 
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        ui.strong("Ennemis");
-        ui.label("(vitesses de combat) :");
+        ui.strong("Enemies");
+        ui.label("(combat speeds):");
         let mut removed = None;
         for (k, v) in t.enemies.iter_mut().enumerate() {
             ui.add(egui::DragValue::new(v));
-            if ui.small_button("−").on_hover_text("Retirer").clicked() {
+            if ui.small_button("−").on_hover_text("Remove").clicked() {
                 removed = Some(k);
             }
         }
         if let Some(k) = removed {
             t.enemies.remove(k);
         }
-        if ui.small_button("+").on_hover_text("Ajouter").clicked() {
+        if ui.small_button("+").on_hover_text("Add").clicked() {
             t.enemies
                 .push(t.enemies.last().copied().unwrap_or(DEFAULT_SPEED));
         }
@@ -255,15 +250,15 @@ fn editor<'a>(
                         choice(ui, "booster", &mut a, t.members.iter().map(String::as_str));
                         ui.label("→");
                         let targets =
-                            std::iter::once("tous").chain(t.members.iter().map(String::as_str));
-                        choice(ui, "cible", &mut b, targets);
+                            std::iter::once("all").chain(t.members.iter().map(String::as_str));
+                        choice(ui, "target", &mut b, targets);
                         if (&a, &b) != (&before.0, &before.1) {
                             *text = format!("{a} -> {b}");
                         }
                     }
-                    None => unreadable(ui, text, "« A -> B » ou « A -> tous »"),
+                    None => unreadable(ui, text, "\"A -> B\" or \"A -> all\""),
                 }
-                if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                if ui.small_button("−").on_hover_text("Remove").clicked() {
                     removed = Some(k);
                 }
             });
@@ -273,17 +268,14 @@ fn editor<'a>(
         t.boosts.remove(k);
     }
     if let Some(first) = t.members.first()
-        && ui
-            .small_button("+")
-            .on_hover_text("Ajouter un boost")
-            .clicked()
+        && ui.small_button("+").on_hover_text("Add a boost").clicked()
     {
-        t.boosts.push(format!("{first} -> tous"));
+        t.boosts.push(format!("{first} -> all"));
     }
 
     ui.separator();
     ui.strong("Speed tunes");
-    ui.label("Sur la vitesse de combat. Écart vide : 0 si A est placé avant B, 1 sinon.");
+    ui.label("On combat speed. Empty gap: 0 if A is placed before B, 1 otherwise.");
     let mut removed = None;
     for (k, text) in t.speed_tune.iter_mut().enumerate() {
         ui.push_id(("tune", k), |ui| {
@@ -314,7 +306,7 @@ fn editor<'a>(
                             b = right;
                         }
                         ui.label("+");
-                        optional_field(ui, ui.make_persistent_id("ecart"), &mut gap, 40.0);
+                        optional_field(ui, ui.make_persistent_id("gap"), &mut gap, 40.0);
                         if (&a, &b, gap) != (&before.0, &before.1, before.2) {
                             *text = match gap {
                                 Some(n) => format!("{a} >= {b} + {n}"),
@@ -322,9 +314,9 @@ fn editor<'a>(
                             };
                         }
                     }
-                    None => unreadable(ui, text, "« A >= B », « A >= B + 3 » ou « A >= 170 »"),
+                    None => unreadable(ui, text, "\"A >= B\", \"A >= B + 3\" or \"A >= 170\""),
                 }
-                if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                if ui.small_button("−").on_hover_text("Remove").clicked() {
                     removed = Some(k);
                 }
             });
@@ -336,7 +328,7 @@ fn editor<'a>(
     if let Some(first) = t.members.first()
         && ui
             .small_button("+")
-            .on_hover_text("Ajouter un speed tune")
+            .on_hover_text("Add a speed tune")
             .clicked()
     {
         let right = t
@@ -367,14 +359,14 @@ fn choice<'a>(
 /// Une ligne illisible reste éditable, en rouge, sans être perdue.
 fn unreadable(ui: &mut egui::Ui, text: &mut String, expected: &str) {
     ui.add(egui::TextEdit::singleline(text).text_color(RED))
-        .on_hover_text(format!("Illisible, attendu : {expected}"));
+        .on_hover_text(format!("Unreadable, expected: {expected}"));
 }
 
 fn content_text(c: Content) -> &'static str {
     match c {
         Content::Dungeon => "dungeon",
-        Content::Arena => "arène",
-        Content::Guild => "guilde",
-        Content::General => "général",
+        Content::Arena => "arena",
+        Content::Guild => "guild",
+        Content::General => "general",
     }
 }

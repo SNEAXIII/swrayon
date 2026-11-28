@@ -37,9 +37,9 @@ impl Source {
 
     fn label(&self) -> String {
         match self {
-            Source::InPlace => "Déjà en place".to_string(),
-            Source::Inventory => "Inventaire".to_string(),
-            Source::On(name) => format!("Sur {name}"),
+            Source::InPlace => "Already equipped".to_string(),
+            Source::Inventory => "Inventory".to_string(),
+            Source::On(name) => format!("On {name}"),
         }
     }
 }
@@ -48,7 +48,7 @@ impl Source {
 /// déplacer et les équipes.
 pub fn ui(ui: &mut egui::Ui, app: &App) {
     let Some(r) = &app.report else {
-        ui.label("Lance un calcul");
+        ui.label("Run a computation");
         return;
     };
     let runes: HashMap<u64, &Rune> = app
@@ -57,9 +57,9 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
         .flat_map(|a| &a.runes)
         .map(|r| (r.id, r))
         .collect();
-    let source = |rr: &RuneReport| match rr.origin.strip_prefix("pris sur ") {
+    let source = |rr: &RuneReport| match rr.origin.strip_prefix("taken from ") {
         Some(name) => Source::On(name.to_string()),
-        None if rr.origin == "libre" => Source::Inventory,
+        None if rr.origin == "free" => Source::Inventory,
         None => Source::InPlace,
     };
 
@@ -76,7 +76,7 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
                 .default_open(true)
                 .show(ui, |ui| {
                     if let Some(p) = &m.problem {
-                        ui.colored_label(RED, format!("{p} (garde ses runes actuelles)"));
+                        ui.colored_label(RED, format!("{p} (keeps its current runes)"));
                     }
                     ui.horizontal_top(|ui| {
                         if let Some(img) = app.unit_icon(m.unit_id, 64.0) {
@@ -127,7 +127,7 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
         }
 
         ui.separator();
-        ui.heading("Runes à déplacer");
+        ui.heading("Runes to move");
         // Par monstre qui les reçoit, comme en jeu : on ouvre le monstre et on équipe.
         let donor = |name: &str| r.donors.iter().find(|d| d.name == name).map(|d| d.unit_id);
         let mut any = false;
@@ -184,31 +184,31 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
                 });
         }
         if !any {
-            ui.label("Aucune : toutes les runes sont déjà en place");
+            ui.label("None: every rune is already equipped");
         }
 
         for t in &r.teams {
             ui.separator();
-            ui.strong(format!("Équipe {}", t.name));
+            ui.strong(format!("Team {}", t.name));
             match &t.before {
                 Some(b) => {
-                    order(ui, b, " avant");
-                    order(ui, &t.order, " après");
+                    order(ui, b, " before");
+                    order(ui, &t.order, " after");
                 }
                 None => order(ui, &t.order, ""),
             }
         }
         ui.separator();
-        ui.label(format!("Donneurs : {}", r.donors_text()));
+        ui.label(format!("Donors: {}", r.donors_text()));
         if let Some(gain) = r.score_gain_text() {
-            ui.label(format!("Gain de score total : {gain}"));
+            ui.label(format!("Total score gain: {gain}"));
         }
         ui.label(format!(
-            "Coût de retrait total : {}",
+            "Total removal cost: {}",
             report::mana(r.removal_cost)
         ));
         ui.label(format!(
-            "Écrit dans {} en {:.1} s",
+            "Written to {} in {:.1} s",
             app.result_path.display(),
             app.elapsed.as_secs_f64()
         ));
@@ -221,7 +221,7 @@ fn stats_table(ui: &mut egui::Ui, m: &MonsterReport) {
         .striped(true)
         .show(ui, |ui| match &m.before {
             Some(b) => {
-                for h in ["Stat", "Avant", "Après", "Écart"] {
+                for h in ["Stat", "Before", "After", "Change"] {
                     ui.strong(h);
                 }
                 ui.end_row();
@@ -229,7 +229,7 @@ fn stats_table(ui: &mut egui::Ui, m: &MonsterReport) {
                     diff_row(ui, name, old.round(), new.round(), false);
                 }
                 let speed = (b.combat_speed.floor(), m.combat_speed.floor());
-                diff_row(ui, "Vitesse de combat", speed.0, speed.1, false);
+                diff_row(ui, "Combat speed", speed.0, speed.1, false);
                 diff_row(ui, "Ticks", b.ticks.into(), m.ticks.into(), true);
                 for (i, d) in m.derived.iter().enumerate() {
                     let old = b.derived.get(i).copied().unwrap_or(d.value);
@@ -242,7 +242,7 @@ fn stats_table(ui: &mut egui::Ui, m: &MonsterReport) {
                     ui.label(format!("{v:.0}"));
                     ui.end_row();
                 }
-                ui.label("Vitesse de combat");
+                ui.label("Combat speed");
                 ui.label(format!("{:.0}", m.combat_speed.floor()));
                 ui.end_row();
                 ui.label("Ticks");
@@ -320,15 +320,15 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune, source: &Source) {
                         }
                     });
                     if let Some(i) = rune.innate {
-                        ui.weak(format!("{} (innée)", i.stat.value_text(i.value)));
+                        ui.weak(format!("{} (innate)", i.stat.value_text(i.value)));
                     }
                     for s in &rune.subs {
                         let mut text = s.stat.value_text(s.value);
                         if s.grind > 0.0 {
-                            text.push_str(&format!(" (meule +{})", s.grind));
+                            text.push_str(&format!(" (grind +{})", s.grind));
                         }
                         if s.gem {
-                            text.push_str(" (gemme)");
+                            text.push_str(" (gem)");
                         }
                         ui.label(text);
                     }
@@ -339,7 +339,7 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune, source: &Source) {
                             .background_color(source.color()),
                     );
                     if let Some(g) = &rr.grind {
-                        ui.label(format!("Conseil : {g}"));
+                        ui.label(format!("Tip: {g}"));
                     }
                 })
             });
@@ -354,7 +354,7 @@ fn empty(ui: &mut egui::Ui, slot: u8) {
         .show(ui, |ui| {
             ui.set_width(CARD_WIDTH);
             ui.set_height(CARD_HEIGHT);
-            ui.weak(format!("Slot {slot} · aucune rune"));
+            ui.weak(format!("Slot {slot} · no rune"));
         });
 }
 
@@ -377,7 +377,7 @@ fn fallback(ui: &mut egui::Ui, rr: &RuneReport) {
                 ui.label(&rr.main);
                 ui.label(&rr.origin);
                 if let Some(g) = &rr.grind {
-                    ui.label(format!("Conseil : {g}"));
+                    ui.label(format!("Tip: {g}"));
                 }
             })
         });
@@ -385,11 +385,11 @@ fn fallback(ui: &mut egui::Ui, rr: &RuneReport) {
 
 fn order(ui: &mut egui::Ui, order: &TurnOrder, when: &str) {
     ui.label(format!(
-        "Ordre des tours{when} (tick) : {}",
+        "Turn order{when} (tick): {}",
         report::turns_text(order)
     ));
     match &order.cut {
-        Some(cut) => _ = ui.colored_label(RED, format!("Cut{when} : {cut}")),
-        None => _ = ui.label(format!("Aucun cut{when}")),
+        Some(cut) => _ = ui.colored_label(RED, format!("Cut{when}: {cut}")),
+        None => _ = ui.label(format!("No cut{when}")),
     }
 }

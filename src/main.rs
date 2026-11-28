@@ -13,9 +13,9 @@ const BESTIARY: &str = "data/bestiary.json";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
-        Some("bestiary") => bestiary_command(),
+        Some("bestiary" | "bestiaire") => bestiary_command(),
         Some("run") => run(&args[1..], false),
-        Some("current") => run(&args[1..], true),
+        Some("current" | "actuel") => run(&args[1..], true),
         _ => Err(USAGE.to_string()),
     };
     if let Err(e) = result {
@@ -52,7 +52,7 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         with_progress(start, compute)?
     };
     for w in &warnings {
-        println!("Attention : {w}");
+        println!("Warning: {w}");
     }
     print!("{}", report::render(&report));
     if debug {
@@ -113,15 +113,15 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
             })
             .collect();
         let sets = if sets.is_empty() {
-            "libres".to_string()
+            "free".to_string()
         } else {
             sets.join(" or ")
         };
-        let _ = writeln!(out, "  sets : {sets}");
+        let _ = writeln!(out, "  sets: {sets}");
         for (slot, mains) in [(2, &c.slot2), (4, &c.slot4), (6, &c.slot6)] {
             if !mains.is_empty() {
                 let names: Vec<&str> = mains.iter().map(|s| s.name()).collect();
-                let _ = writeln!(out, "  slot {slot} : {}", names.join(", "));
+                let _ = writeln!(out, "  slot {slot}: {}", names.join(", "));
             }
         }
         let bounds = |side: &str, b: &[Option<f64>; 8]| -> Vec<String> {
@@ -142,7 +142,7 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
             }
         );
         if !a.trace.speed_bounds.is_empty() {
-            let _ = writeln!(out, "  SPD : {}", a.trace.speed_bounds.join(", "));
+            let _ = writeln!(out, "  SPD: {}", a.trace.speed_bounds.join(", "));
         }
         let weights: Vec<String> = Sheet::ALL
             .into_iter()
@@ -150,18 +150,14 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
             .map(|f| format!("{} {}", f.name(), c.weights[f]))
             .collect();
         let _ = writeln!(out, "  weights: {}", weights.join(", "));
-        let _ = writeln!(
-            out,
-            "  speed bonus (account + lead): {} %",
-            c.spd_bonus_pct
-        );
+        let _ = writeln!(out, "  speed bonus (account + lead): {} %", c.spd_bonus_pct);
         let s = &a.trace.search;
         if !s.candidates.is_empty() {
             let slots: Vec<String> = s
                 .candidates
                 .iter()
                 .enumerate()
-                .map(|(k, (before, after))| format!("slot {} : {before} → {after}", k + 1))
+                .map(|(k, (before, after))| format!("slot {}: {before} → {after}", k + 1))
                 .collect();
             let _ = writeln!(
                 out,
@@ -197,7 +193,7 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
                 .iter()
                 .map(|(stat, max)| format!("{stat} max {max}"))
                 .collect();
-            let _ = writeln!(out, "  relances : {}", maxes.join(", "));
+            let _ = writeln!(out, "  relaunches: {}", maxes.join(", "));
         }
     }
     for t in &report.teams {

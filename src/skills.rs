@@ -293,7 +293,7 @@ impl Formula {
     /// Décode les termes et refuse ce que la recherche ne sait pas borner : `^`, `FIXED`, une
     /// variable inconnue, ou une stat du monstre après un `-` ou un `/` (dégâts non croissants).
     pub fn parse(terms: &[Vec<Value>]) -> Result<Self, String> {
-        let unreadable = || format!("formule illisible : {}", Value::from(terms.to_vec()));
+        let unreadable = || format!("unreadable formula: {}", Value::from(terms.to_vec()));
         if terms.is_empty() {
             return Err("no damage formula".into());
         }

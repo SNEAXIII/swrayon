@@ -120,7 +120,7 @@ fn bestiary() -> Bestiary {
 
 fn run() -> (Account, Config, Vec<Assignment>) {
     let account = account();
-    let config = config::load("tests/fixtures/criteres.toml", &account, &bestiary()).unwrap();
+    let config = config::load("tests/fixtures/criteria.toml", &account, &bestiary()).unwrap();
     let result = assign::greedy(&account, &config);
     (account, config, result)
 }
@@ -190,11 +190,11 @@ fn excluded_monster_keeps_its_runes() {
 
 #[test]
 fn duplicate_name_without_unit_id_is_an_error() {
-    let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Belladeon\"\npriorite = 1\n";
+    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Belladeon\"\npriority = 1\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
-    assert!(err.contains("précisez unit_id"), "{err}");
-    assert!(err.contains("unit_id 5 : Light, niveau 40, 6★"), "{err}");
-    assert!(err.contains("unit_id 6 :"), "{err}");
+    assert!(err.contains("set unit_id"), "{err}");
+    assert!(err.contains("unit_id 5: Light, level 40, 6★"), "{err}");
+    assert!(err.contains("unit_id 6:"), "{err}");
 
     let toml = format!("{toml}unit_id = 6\n");
     let config = config::parse(&toml, &account(), &bestiary()).unwrap();
@@ -203,35 +203,32 @@ fn duplicate_name_without_unit_id_is_an_error() {
 
 #[test]
 fn team_member_must_be_declared() {
-    let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\n\
-                [[equipe]]\nnom = \"e\"\ncontenu = \"arene\"\nmembres = [\"Rica\", \"Pyro\"]\n";
+    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\npriority = 1\n\
+                [[team]]\nname = \"e\"\ncontent = \"arena\"\nmembers = [\"Rica\", \"Pyro\"]\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
-    assert!(
-        err.contains("Pyro n'est pas déclaré dans [[monstre]]"),
-        "{err}"
-    );
+    assert!(err.contains("Pyro is not declared in [[monster]]"), "{err}");
 }
 
 #[test]
 fn speed_tune_caps_the_slower_monster_built_second() {
     // Rica (priorité 1) est runée d'abord : Pyro, plus lente, reçoit un max.
     let toml = r#"
-mode = "glouton"
-exclus = ["Veromos"]
-[[monstre]]
-nom = "Rica"
-priorite = 1
+mode = "priority"
+excluded = ["Veromos"]
+[[monster]]
+name = "Rica"
+priority = 1
 slot2 = ["SPD"]
-poids = { SPD = 1 }
-[[monstre]]
-nom = "Pyro"
-priorite = 2
-poids = { SPD = 1 }
-[[equipe]]
-nom = "arene"
-contenu = "arene"
+weights = { SPD = 1 }
+[[monster]]
+name = "Pyro"
+priority = 2
+weights = { SPD = 1 }
+[[team]]
+name = "arena"
+content = "arena"
 lead = "Rica"
-membres = ["Rica", "Pyro"]
+members = ["Rica", "Pyro"]
 speed_tune = ["Rica >= Pyro + 3"]
 "#;
     let account = account();
@@ -259,17 +256,17 @@ speed_tune = ["Rica >= Pyro + 3"]
 /// SPD du slot 2 (189,25), qui coûte 93 %.
 #[test]
 fn fixed_speed_is_a_combat_speed_minimum() {
-    let monster = "mode = \"glouton\"
-exclus = [\"Veromos\"]
-                   [[monstre]]
-nom = \"Pyro\"
-priorite = 1
-poids = { HP = 1 }
+    let monster = "mode = \"priority\"
+excluded = [\"Veromos\"]
+                   [[monster]]
+name = \"Pyro\"
+priority = 1
+weights = { HP = 1 }
 ";
-    let team = "[[equipe]]
-nom = \"e\"
-contenu = \"arene\"
-membres = [\"Pyro\"]
+    let team = "[[team]]
+name = \"e\"
+content = \"arena\"
+members = [\"Pyro\"]
 ";
     let account = account();
     for toml in [
@@ -299,20 +296,20 @@ membres = [\"Pyro\"]
 "
     );
     let err = config::parse(&toml, &account, &bestiary()).unwrap_err();
-    assert!(err.contains("seule une vitesse fixe"), "{err}");
+    assert!(err.contains("only a fixed speed"), "{err}");
 }
 
 #[test]
 fn team_reads_enemies_and_boosts() {
-    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml").unwrap()
-        + "ennemis = [169, 90]
-boosts = [\"Rica -> tous\", \"Pyro -> Rica\"]
+    let toml = std::fs::read_to_string("tests/fixtures/criteria.toml").unwrap()
+        + "enemies = [169, 90]
+boosts = [\"Rica -> all\", \"Pyro -> Rica\"]
 ";
     let config = config::parse(&toml, &account(), &bestiary()).unwrap();
     let team = &config.teams[0];
     assert_eq!(
         (team.name.as_str(), &team.members[..]),
-        ("arene", &[1, 2][..])
+        ("arena", &[1, 2][..])
     );
     assert_eq!(team.enemies, [169, 90]);
     let boosts: Vec<_> = team.boosts.iter().map(|b| (b.booster, b.target)).collect();
@@ -320,14 +317,14 @@ boosts = [\"Rica -> tous\", \"Pyro -> Rica\"]
 
     let bad = toml.replace("\"Pyro -> Rica\"", "\"Pyro -> Lushen\"");
     let err = config::parse(&bad, &account(), &bestiary()).unwrap_err();
-    assert!(err.contains("Lushen n'est pas membre de l'équipe"), "{err}");
+    assert!(err.contains("Lushen is not a member of the team"), "{err}");
 }
 
 #[test]
 fn ticks_max_zero_is_an_error() {
-    let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\nticks_max = 0\n";
+    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\npriority = 1\nticks_max = 0\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
-    assert!(err.contains("ticks_max doit valoir au moins 1"), "{err}");
+    assert!(err.contains("ticks_max must be at least 1"), "{err}");
 }
 
 /// Rica (priorité 1, PV et SPD, PV ≥ 18 500) et Pyro (priorité 2, PV, 6 Will). Par slot : une
@@ -350,16 +347,16 @@ fn balance_case(mode: &str) -> (Account, Config) {
     let toml = format!(
         r#"
 mode = "{mode}"
-[[monstre]]
-nom = "Rica"
-priorite = 1
+[[monster]]
+name = "Rica"
+priority = 1
 min = {{ HP = 18500 }}
-poids = {{ HP = 1, SPD = 1 }}
-[[monstre]]
-nom = "Pyro"
-priorite = 2
+weights = {{ HP = 1, SPD = 1 }}
+[[monster]]
+name = "Pyro"
+priority = 2
 sets = [["Will", "Will", "Will"]]
-poids = {{ HP = 1 }}
+weights = {{ HP = 1 }}
 "#
     );
     let config = config::parse(&toml, &account, &bestiary()).unwrap();
@@ -412,7 +409,7 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
     for a in result {
         assert!(
             a.runes.iter().all(|id| seen.insert(*id)),
-            "rune en double : {a:?}"
+            "duplicate rune: {a:?}"
         );
         let t = config
             .targets
@@ -430,14 +427,14 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
         };
         match search::best_build(&t.monster, &own, &c) {
             SearchOutcome::Found { score: s, .. } => assert!((s - score).abs() < 1e-9, "{a:?}"),
-            other => panic!("{} hors critères : {other:?}", a.name),
+            other => panic!("{} outside the criteria: {other:?}", a.name),
         }
     }
 }
 
 #[test]
 fn balance_raises_second_monster_without_breaking_criteria() {
-    let (account, config) = balance_case("equilibre");
+    let (account, config) = balance_case("balanced");
     let greedy = assign::greedy(&account, &config);
     let (rel, before) = objective(&account, &config, &greedy);
     assert_eq!(rel[0], 1.0);
@@ -480,9 +477,9 @@ fn glouton_alias_matches_greedy_without_conflict() {
 #[test]
 fn balance_keeps_speed_tunes() {
     let account = account();
-    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml")
+    let toml = std::fs::read_to_string("tests/fixtures/criteria.toml")
         .unwrap()
-        .replace("\"glouton\"", "\"equilibre\"");
+        .replace("\"priority\"", "\"balanced\"");
     let config = config::parse(&toml, &account, &bestiary()).unwrap();
     let result = assign::run(&account, &config);
     assert_valid(&account, &config, &result);
@@ -497,7 +494,7 @@ fn balance_keeps_speed_tunes() {
 #[test]
 fn speed_tune_without_gap_follows_position() {
     // Rica est à gauche de Pyro : à vitesse égale, Rica joue d'abord.
-    let toml = std::fs::read_to_string("tests/fixtures/criteres.toml")
+    let toml = std::fs::read_to_string("tests/fixtures/criteria.toml")
         .unwrap()
         .replace(
             "speed_tune = [\"Pyro >= Rica + 3\"]",
@@ -514,14 +511,14 @@ fn speed_tune_without_gap_follows_position() {
 
 #[test]
 fn current_runes_without_search() {
-    let toml = "mode = \"glouton\"
-[[monstre]]
-nom = \"Veromos\"
-priorite = 1
-poids = { SPD = 1 }
-[[monstre]]
-nom = \"Rica\"
-priorite = 2
+    let toml = "mode = \"priority\"
+[[monster]]
+name = \"Veromos\"
+priority = 1
+weights = { SPD = 1 }
+[[monster]]
+name = \"Rica\"
+priority = 2
 ";
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
@@ -534,7 +531,7 @@ priorite = 2
     assert_eq!(
         get(&result, 1).outcome,
         SearchOutcome::NoBuild {
-            reason: "0 runes en place sur 6".into()
+            reason: "0 of 6 runes equipped".into()
         }
     );
 
@@ -545,15 +542,15 @@ priorite = 2
         r.monsters[0]
             .runes
             .iter()
-            .all(|r| r.origin == "déjà en place")
+            .all(|r| r.origin == "already equipped")
     );
 }
 
 #[test]
 fn intangible_is_not_a_requested_set() {
-    let toml = "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\nsets = [[\"Intangible\"]]\n";
+    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\npriority = 1\nsets = [[\"Intangible\"]]\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
-    assert!(err.contains("Intangible ne se demande pas"), "{err}");
+    assert!(err.contains("Intangible is not requested"), "{err}");
 }
 
 /// Rica (n°1, poids SPD) prend en glouton la rune 52 (slot 2, SPD +25) ; Pyro (n°2) ne tient
@@ -562,15 +559,15 @@ fn intangible_is_not_a_requested_set() {
 #[test]
 fn priority_backtracks_where_greedy_leaves_the_second_impossible() {
     let toml = r#"
-exclus = ["Veromos"]
-[[monstre]]
-nom = "Rica"
-priorite = 1
-poids = { SPD = 1 }
-[[monstre]]
-nom = "Pyro"
-priorite = 2
-poids = { HP = 1 }
+excluded = ["Veromos"]
+[[monster]]
+name = "Rica"
+priority = 1
+weights = { SPD = 1 }
+[[monster]]
+name = "Pyro"
+priority = 2
+weights = { HP = 1 }
 speed_tune = ["Pyro >= 270"]
 "#;
     let account = account();
@@ -582,7 +579,7 @@ speed_tune = ["Pyro >= 270"]
         get(&greedy, 2)
     );
     let SearchOutcome::Found { score: alone, .. } = get(&greedy, 1).outcome else {
-        panic!("Rica sans build en glouton");
+        panic!("Rica without a build in priority mode");
     };
 
     let result = assign::run(&account, &config);
@@ -606,19 +603,19 @@ speed_tune = ["Pyro >= 270"]
 #[test]
 fn look_ahead_rejects_a_head_build_without_issue() {
     let toml = r#"
-exclus = ["Veromos"]
-[[monstre]]
-nom = "Rica"
-priorite = 1
-poids = { SPD = 1 }
-[[monstre]]
-nom = "Lushen"
-priorite = 2
-poids = { HP = 1 }
-[[monstre]]
-nom = "Pyro"
-priorite = 3
-poids = { HP = 1 }
+excluded = ["Veromos"]
+[[monster]]
+name = "Rica"
+priority = 1
+weights = { SPD = 1 }
+[[monster]]
+name = "Lushen"
+priority = 2
+weights = { HP = 1 }
+[[monster]]
+name = "Pyro"
+priority = 3
+weights = { HP = 1 }
 speed_tune = ["Pyro >= 270"]
 "#;
     let account = account();
@@ -639,7 +636,7 @@ speed_tune = ["Pyro >= 270"]
     let SearchOutcome::Found { runes, .. } =
         search::best_build(&rica_t.monster, &pool, &rica_t.criteria)
     else {
-        panic!("Rica sans build sans la rune 52");
+        panic!("Rica without a build without rune 52");
     };
     assert_eq!(rica.runes, runes.to_vec());
     assert!(
@@ -654,20 +651,20 @@ speed_tune = ["Pyro >= 270"]
 #[test]
 fn priority_avoids_a_cut_that_greedy_leaves() {
     let toml = r#"
-exclus = ["Veromos"]
-[[monstre]]
-nom = "Pyro"
-priorite = 1
-poids = { SPD = 1 }
-[[monstre]]
-nom = "Rica"
-priorite = 2
-poids = { HP = 1 }
-[[equipe]]
-nom = "e"
-contenu = "arene"
-membres = ["Pyro", "Rica"]
-ennemis = [200]
+excluded = ["Veromos"]
+[[monster]]
+name = "Pyro"
+priority = 1
+weights = { SPD = 1 }
+[[monster]]
+name = "Rica"
+priority = 2
+weights = { HP = 1 }
+[[team]]
+name = "e"
+content = "arena"
+members = ["Pyro", "Rica"]
+enemies = [200]
 "#;
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
@@ -713,19 +710,19 @@ fn lushen_account() -> Account {
 #[test]
 fn kept_monster_is_untouched_and_its_speed_binds() {
     let toml = r#"
-exclus = ["Veromos"]
-[[monstre]]
-nom = "Lushen"
-runage = "garder"
-poids = { HP = 1 }
-[[monstre]]
-nom = "Rica"
-priorite = 1
-poids = { SPD = 1 }
-[[equipe]]
-nom = "e"
-contenu = "arene"
-membres = ["Lushen", "Rica"]
+excluded = ["Veromos"]
+[[monster]]
+name = "Lushen"
+rune_mode = "keep"
+weights = { HP = 1 }
+[[monster]]
+name = "Rica"
+priority = 1
+weights = { SPD = 1 }
+[[team]]
+name = "e"
+content = "arena"
+members = ["Lushen", "Rica"]
 speed_tune = ["Lushen >= Rica + 1"]
 "#;
     let account = lushen_account();
@@ -744,14 +741,15 @@ speed_tune = ["Lushen >= Rica + 1"]
 
     let r = swrayon::report::build(&account, &bestiary(), &config.teams, &result);
     let lushen = r.monsters.iter().find(|m| m.unit_id == 3).unwrap();
-    assert!(lushen.runes.iter().all(|r| r.origin == "déjà en place"));
+    assert!(lushen.runes.iter().all(|r| r.origin == "already equipped"));
     assert_eq!(lushen.removal_cost, 0);
 }
 
 #[test]
 fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
     let toml = |rule: &str| {
-        let head = "exclus = [\"Veromos\"]\n[[monstre]]\nnom = \"Lushen\"\nrunage = \"negliger\"";
+        let head =
+            "excluded = [\"Veromos\"]\n[[monster]]\nname = \"Lushen\"\nrune_mode = \"neglect\"";
         format!("{head}\n{rule}\n")
     };
     let account = lushen_account();
@@ -790,24 +788,24 @@ fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
 fn phenotype_sets_main_stats_and_runage() {
     use swrayon::config::{Mode, RuneMode};
     let toml = r#"
-[[monstre]]
-nom = "Rica"
-priorite = 1
+[[monster]]
+name = "Rica"
+priority = 1
 phenotype = "nuker"
 slot4 = ["CR"]
-[[monstre]]
-nom = "Pyro"
+[[monster]]
+name = "Pyro"
 phenotype = "trash_speed"
-[[monstre]]
-nom = "Lushen"
+[[monster]]
+name = "Lushen"
 phenotype = "trash"
-runage = "optimiser"
-priorite = 3
+rune_mode = "optimize"
+priority = 3
 "#;
     let config = config::parse(toml, &account(), &bestiary()).unwrap();
     assert_eq!(config.mode, Mode::Priority);
     let [rica, pyro, lushen] = &config.targets[..] else {
-        panic!("3 monstres attendus");
+        panic!("3 monsters expected");
     };
     let c = &rica.criteria;
     assert_eq!(
@@ -828,14 +826,14 @@ priorite = 3
     assert!(lushen.criteria.slot2.is_empty());
 
     let err = config::parse(
-        "[[monstre]]\nnom = \"Rica\"\nphenotype = \"swift_nuker\"\n",
+        "[[monster]]\nname = \"Rica\"\nphenotype = \"swift_nuker\"\n",
         &account(),
         &bestiary(),
     )
     .unwrap_err();
-    assert!(err.contains("priorite manquante"), "{err}");
+    assert!(err.contains("missing priority"), "{err}");
     let config = config::parse(
-        "mode = \"glouton\"\n[[monstre]]\nnom = \"Rica\"\npriorite = 1\n",
+        "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\npriority = 1\n",
         &account(),
         &bestiary(),
     )

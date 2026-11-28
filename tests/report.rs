@@ -107,7 +107,7 @@ fn removal_cost_with_donor_and_internal_swap() {
         .iter()
         .map(|r| r.origin.as_str())
         .collect();
-    assert_eq!(origins, ["pris sur Bravo", "pris sur Charlie", "libre"]);
+    assert_eq!(origins, ["taken from Bravo", "taken from Charlie", "free"]);
     assert_eq!(r.donors.len(), 1);
     assert_eq!(
         (r.donors[0].name.as_str(), r.donors[0].runes),
@@ -115,8 +115,8 @@ fn removal_cost_with_donor_and_internal_swap() {
     );
 
     let text = report::render(&r);
-    assert!(text.contains("coût de retrait 85 000"), "{text}");
-    assert!(text.contains("Donneurs : Charlie (1 rune)"), "{text}");
+    assert!(text.contains("removal cost 85 000"), "{text}");
+    assert!(text.contains("Donors: Charlie (1 rune)"), "{text}");
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn grind_uses_remaining_margin() {
     let r = rune(1, 2, 6, vec![spd, sub(Stat::Cr, 6.0)], None);
     assert_eq!(
         report::grind_suggestion(&m, &r, &weights).as_deref(),
-        Some("meule SPD +3")
+        Some("grind SPD +3")
     );
 }
 
@@ -136,20 +136,20 @@ fn grind_uses_remaining_margin() {
 fn impossible_line() {
     assert_eq!(
         report::impossible_text(&[("SPD", 287.0, 279.4)]),
-        "SPD ≥ 287 demandé, 279 max"
+        "SPD ≥ 287 requested, 279 max"
     );
     // Demandé fractionnaire (lead) : arrondi au-dessus, sans bruit de flottant.
     assert_eq!(
         report::impossible_text(&[("SPD", 317.37, 300.2)]),
-        "SPD ≥ 318 demandé, 300 max"
+        "SPD ≥ 318 requested, 300 max"
     );
     assert_eq!(
         report::impossible_text(&[("SPD", 287.000000001, 279.0)]),
-        "SPD ≥ 287 demandé, 279 max"
+        "SPD ≥ 287 requested, 279 max"
     );
     assert_eq!(
         report::impossible_text(&[("CR", 85.0, 92.0), ("SPD", 287.0, 291.0)]),
-        "minimums incompatibles ensemble : CR ≥ 85 (max 92), SPD ≥ 287 (max 291)"
+        "minimums incompatible together: CR ≥ 85 (max 92), SPD ≥ 287 (max 291)"
     );
 
     let account = Account {
@@ -162,7 +162,7 @@ fn impossible_line() {
     };
     let text = report::render(&report::build(&account, &bestiary(), &[], &[a]));
     assert!(
-        text.contains("Impossible : SPD ≥ 287 demandé, 279 max"),
+        text.contains("Impossible: SPD ≥ 287 requested, 279 max"),
         "{text}"
     );
 }
@@ -198,13 +198,13 @@ fn before_after_comparison() {
     );
 
     let a = &r.monsters[0];
-    let b = a.before.as_ref().expect("état avant d'Alpha");
+    let b = a.before.as_ref().expect("Alpha's state before");
     assert_eq!((b.combat_speed, a.combat_speed), (110.0, 120.0));
     assert_eq!(
         (b.ticks, a.ticks),
         (stats::ticks(110.0), stats::ticks(120.0))
     );
-    assert_eq!(b.stats[1], a.stats[1], "ATK inchangée");
+    assert_eq!(b.stats[1], a.stats[1], "ATK unchanged");
     assert!(
         b.score > 0.0 && a.score > b.score,
         "{} → {}",
@@ -228,13 +228,13 @@ fn before_after_comparison() {
         "== Alpha — score ",
         "SPD 110 → 120 (+10)",
         "ATK 1304 → 1304 (+0)",
-        "Vitesse de combat 110 → 120 (",
-        "== Bravo — inchangé, score 0.0",
-        "Ordre des tours avant (tick) : ",
-        "Ordre des tours après (tick) : ",
-        "Gain de score total : +",
+        "Combat speed 110 → 120 (",
+        "== Bravo — unchanged, score 0.0",
+        "Turn order before (tick): ",
+        "Turn order after (tick): ",
+        "Total score gain: +",
     ] {
-        assert!(text.contains(line), "{line} absent de :\n{text}");
+        assert!(text.contains(line), "{line} missing from:\n{text}");
     }
     let json = serde_json::to_value(&r).unwrap();
     assert_eq!(json["monsters"][0]["before"]["combat_speed"], 110.0);
@@ -273,7 +273,7 @@ fn derived_lines_before_and_after() {
     let text = report::render(&r);
     assert!(
         text.contains("   EHP 28900 → 33524 (+4624)\n"),
-        "absent de :\n{text}"
+        "missing from:\n{text}"
     );
     let json = serde_json::to_value(&r).unwrap();
     assert_eq!(json["monsters"][0]["derived"][0]["name"], "EHP");
@@ -294,11 +294,11 @@ fn capped_accuracy_line() {
     };
     assert_eq!(
         line(60.0),
-        "Précision : RES max du donjon 69 %, capée à 54 %, ACC 60 % : capé"
+        "Accuracy: dungeon max RES 69 %, capped at 54 %, ACC 60 %: capped"
     );
     assert_eq!(
         line(48.0),
-        "Précision : RES max du donjon 69 %, capée à 54 %, ACC 48 % : manque 6 %"
+        "Accuracy: dungeon max RES 69 %, capped at 54 %, ACC 48 %: 6 % short"
     );
 }
 
@@ -311,7 +311,7 @@ fn no_derived_criteria_leaves_the_report_unchanged() {
     let r = report::build(&account, &bestiary(), &[], &[found(1, "Alpha", vec![40])]);
     let text = report::render(&r);
     assert!(
-        !text.contains("EHP") && !text.contains("Précision"),
+        !text.contains("EHP") && !text.contains("Accuracy"),
         "{text}"
     );
     let json = serde_json::to_value(&r).unwrap();

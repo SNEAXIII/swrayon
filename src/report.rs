@@ -160,7 +160,7 @@ pub fn grind_suggestion(
         })
         .filter(|c| c.0 > 1e-9)
         .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, stat, margin)| format!("meule {} +{margin}", stat.name()))
+        .map(|(_, stat, margin)| format!("grind {} +{margin}", stat.name()))
 }
 
 /// « SPD ≥ 287 demandé, 279 max », ou les minimums qui ne tiennent pas ensemble.
@@ -172,11 +172,11 @@ pub fn impossible_text(blocking: &[(&str, f64, f64)]) -> String {
             .iter()
             .map(|(s, asked, m)| format!("{s} ≥ {} (max {})", min(*asked), max(*m)))
             .collect();
-        return format!("minimums incompatibles ensemble : {}", parts.join(", "));
+        return format!("minimums incompatible together: {}", parts.join(", "));
     }
     let parts: Vec<String> = blocking
         .iter()
-        .map(|(s, asked, m)| format!("{s} ≥ {} demandé, {} max", min(*asked), max(*m)))
+        .map(|(s, asked, m)| format!("{s} ≥ {} requested, {} max", min(*asked), max(*m)))
         .collect();
     parts.join(", ")
 }
@@ -205,7 +205,7 @@ pub fn build(
 
     let mut monsters = Vec::with_capacity(assignments.len());
     for a in assignments {
-        let m = monster(a.unit_id).expect("monstre du groupe présent dans l'export");
+        let m = monster(a.unit_id).expect("group monster present in the export");
         let weights = &a.criteria.weights;
         let mut worn: Vec<&Rune> = a.runes.iter().map(|id| by_id[id]).collect();
         worn.sort_by_key(|r| r.slot);
@@ -221,15 +221,15 @@ pub fn build(
             .iter()
             .map(|r| {
                 let origin = match r.owner {
-                    Some(o) if o == m.unit_id => "déjà en place".to_string(),
+                    Some(o) if o == m.unit_id => "already equipped".to_string(),
                     Some(o) => {
                         if !group.contains(&o) {
                             cost += removal_cost(r);
                             *donors.entry(o).or_default() += 1;
                         }
-                        format!("pris sur {}", name(o))
+                        format!("taken from {}", name(o))
                     }
-                    None => "libre".to_string(),
+                    None => "free".to_string(),
                 };
                 let main = stats::projected_main(r);
                 RuneReport {
@@ -283,9 +283,9 @@ pub fn build(
             problem: match &a.outcome {
                 SearchOutcome::Found { .. } => None,
                 SearchOutcome::Impossible { blocking } => {
-                    Some(format!("Impossible : {}", impossible_text(blocking)))
+                    Some(format!("Impossible: {}", impossible_text(blocking)))
                 }
-                SearchOutcome::NoBuild { reason } => Some(format!("Aucun build : {reason}")),
+                SearchOutcome::NoBuild { reason } => Some(format!("No build: {reason}")),
             },
             runes,
             sets,
@@ -320,7 +320,7 @@ pub fn build(
                     let m = monsters
                         .iter()
                         .find(|m| m.unit_id == u)
-                        .expect("membre d'équipe présent dans la répartition");
+                        .expect("team member present in the assignment");
                     (m.name.clone(), m.combat_speed as u32)
                 })
                 .collect();
@@ -436,12 +436,12 @@ impl MonsterReport {
     pub fn accuracy_text(&self) -> Option<String> {
         self.accuracy.as_ref().map(|a| {
             let status = if a.acc >= a.capped_at - 1e-9 {
-                "capé".to_string()
+                "capped".to_string()
             } else {
-                format!("manque {:.0} %", a.capped_at - a.acc)
+                format!("{:.0} % short", a.capped_at - a.acc)
             };
             format!(
-                "Précision : RES max du donjon {:.0} %, capée à {:.0} %, ACC {:.0} % : {status}",
+                "Accuracy: dungeon max RES {:.0} %, capped at {:.0} %, ACC {:.0} %: {status}",
                 a.boss_res, a.capped_at, a.acc
             )
         })
@@ -451,11 +451,11 @@ impl MonsterReport {
     pub fn title(&self) -> String {
         let score = match (&self.before, self.changed()) {
             (_, Some(b)) => format!("score {:.1} → {:.1}", b.score, self.score),
-            (Some(_), None) => format!("inchangé, score {:.1}", self.score),
+            (Some(_), None) => format!("unchanged, score {:.1}", self.score),
             (None, None) => format!("score {:.1}", self.score),
         };
         format!(
-            "{} — {score}, efficacité {:.0} %, coût de retrait {}",
+            "{} — {score}, efficiency {:.0} %, removal cost {}",
             self.name,
             self.efficiency * 100.0,
             mana(self.removal_cost)
@@ -464,7 +464,7 @@ impl MonsterReport {
 
     pub fn sets_text(&self) -> String {
         if self.sets.is_empty() {
-            "aucun".to_string()
+            "none".to_string()
         } else {
             self.sets.join(", ")
         }
@@ -492,14 +492,14 @@ impl MonsterReport {
     fn speed_text(&self) -> String {
         match self.changed() {
             Some(b) => format!(
-                "Vitesse de combat {:.0} → {:.0} ({} → {} ticks)",
+                "Combat speed {:.0} → {:.0} ({} → {} ticks)",
                 b.combat_speed.floor(),
                 self.combat_speed.floor(),
                 b.ticks,
                 self.ticks
             ),
             None => format!(
-                "Vitesse de combat {:.0} ({} ticks)",
+                "Combat speed {:.0} ({} ticks)",
                 self.combat_speed.floor(),
                 self.ticks
             ),
@@ -521,7 +521,7 @@ impl Report {
     /// « aucun », ou « Nom (2 runes), … ».
     pub fn donors_text(&self) -> String {
         if self.donors.is_empty() {
-            return "aucun".to_string();
+            return "none".to_string();
         }
         let donors: Vec<String> = self
             .donors
@@ -559,9 +559,9 @@ pub fn render(report: &Report) -> String {
     for m in &report.monsters {
         let _ = writeln!(out, "== {}", m.title());
         if let Some(p) = &m.problem {
-            let _ = writeln!(out, "   {p} (garde ses runes actuelles)");
+            let _ = writeln!(out, "   {p} (keeps its current runes)");
         }
-        let _ = writeln!(out, "   Sets : {}", m.sets_text());
+        let _ = writeln!(out, "   Sets: {}", m.sets_text());
         let _ = writeln!(out, "   {}", m.stats_text());
         let _ = writeln!(out, "   {}", m.speed_text());
         for line in [m.derived_text(), m.accuracy_text()].into_iter().flatten() {
@@ -584,31 +584,27 @@ pub fn render(report: &Report) -> String {
         out.push('\n');
     }
     for t in &report.teams {
-        let _ = writeln!(out, "== Équipe {}", t.name);
+        let _ = writeln!(out, "== Team {}", t.name);
         let order = |out: &mut String, order: &TurnOrder, when: &str| {
-            let _ = writeln!(
-                out,
-                "   Ordre des tours{when} (tick) : {}",
-                turns_text(order)
-            );
+            let _ = writeln!(out, "   Turn order{when} (tick): {}", turns_text(order));
             match &order.cut {
-                Some(cut) => _ = writeln!(out, "   Cut{when} : {cut}"),
-                None => _ = writeln!(out, "   Aucun cut{when}"),
+                Some(cut) => _ = writeln!(out, "   Cut{when}: {cut}"),
+                None => _ = writeln!(out, "   No cut{when}"),
             }
         };
         match &t.before {
             Some(b) => {
-                order(&mut out, b, " avant");
-                order(&mut out, &t.order, " après");
+                order(&mut out, b, " before");
+                order(&mut out, &t.order, " after");
             }
             None => order(&mut out, &t.order, ""),
         }
         out.push('\n');
     }
-    let _ = writeln!(out, "Donneurs : {}", report.donors_text());
+    let _ = writeln!(out, "Donors: {}", report.donors_text());
     if let Some(gain) = report.score_gain_text() {
-        let _ = writeln!(out, "Gain de score total : {gain}");
+        let _ = writeln!(out, "Total score gain: {gain}");
     }
-    let _ = writeln!(out, "Coût de retrait total : {}", mana(report.removal_cost));
+    let _ = writeln!(out, "Total removal cost: {}", mana(report.removal_cost));
     out
 }

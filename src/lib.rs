@@ -70,8 +70,7 @@ pub fn compute(
         "result.json"
     });
     let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-    std::fs::write(&out, json)
-        .map_err(|e| format!("Cannot write {}: {e}", out.display()))?;
+    std::fs::write(&out, json).map_err(|e| format!("Cannot write {}: {e}", out.display()))?;
     Ok((report, assignments, out, config.warnings))
 }
 
@@ -82,8 +81,7 @@ pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills, Dunge
     let (bestiary, names) = Bestiary::download()?;
     let skills = Skills::download()?;
     let dungeons = Dungeons::download(&names)?;
-    std::fs::create_dir_all(dir)
-        .map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     bestiary.save(dir.join(CACHES[0]))?;
     skills.save(dir.join(CACHES[1]))?;
     dungeons.save(dir.join(CACHES[2]))?;

@@ -334,8 +334,8 @@ const ELEMENT_ATK_PCT: f64 = 21.0;
 const GUILD_PCT: f64 = 5.0;
 const TOWER_CD: f64 = 25.0;
 
-const MISSING_SKILLS: &str = "skills SWARFARM absents : lancez `swrayon bestiaire`";
-const MISSING_DUNGEONS: &str = "donjons SWARFARM absents : lancez `swrayon bestiaire`";
+const MISSING_SKILLS: &str = "SWARFARM skills missing: run `swrayon bestiary`";
+const MISSING_DUNGEONS: &str = "SWARFARM dungeons missing: run `swrayon bestiary`";
 
 pub fn load(
     path: impl AsRef<std::path::Path>,
@@ -344,7 +344,7 @@ pub fn load(
 ) -> Result<Config, String> {
     let path = path.as_ref();
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("Impossible de lire les critères {} : {e}", path.display()))?;
+        .map_err(|e| format!("Cannot read the criteria {}: {e}", path.display()))?;
     parse(&text, account, bestiary).map_err(|e| format!("{} : {e}", path.display()))
 }
 
@@ -352,24 +352,24 @@ pub fn load(
 pub fn read(path: impl AsRef<std::path::Path>) -> Result<CriteriaFile, String> {
     let path = path.as_ref();
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("Impossible de lire les critères {} : {e}", path.display()))?;
-    toml::from_str(&text).map_err(|e| format!("{} : TOML invalide : {e}", path.display()))
+        .map_err(|e| format!("Cannot read the criteria {}: {e}", path.display()))?;
+    toml::from_str(&text).map_err(|e| format!("{}: invalid TOML: {e}", path.display()))
 }
 
 /// Écrit `file` en TOML. Les champs absents ou vides sont omis, sauf ceux qui changent la
 /// relecture : seuil, bonus, mode, `membres`, et un `slotN = []` (il remplace le phénotype).
 pub fn write(path: impl AsRef<std::path::Path>, file: &CriteriaFile) -> Result<(), String> {
     let path = path.as_ref();
-    let text = toml::to_string(file)
-        .map_err(|e| format!("Impossible de convertir les critères en TOML : {e}"))?;
+    let text =
+        toml::to_string(file).map_err(|e| format!("Cannot convert the criteria to TOML: {e}"))?;
     std::fs::write(path, text)
-        .map_err(|e| format!("Impossible d'écrire les critères {} : {e}", path.display()))
+        .map_err(|e| format!("Cannot write the criteria {}: {e}", path.display()))
 }
 
 /// Sans skills ni donjons : un `DMG`, un `skill` ou un `donjon` y est refusé faute de cache.
 /// `compute` passe par `read` + `resolve` avec les caches.
 pub fn parse(text: &str, account: &Account, bestiary: &Bestiary) -> Result<Config, String> {
-    let raw: CriteriaFile = toml::from_str(text).map_err(|e| format!("TOML invalide : {e}"))?;
+    let raw: CriteriaFile = toml::from_str(text).map_err(|e| format!("invalid TOML: {e}"))?;
     resolve(&raw, account, bestiary, None, None)
 }
 
@@ -395,15 +395,15 @@ pub fn resolve(
     for r in &raw.monsters {
         let monster = find_monster(&r.name, r.unit_id, account, bestiary)?.clone();
         if excluded.contains(&monster.unit_id) {
-            return Err(format!("{} est à la fois exclu et à runer", r.name));
+            return Err(format!("{} is both excluded and to be runed", r.name));
         }
         if targets
             .iter()
             .any(|t: &Target| t.monster.unit_id == monster.unit_id)
         {
-            return Err(format!("{} est déclaré deux fois dans [[monstre]]", r.name));
+            return Err(format!("{} is declared twice in [[monster]]", r.name));
         }
-        let ctx = |e: String| format!("[[monstre]] {} : {e}", r.name);
+        let ctx = |e: String| format!("[[monster]] {}: {e}", r.name);
         let rune_mode = r
             .rune_mode
             .or(r.phenotype.map(|p| p.preset().1))
@@ -412,7 +412,7 @@ pub fn resolve(
             (Some(p), _) => p,
             (None, RuneMode::Optimize) => {
                 return Err(ctx(
-                    "priorite manquante (obligatoire en runage optimiser)".into()
+                    "missing priority (required with rune_mode optimize)".into()
                 ));
             }
             (None, _) => i64::MAX,
@@ -454,8 +454,8 @@ pub fn resolve(
                 .and_then(|(_, b, gap)| fixed_speed(b, gap.unwrap_or(0)))
                 .ok_or_else(|| {
                     format!(
-                        "[[monstre]] {} : speed tune « {text} » : seule une vitesse fixe \
-                         (« {} >= 170 ») va ici ; entre deux monstres, il va dans [[equipe]]",
+                        "[[monster]] {}: speed tune \"{text}\": only a fixed speed \
+                         (\"{} >= 170\") goes here; between two monsters, it goes in [[team]]",
                         r.name,
                         r.name.trim()
                     )
@@ -473,7 +473,7 @@ pub fn resolve(
     // Le donjon de chaque équipe, résumé.
     let mut summaries: Vec<Option<Summary>> = Vec::with_capacity(raw.teams.len());
     for (ti, r) in raw.teams.iter().enumerate() {
-        let ctx = |e: String| format!("[[equipe]] {} : {e}", r.name);
+        let ctx = |e: String| format!("[[team]] {}: {e}", r.name);
         let summary = r
             .dungeon
             .as_deref()
@@ -482,11 +482,11 @@ pub fn resolve(
                     .ok_or(MISSING_DUNGEONS)?
                     .floor(name)
                     .ok_or_else(|| {
-                        format!("donjon inconnu : {name} (format : « Giant's Keep B12 »)")
+                        format!("unknown dungeon: {name} (format: \"Giant's Keep B12\")")
                     })?;
                 floor
                     .summary()
-                    .ok_or_else(|| format!("le donjon {name} n'a pas de boss"))
+                    .ok_or_else(|| format!("dungeon {name} has no boss"))
             })
             .transpose()
             .map_err(ctx)?;
@@ -496,8 +496,8 @@ pub fn resolve(
                 .collect();
             match found[..] {
                 [i] => Ok(i),
-                [] => Err(ctx(format!("{name} n'est pas déclaré dans [[monstre]]"))),
-                _ => Err(ctx(format!("{name} désigne plusieurs [[monstre]]"))),
+                [] => Err(ctx(format!("{name} is not declared in [[monster]]"))),
+                _ => Err(ctx(format!("{name} matches several [[monster]]"))),
             }
         };
         let mut members = Vec::new();
@@ -505,7 +505,7 @@ pub fn resolve(
             let i = member(name)?;
             if let Some(other) = team_of[i] {
                 return Err(ctx(format!(
-                    "{name} appartient déjà à l'équipe {}",
+                    "{name} already belongs to team {}",
                     raw.teams[other].name
                 )));
             }
@@ -517,7 +517,7 @@ pub fn resolve(
             if members.contains(&i) {
                 Ok(i)
             } else {
-                Err(ctx(format!("{name} n'est pas membre de l'équipe")))
+                Err(ctx(format!("{name} is not a member of the team")))
             }
         };
 
@@ -547,7 +547,7 @@ pub fn resolve(
         for text in &r.speed_tune {
             let (a, b, gap) = parse_speed_tune(text).ok_or_else(|| {
                 ctx(format!(
-                    "speed tune « {text} » illisible (attendu : « A >= B » ou « A >= B + 3 »)"
+                    "unreadable speed tune \"{text}\" (expected: \"A >= B\" or \"A >= B + 3\")"
                 ))
             })?;
             let a = in_team(a)?;
@@ -558,7 +558,7 @@ pub fn resolve(
             let b = in_team(b)?;
             if a == b {
                 return Err(ctx(format!(
-                    "speed tune « {text} » : un monstre contre lui-même"
+                    "speed tune \"{text}\": a monster against itself"
                 )));
             }
             // Sans écart : à vitesse égale, le plus à gauche joue d'abord, donc 0 si A est
@@ -577,10 +577,13 @@ pub fn resolve(
         for text in &r.boosts {
             let (a, b) = text.split_once(" -> ").ok_or_else(|| {
                 ctx(format!(
-                    "boost « {text} » illisible (attendu : « A -> B » ou « A -> tous »)"
+                    "unreadable boost \"{text}\" (expected: \"A -> B\" or \"A -> all\")"
                 ))
             })?;
-            let target = if b.trim().eq_ignore_ascii_case("tous") {
+            let target = if ["all", "tous"]
+                .iter()
+                .any(|w| b.trim().eq_ignore_ascii_case(w))
+            {
                 None
             } else {
                 Some(unit(in_team(b)?))
@@ -643,14 +646,14 @@ pub fn resolve(
             && s.formula.vars().contains(&Var::TargetHp)
         {
             warnings.push(format!(
-                "{} : le skill {slot} tape sur les PV max de la cible, inconnus sans donjon ni \
-                 cible d'équipe : ils comptent pour 0 dans DMG",
+                "{}: skill {slot} hits the target's max HP, unknown without a dungeon or a team \
+                 target: it counts as 0 in DMG",
                 r.name
             ));
         }
         match summary {
             None if r.cap_acc || r.cap_crit => warnings.push(format!(
-                "{} : cap_acc et cap_crit demandent une [[equipe]] avec un donjon : sans effet",
+                "{}: cap_acc and cap_crit need a [[team]] with a dungeon: no effect",
                 r.name
             )),
             None => {}
@@ -753,17 +756,17 @@ fn damage_skill(
         Some(slot) => {
             let s = own
                 .find(|s| u8::try_from(s.slot) == Ok(slot))
-                .ok_or_else(|| format!("pas de skill {slot}"))?;
+                .ok_or_else(|| format!("no skill {slot}"))?;
             let skill = DamageSkill::new(s, m)
-                .map_err(|e| format!("skill {slot} ({}) refusé : {e}", s.name))?;
+                .map_err(|e| format!("skill {slot} ({}) rejected: {e}", s.name))?;
             Ok(Some((slot, skill)))
         }
         None => {
             let slot = default_damage_slot(m, skills)
-                .ok_or_else(|| format!("DMG sans skill de dégâts géré pour {}", r.name))?;
+                .ok_or_else(|| format!("DMG without a supported damage skill for {}", r.name))?;
             let s = own
                 .find(|s| u8::try_from(s.slot) == Ok(slot))
-                .expect("slot trouvé parmi ses skills");
+                .expect("slot found among its skills");
             Ok(Some((slot, DamageSkill::new(s, m)?)))
         }
     }
@@ -815,7 +818,7 @@ fn cap_stat(c: &mut Criteria, f: Sheet, v: f64) {
 
 fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
     if r.ticks_max == Some(0) {
-        return Err("ticks_max doit valoir au moins 1".into());
+        return Err("ticks_max must be at least 1".into());
     }
     let sets: Vec<Vec<u8>> = r
         .sets
@@ -825,11 +828,11 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
                 .iter()
                 .map(|s| match stats::set_id(s) {
                     Some(stats::INTANGIBLE) => Err(
-                        "Intangible ne se demande pas : une rune Intangible complète déjà n'importe quel set"
+                        "Intangible is not requested: an Intangible rune already completes any set"
                             .to_string(),
                     ),
                     Some(id) => Ok(id),
-                    None => Err(format!("set inconnu : {s}")),
+                    None => Err(format!("unknown set: {s}")),
                 })
                 .collect()
         })
@@ -841,7 +844,7 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
         .find(|(_, ids)| ids.iter().map(|&i| stats::set_pieces(i)).sum::<usize>() > 6)
     {
         return Err(format!(
-            "combinaison impossible : {} demande plus de 6 runes",
+            "impossible combination: {} needs more than 6 runes",
             names.join(" + ")
         ));
     }
@@ -854,7 +857,7 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
             .map(|n| {
                 Stat::from_name(n).ok_or_else(|| {
                     format!(
-                        "main stat inconnue : {n} (attendu : {})",
+                        "unknown main stat: {n} (expected: {})",
                         Stat::ALL.map(Stat::name).join(", ")
                     )
                 })
@@ -881,7 +884,7 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
         .find(|&d| derived_max[d as usize].is_some())
     {
         return Err(format!(
-            "max.{} refusé : DMG, EHP et EHP_D ne prennent qu'un min ou un poids",
+            "max.{} rejected: DMG, EHP and EHP_D only take a min or a weight",
             d.name()
         ));
     }
@@ -912,7 +915,7 @@ fn candidates<'a>(
 ) -> Result<Vec<&'a Monster>, String> {
     let masters = bestiary.find(name.trim());
     if masters.is_empty() {
-        return Err(format!("monstre inconnu du bestiaire : {name}"));
+        return Err(format!("monster not in the bestiary: {name}"));
     }
     let found: Vec<&Monster> = account
         .monsters
@@ -920,7 +923,7 @@ fn candidates<'a>(
         .filter(|m| masters.contains(&m.master_id))
         .collect();
     if found.is_empty() {
-        return Err(format!("{name} n'est pas dans le compte"));
+        return Err(format!("{name} is not in the account"));
     }
     Ok(found)
 }
@@ -938,14 +941,14 @@ fn find_monster<'a>(
             .iter()
             .find(|m| m.unit_id == id)
             .copied()
-            .ok_or_else(|| format!("aucun {name} du compte n'a l'unit_id {id}")),
+            .ok_or_else(|| format!("no {name} of the account has unit_id {id}")),
         (None, [m]) => Ok(m),
         (None, _) => {
             let list: Vec<String> = found
                 .iter()
                 .map(|m| {
                     format!(
-                        "  unit_id {} : {}, niveau {}, {}★",
+                        "  unit_id {}: {}, level {}, {}★",
                         m.unit_id,
                         element_name(m.element),
                         m.level,
@@ -954,7 +957,7 @@ fn find_monster<'a>(
                 })
                 .collect();
             Err(format!(
-                "{name} désigne plusieurs monstres du compte, précisez unit_id :\n{}",
+                "{name} matches several monsters of the account, set unit_id:\n{}",
                 list.join("\n")
             ))
         }

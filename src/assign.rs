@@ -99,13 +99,13 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
                 && let Some(s) = speeds.get(&st.slower)
             {
                 config::tighten_min(&mut criteria, s + st.gap);
-                speed_bounds.push(format!("min {} car {}", s + st.gap, tune()));
+                speed_bounds.push(format!("min {} because {}", s + st.gap, tune()));
             }
             if st.slower == m.unit_id
                 && let Some(s) = speeds.get(&st.faster)
             {
                 config::tighten_max(&mut criteria, s - st.gap);
-                speed_bounds.push(format!("max {} car {}", s - st.gap, tune()));
+                speed_bounds.push(format!("max {} because {}", s - st.gap, tune()));
             }
         }
 
@@ -241,7 +241,7 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut alone: HashMap<u64, (SearchOutcome, SearchStats)> = HashMap::new();
     for t in order.iter().filter(|t| t.rune_mode != RuneMode::Keep) {
         let m = &t.monster;
-        PROGRESS.begin(format!("{} : max speed", t.name));
+        PROGRESS.begin(format!("{}: max speed", t.name));
         let mut c = t.criteria.clone();
         c.weights = [0.0; 8];
         c.weights[Sheet::Spd] = 1.0;
@@ -523,7 +523,7 @@ impl<'a> Solver<'a> {
             .collect();
         let mut label = self.labels[k].clone();
         if !back.is_empty() {
-            label += &format!(" (retours : {})", back.join(", "));
+            label += &format!(" (backtracked: {})", back.join(", "));
         }
         PROGRESS.begin(label);
     }

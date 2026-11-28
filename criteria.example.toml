@@ -1,29 +1,29 @@
-# Modèle de critères pour swrayon. Copie-le (par exemple dans data/criteres.toml), adapte-le,
-# puis lance : cargo run --release -- run data/criteres.toml
-# Le résultat s'affiche et s'écrit dans resultat.json, à côté de ce fichier.
+# Modèle de critères pour swrayon. Copie-le (par exemple dans data/criteria.toml), adapte-le,
+# puis lance : cargo opt data/criteria.toml
+# Le résultat s'affiche et s'écrit dans result.json, à côté de ce fichier.
 
 # Niveau minimum d'une rune pour entrer dans le pool (12 par défaut). Main stat projetée en +15.
-seuil_amelioration = 12
+min_upgrade = 12
 
 # Bonus de vitesse du compte, en % de la base (15 par défaut : compétences d'invocateur, l'ancien
 # Sky Tribe Totem). Vitesse de combat = ceil(base × (1 + bonus + lead + Swift) + runes).
-bonus_vitesse = 15
+speed_bonus = 15
 
-# "priorite" (par défaut ; "glouton" est son ancien nom) : par priorité, chaque monstre à
+# "priority" (par défaut ; "priorite" et "glouton" en sont les anciens noms) : par priorité, chaque monstre à
 #   optimiser prend son meilleur build parmi ceux qui laissent tous les suivants respecter leurs
 #   critères, leurs speed tunes et la simulation de leur équipe (aucun cut, boost décalé compris).
 #   C'est exact : il revient en arrière tant qu'il le faut, la progression le montre.
-# "equilibre" : le mode priorité, puis des échanges de runes pour relever les moins prioritaires.
-mode = "priorite"
+# "balanced" : le mode priorité, puis des échanges de runes pour relever les moins prioritaires.
+mode = "priority"
 
 # EHP et EHP_D sur la fiche, comme SWOP (par défaut). true : avec tours, guilde et lead (~+27 %).
 # ehp_combat = true
 
 # Monstres auxquels l'outil ne touche pas : ni runés, ni donneurs. Un nom exclut tous ses
 # exemplaires du compte.
-exclus = ["Tarq"]
+excluded = ["Tarq"]
 
-# Un bloc [[monstre]] par monstre à runer.
+# Un bloc [[monster]] par monstre à runer.
 # Stats de min / max / poids : HP, ATK, DEF, SPD, CR, CD, RES, ACC (valeurs de la fiche en jeu,
 # sans lead). Stats dérivées, en min et poids seulement (pas de max) : DMG (dégâts du skill en
 # coup critique, contre la cible de l'équipe), EHP et EHP_D (défense cassée), calculées sur les
@@ -34,25 +34,25 @@ exclus = ["Tarq"]
 # Tolerance, Seal. Intangible ne se demande pas : une rune Intangible (une par build au plus)
 # compte comme une pièce du set qui donne le meilleur score, pour le compléter.
 
-[[monstre]]
-nom = "Belladeon"            # nom SWARFARM (nom éveillé), insensible à la casse
+[[monster]]
+name = "Belladeon"            # nom SWARFARM (nom éveillé), insensible à la casse
 # unit_id = 123456789        # seulement si tu as plusieurs exemplaires : l'erreur liste les unit_id
-priorite = 1                 # 1 se sert en premier (obligatoire en runage "optimiser")
-# runage = "optimiser"       # "optimiser" (par défaut) : le meilleur build, par priorité
-#                            # "garder" : ses runes en place, sans recherche (sa vitesse compte)
-#                            # "negliger" : ses runes en place si elles passent ses critères,
+priority = 1                 # 1 se sert en premier (obligatoire en rune_mode "optimize")
+# rune_mode = "optimize"    # "optimize" (par défaut) : le meilleur build, par priorité
+#                            # "keep" : ses runes en place, sans recherche (sa vitesse compte)
+#                            # "neglect" : ses runes en place si elles passent ses critères,
 #                            #   sinon le build le plus modeste qui les passe, après les autres
-# Phénotype : préréglage des main stats des slots 2, 4 et 6 et du runage. Un slot2, slot4, slot6
-# ou runage écrit l'emporte, slot par slot.
-#   phenotype      slot 2   slot 4   slot 6   runage
-#   "nuker"        ATK%     CD       ATK%     optimiser
-#   "swift_nuker"  SPD      CD       ATK%     optimiser
-#   "trash"        toutes   toutes   toutes   negliger
-#   "trash_speed"  SPD      toutes   toutes   negliger
+# Phénotype : préréglage des main stats des slots 2, 4 et 6 et du rune_mode. Un slot2, slot4, slot6
+# ou rune_mode écrit l'emporte, slot par slot.
+#   phenotype      slot 2   slot 4   slot 6   rune_mode
+#   "nuker"        ATK%     CD       ATK%     optimize
+#   "swift_nuker"  SPD      CD       ATK%     optimize
+#   "trash"        toutes   toutes   toutes   neglect
+#   "trash_speed"  SPD      toutes   toutes   neglect
 # Caps du donjon de son équipe (à combiner avec un phénotype) :
-# cap_acc = true             # min ACC = RES max des ennemis − 15 (55 en GB12), poids ACC ignoré
+# cap_acc = true             # min ACC = RES max des ennemis − 15 (55 en GB12), poids ACC plafonné au cap
 # cap_crit = true            # min CR pour 100 % : 100 − lead CR − 15 si avantage sur tous les
-#                            #   ennemis (le désavantage n'est pas compté), poids CR ignoré
+#                            #   ennemis (le désavantage n'est pas compté), poids CR plafonné au cap
 # cap_boss = true            # les deux caps visent le boss seul au lieu du pire ennemi
 # Combinaisons de sets acceptées (une seule suffit). Vide ou absent = sets libres.
 sets = [["Violent", "Will"], ["Swift", "Will"]]
@@ -61,44 +61,44 @@ min = { RES = 60 }           # minimums durs ; si impossible, le résultat dit l
 # max = { SPD = 250 }        # plafonds
 # Poids du score, en rolls : SPD = 3 veut dire qu'un roll de SPD vaut 3 rolls d'une stat à 1.
 # Une stat sans poids compte zéro.
-poids = { SPD = 3, HP = 1, DEF = 1, RES = 1 }
+weights = { SPD = 3, HP = 1, DEF = 1, RES = 1 }
 
-[[monstre]]
-nom = "Jamire"
-priorite = 2
+[[monster]]
+name = "Jamire"
+priority = 2
 sets = [["Violent", "Will"], ["Swift", "Will"]]
 slot2 = ["SPD"]
-poids = { SPD = 3, HP = 1, ATK = 1 }
+weights = { SPD = 3, HP = 1, ATK = 1 }
 
-[[monstre]]
-nom = "Lushen"
-priorite = 3
+[[monster]]
+name = "Lushen"
+priority = 3
 sets = [["Fatal", "Blade"], ["Rage", "Blade"]]
 phenotype = "nuker"          # slot 2 ATK%, slot 4 CD, slot 6 ATK%
 min = { CR = 75 }
-poids = { ATK = 2, CD = 2, CR = 1, SPD = 1 }
-# Dégâts et E.HP : min = { DMG = 30000, EHP = 40000 }, poids = { DMG = 2, EHP_D = 1 }.
+weights = { ATK = 2, CD = 2, CR = 1, SPD = 1 }
+# Dégâts et E.HP : min = { DMG = 30000, EHP = 40000 }, weights = { DMG = 2, EHP_D = 1 }.
 # skill = 3                  # slot du skill de DMG ; absent : le plus haut qui a une formule de
 #                            # dégâts gérée (les passifs sont ignorés)
 ticks_max = 9                # joue en au plus 9 ticks (minimum de vitesse de combat)
 # speed_tune = ["Lushen >= 170"]   # vitesse de combat fixe minimum, hors équipe
 
 # Une équipe regroupe des monstres qui jouent ensemble : un lead et des speed tunes.
-[[equipe]]
-nom = "giants"
-contenu = "dungeon"          # dungeon | arene | guilde | general : décide si le lead s'applique
-# donjon = "Giant's Keep B12"  # nom SWARFARM + étage : remplit ennemis (trash le plus rapide,
+[[team]]
+name = "giants"
+content = "dungeon"          # dungeon | arena | guild | general : décide si le lead s'applique
+# dungeon = "Giant's Keep B12" # nom SWARFARM + étage : remplit enemies (trash le plus rapide,
 #                              # mini-boss, boss) s'il est vide, et la cible des dégâts (le boss)
 lead = "Jamire"              # optionnel ; doit être membre de l'équipe
-membres = ["Belladeon", "Jamire", "Lushen"]   # de gauche à droite : départage les égalités
+members = ["Belladeon", "Jamire", "Lushen"]   # de gauche à droite : départage les égalités
 # Sur la vitesse de combat (bonus et lead compris) : « A >= B », « A >= B + écart », ou une
-# vitesse fixe « A >= 170 ». Sans écart, l'ordre de `membres` décide : à vitesse égale, le plus à
+# vitesse fixe « A >= 170 ». Sans écart, l'ordre de `members` décide : à vitesse égale, le plus à
 # gauche joue d'abord, donc « A >= B » vaut un écart de 0 si A est avant B, de 1 sinon.
 speed_tune = ["Belladeon >= Jamire + 3", "Jamire >= Lushen"]
 # Vitesses de combat des ennemis, pour l'ordre des tours et les cuts affichés dans le résultat.
-ennemis = [169, 90]
-# Full boosts (+100 % de barre) donnés à chaque tour du booster : « A -> B » ou « A -> tous ».
-# boosts = ["Belladeon -> tous"]
+enemies = [169, 90]
+# Full boosts (+100 % de barre) donnés à chaque tour du booster : « A -> B » ou « A -> all ».
+# boosts = ["Belladeon -> all"]
 # Cible des dégâts écrite à la main (l'emporte sur le donjon ; DEF absente = 800). Sans donjon
 # ni cible : DEF 800 et PV 0.
-# cible = { pv = 238620, def = 2208 }
+# target = { hp = 238620, def = 2208 }

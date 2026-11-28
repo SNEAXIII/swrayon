@@ -62,7 +62,7 @@ fn no_mini_boss_without_big_trash() {
 #[test]
 fn missing_cache_says_what_to_run() {
     let err = Dungeons::load("tests/fixtures/absent.json").unwrap_err();
-    assert!(err.contains("swrayon bestiaire"), "{err}");
+    assert!(err.contains("swrayon bestiary"), "{err}");
 }
 
 /// Sur le cache réel `data/donjons.json`, après `swrayon bestiaire`.

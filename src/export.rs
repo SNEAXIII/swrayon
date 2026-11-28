@@ -217,9 +217,9 @@ impl RawRune {
 pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     let path = path.as_ref();
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("Impossible de lire l'export {} : {e}", path.display()))?;
+        .map_err(|e| format!("Cannot read the export {}: {e}", path.display()))?;
     let raw: RawExport = serde_json::from_str(&text)
-        .map_err(|e| format!("Export {} invalide : {e}", path.display()))?;
+        .map_err(|e| format!("Invalid export {}: {e}", path.display()))?;
 
     let mut runes = Vec::new();
     let mut monsters = Vec::with_capacity(raw.unit_list.len());

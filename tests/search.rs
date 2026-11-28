@@ -356,7 +356,7 @@ fn matches_brute_force() {
                 (SearchOutcome::NoBuild { .. }, None) => {
                     let mut any = false;
                     brute(&runes, &m, &c, false, Goal::Score, |_, _| any = true);
-                    assert!(!any, "seed {seed}: NoBuild alors qu'un build existe");
+                    assert!(!any, "seed {seed}: NoBuild although a build exists");
                 }
                 (got, expected) => panic!("seed {seed}: {got:?} vs {expected:?}"),
             }
@@ -393,12 +393,12 @@ fn builds_enumerates_every_valid_build_by_score() {
                     .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                     .collect();
                 let s = search::objective(&m, &search::sheet(&m, &build, &c), &c);
-                assert!(s <= last + 1e-9, "seed {seed}: {s} après {last}");
+                assert!(s <= last + 1e-9, "seed {seed}: {s} after {last}");
                 last = s;
                 let mut sorted = ids.to_vec();
                 sorted.sort();
                 assert!(expected.contains(&sorted), "seed {seed}: build invalide");
-                assert!(seen.insert(sorted), "seed {seed}: build en double");
+                assert!(seen.insert(sorted), "seed {seed}: duplicate build");
             }
             assert_eq!(seen.len(), expected.len(), "seed {seed}");
             total += seen.len();
@@ -418,7 +418,7 @@ fn respects_sets_and_reports_max_speed() {
         ..Default::default()
     };
     let SearchOutcome::Found { runes: ids, .. } = search::best_build(&m, &pool, &c) else {
-        panic!("Violent/Will attendu sur cette fixture");
+        panic!("Violent/Will expected on this fixture");
     };
     let build: Vec<&Rune> = ids
         .iter()
@@ -452,7 +452,7 @@ fn empty_slot_is_no_build() {
     assert_eq!(
         outcome,
         SearchOutcome::NoBuild {
-            reason: "aucune rune ne convient en slot 2".into()
+            reason: "no rune fits slot 2".into()
         }
     );
     assert_eq!(Stat::from_name("ATK%"), Some(Stat::AtkPct));
@@ -466,7 +466,7 @@ fn real_export_benchmark() {
         d.filter_map(|e| e.ok().map(|e| e.path()))
             .find(|p| p.extension().is_some_and(|e| e == "json") && !p.ends_with("bestiary.json"))
     }) else {
-        eprintln!("pas d'export dans data/, test sauté");
+        eprintln!("no export in data/, test skipped");
         return;
     };
     let account = export::load(&path).unwrap();
@@ -488,7 +488,7 @@ fn real_export_benchmark() {
     let outcome = search::best_build(m, &pool, &c);
     let elapsed = start.elapsed();
     println!(
-        "monstre {} ({} runes) : {outcome:?} en {elapsed:?}",
+        "monster {} ({} runes): {outcome:?} in {elapsed:?}",
         m.master_id,
         pool.len()
     );
@@ -516,7 +516,7 @@ fn real_export_benchmark() {
     };
     let start = std::time::Instant::now();
     let outcome = search::best_build(m, &pool, &free);
-    println!("sets libres : {outcome:?} en {:?}", start.elapsed());
+    println!("free sets: {outcome:?} in {:?}", start.elapsed());
 }
 
 /// Entre builds à égalité, la recherche rend toujours le premier dans l'ordre d'exploration :
@@ -576,7 +576,7 @@ fn ties_resolve_to_the_first_build_in_order() {
             assert_eq!(ids.to_vec(), expected, "seed {seed}");
         }
     }
-    assert!(tied > 10, "seulement {tied} cas à égalité");
+    assert!(tied > 10, "only {tied} tied cases");
 }
 
 /// La recherche contre l'énumération sur un critère : même objectif, un build du même objectif
@@ -603,7 +603,7 @@ fn check_against_brute(runes: &[Rune], m: &Monster, c: &Criteria, label: &str) -
             );
             let mut sorted = ids.to_vec();
             sorted.sort();
-            assert!(tied.contains(&sorted), "{label}: build hors des meilleurs");
+            assert!(tied.contains(&sorted), "{label}: build outside the best");
             "Found"
         }
         (SearchOutcome::Impossible { blocking }, None) => {
@@ -635,7 +635,7 @@ fn check_against_brute(runes: &[Rune], m: &Monster, c: &Criteria, label: &str) -
         (SearchOutcome::NoBuild { .. }, None) => {
             let mut any = false;
             brute(runes, m, c, false, Goal::Score, |_, _| any = true);
-            assert!(!any, "{label}: NoBuild alors qu'un build existe");
+            assert!(!any, "{label}: NoBuild although a build exists");
             "NoBuild"
         }
         (got, expected) => panic!("{label}: {got:?} vs {expected:?}"),
@@ -692,7 +692,7 @@ fn derived_stats_match_brute_force() {
                 "min EHP",
                 make([0.0; 3], [None, Some(0.97 * ehp_max), None], speed),
             ),
-            ("EHP_D négatif sous max SPD", max_spd),
+            ("negative EHP_D under max SPD", max_spd),
             ("DMG, min EHP, slot 2", mains),
         ];
         for (label, c) in cases {

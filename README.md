@@ -24,12 +24,12 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 ## Utilisation
 
 1. Dépose ton export SWEX dans `data/` (ignoré par git : il contient ton jeton de session).
-2. `cargo bestiaire` récupère une fois les noms et les leads (SWARFARM).
-3. Copie [`criteres.exemple.toml`](criteres.exemple.toml) dans `data/criteres.toml` et adapte-le.
-4. `cargo opt data/criteres.toml` (ou `cargo gui` pour l'interface).
+2. `cargo bestiary` récupère une fois les noms et les leads (SWARFARM).
+3. Copie [`criteria.example.toml`](criteria.example.toml) dans `data/criteria.toml` et adapte-le.
+4. `cargo opt data/criteria.toml` (ou `cargo gui` pour l'interface).
 
-Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `cargo actuel <toml>`,
-`cargo gui`, `cargo bestiaire`, `cargo tr` (tests en release).
+Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `cargo current <toml>`,
+`cargo gui`, `cargo bestiary`, `cargo tr` (tests en release).
 
 ## Fiches
 

@@ -6,7 +6,7 @@ use swrayon::export::{Account, Monster};
 use swrayon::skills::Skills;
 use swrayon::stats::Sheet;
 
-const FIXTURE: &str = "tests/fixtures/criteres.toml";
+const FIXTURE: &str = "tests/fixtures/criteria.toml";
 
 fn account() -> Account {
     let monster = |unit_id, master_id| Monster {
@@ -53,7 +53,7 @@ fn read_write_read_round_trips_and_resolves_like_parse() {
 
     let dir = std::env::temp_dir().join(format!("swrayon-config-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("criteres.toml");
+    let path = dir.join("criteria.toml");
     config::write(&path, &original).unwrap();
     let again = config::read(&path).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
@@ -78,22 +78,22 @@ fn write_omits_empty_fields() {
     };
     let dir = std::env::temp_dir().join(format!("swrayon-omit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("criteres.toml");
+    let path = dir.join("criteria.toml");
     config::write(&path, &file).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     let again = config::read(&path).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(again, file);
     for absent in [
-        "exclus",
-        "equipe",
+        "excluded",
+        "team",
         "unit_id",
         "sets",
         "slot2",
-        "poids",
+        "weights",
         "speed_tune",
     ] {
-        assert!(!text.contains(absent), "{absent} écrit :\n{text}");
+        assert!(!text.contains(absent), "{absent} written:\n{text}");
     }
 }
 
@@ -121,7 +121,7 @@ fn removing_a_team_member_drops_its_references() {
             "illisible".into(),
         ],
         boosts: vec![
-            "Jamire -> tous".into(),
+            "Jamire -> all".into(),
             "Belladeon -> Jamire".into(),
             "Belladeon -> Lushen".into(),
         ],
@@ -194,10 +194,10 @@ fn resolve_derived(toml: &str) -> Result<Config, String> {
     )
 }
 
-const SHAMANN_DMG: &str = "[[monstre]]
-nom = \"Shamann\"
-priorite = 1
-poids = { DMG = 1 }
+const SHAMANN_DMG: &str = "[[monster]]
+name = \"Shamann\"
+priority = 1
+weights = { DMG = 1 }
 ";
 
 #[test]
@@ -234,12 +234,12 @@ fn shamann_defaults_to_s2_and_warns_without_target() {
 
 #[test]
 fn team_dungeon_gives_enemies_target_and_lead() {
-    let team = "[[equipe]]
-nom = \"gb\"
-contenu = \"dungeon\"
+    let team = "[[team]]
+name = \"gb\"
+content = \"dungeon\"
 lead = \"Shamann\"
-                membres = [\"Shamann\"]
-donjon = \"Giant's Keep B12\"
+                members = [\"Shamann\"]
+dungeon = \"Giant's Keep B12\"
 ";
     let config = resolve_derived(&format!("{SHAMANN_DMG}{team}")).unwrap();
     assert_eq!(config.teams[0].enemies, [169, 164, 90]);
@@ -257,8 +257,8 @@ donjon = \"Giant's Keep B12\"
 
     // Un `ennemis` et une `cible` écrits l'emportent.
     let config = resolve_derived(&format!(
-        "{SHAMANN_DMG}{team}ennemis = [100]
-cible = {{ pv = 1000 }}
+        "{SHAMANN_DMG}{team}enemies = [100]
+target = {{ hp = 1000 }}
 "
     ))
     .unwrap();
@@ -267,23 +267,23 @@ cible = {{ pv = 1000 }}
     assert_eq!((d.target_hp, d.target_def), (1000.0, 800.0));
 
     let err = resolve_derived(&format!("{SHAMANN_DMG}{}", team.replace("B12", "B99"))).unwrap_err();
-    assert!(err.contains("donjon inconnu"), "{err}");
+    assert!(err.contains("unknown dungeon"), "{err}");
 }
 
 #[test]
 fn caps_on_the_team_dungeon() {
-    let monster = "[[monstre]]
-nom = \"Shamann\"
-priorite = 1
+    let monster = "[[monster]]
+name = \"Shamann\"
+priority = 1
 cap_acc = true
 cap_crit = true
-poids = { ACC = 2, CR = 1, ATK = 1 }
+weights = { ACC = 2, CR = 1, ATK = 1 }
 ";
-    let team = "[[equipe]]
-nom = \"gb\"
-contenu = \"dungeon\"
-membres = [\"Shamann\"]
-                donjon = \"Giant's Keep B12\"
+    let team = "[[team]]
+name = \"gb\"
+content = \"dungeon\"
+members = [\"Shamann\"]
+                dungeon = \"Giant's Keep B12\"
 ";
     let raw: config::CriteriaFile = toml::from_str(&format!("{monster}{team}")).unwrap();
     let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
@@ -375,7 +375,7 @@ fn refuses_set_combination_over_six_runes() {
     ))
     .unwrap_err();
     assert!(
-        err.contains("Rage + Swift demande plus de 6 runes"),
+        err.contains("Rage + Swift needs more than 6 runes"),
         "{err}"
     );
     resolve_derived(&format!(
@@ -394,14 +394,14 @@ fn refuses_max_dmg_and_dmg_without_usable_skill() {
     .unwrap_err();
     assert!(err.contains("max.DMG"), "{err}");
 
-    let gourd = "[[monstre]]
-nom = \"Gourd\"
-priorite = 1
-poids = { DMG = 1 }
+    let gourd = "[[monster]]
+name = \"Gourd\"
+priority = 1
+weights = { DMG = 1 }
 ";
     let err = resolve_derived(gourd).unwrap_err();
     assert!(
-        err.contains("DMG sans skill de dégâts géré pour Gourd"),
+        err.contains("DMG without a supported damage skill for Gourd"),
         "{err}"
     );
     let err = resolve_derived(&format!(
@@ -414,19 +414,19 @@ poids = { DMG = 1 }
 
 #[test]
 fn new_fields_round_trip() {
-    let text = "[[monstre]]
-nom = \"Shamann\"
-priorite = 1
+    let text = "[[monster]]
+name = \"Shamann\"
+priority = 1
 cap_acc = true
                 skill = 2
 min = { EHP = 50000 }
-poids = { DMG = 1, EHP_D = 2 }
-                [[equipe]]
-nom = \"gb\"
-contenu = \"dungeon\"
-membres = [\"Shamann\"]
-                donjon = \"Giant's Keep B12\"
-cible = { pv = 1000, def = 500 }
+weights = { DMG = 1, EHP_D = 2 }
+                [[team]]
+name = \"gb\"
+content = \"dungeon\"
+members = [\"Shamann\"]
+                dungeon = \"Giant's Keep B12\"
+target = { hp = 1000, def = 500 }
 ";
     let original: config::CriteriaFile = toml::from_str(text).unwrap();
     assert_eq!(original.monsters[0].skill, Some(2));
@@ -439,10 +439,54 @@ cible = { pv = 1000, def = 500 }
     );
     let dir = std::env::temp_dir().join(format!("swrayon-derived-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("criteres.toml");
+    let path = dir.join("criteria.toml");
     config::write(&path, &original).unwrap();
     let again = config::read(&path).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(again, original);
     resolve_derived(text).unwrap();
+}
+
+/// Les anciennes clés et valeurs françaises restent lues : un vieux TOML donne les mêmes critères.
+#[test]
+fn french_keys_are_aliases() {
+    let french = "seuil_amelioration = 9
+bonus_vitesse = 20
+mode = \"glouton\"
+exclus = [\"Tarq\"]
+[[monstre]]
+nom = \"Rica\"
+priorite = 1
+runage = \"garder\"
+poids = { SPD = 1 }
+[[equipe]]
+nom = \"gb\"
+contenu = \"arene\"
+membres = [\"Rica\"]
+ennemis = [100]
+donjon = \"Giant's Keep B12\"
+boosts = [\"Rica -> tous\"]
+cible = { pv = 1000 }
+";
+    let english = "min_upgrade = 9
+speed_bonus = 20
+mode = \"priority\"
+excluded = [\"Tarq\"]
+[[monster]]
+name = \"Rica\"
+priority = 1
+rune_mode = \"keep\"
+weights = { SPD = 1 }
+[[team]]
+name = \"gb\"
+content = \"arena\"
+members = [\"Rica\"]
+enemies = [100]
+dungeon = \"Giant's Keep B12\"
+boosts = [\"Rica -> tous\"]
+target = { hp = 1000 }
+";
+    let a: config::CriteriaFile = toml::from_str(french).unwrap();
+    let b: config::CriteriaFile = toml::from_str(english).unwrap();
+    assert_eq!(a, b);
 }

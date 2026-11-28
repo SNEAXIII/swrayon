@@ -27,7 +27,7 @@ use rayon::prelude::*;
 use crate::derived::{Derived, DerivedCriteria};
 use crate::export::{Monster, Rune, Stat};
 use crate::skills::Var;
-use crate::stats::{self, Sheet, INTANGIBLE, Stats};
+use crate::stats::{self, INTANGIBLE, Sheet, Stats};
 
 pub type RuneId = u64;
 
@@ -143,7 +143,7 @@ impl Progress {
         let pct = (done * 100).checked_div(total).unwrap_or(0);
         let best = match self.best.load(Relaxed) {
             0 => "no build".to_string(),
-            k => format!("meilleur {:.1}", unkey(k)),
+            k => format!("best {:.1}", unkey(k)),
         };
         Some(format!(
             "{label} · {pct} % · {} s · {best}",
