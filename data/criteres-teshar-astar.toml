@@ -13,8 +13,8 @@ CR = 67.0
 EHP = 55000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 SPD = 1.0
 
 [[monstre]]
@@ -28,8 +28,8 @@ CR = 100.0
 EHP = 80000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 
 [[monstre]]
 nom = "Luna"
@@ -39,11 +39,11 @@ sets = [["Rage"]]
 
 [monstre.min]
 CR = 67.0
-EHP = 75000.0
+EHP = 70000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 SPD = 1.0
 
 [[monstre]]
@@ -57,8 +57,8 @@ CR = 100.0
 EHP = 75000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 SPD = 1.0
 
 [[monstre]]
@@ -72,8 +72,8 @@ CR = 67.0
 EHP = 70000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 
 [[monstre]]
 nom = "Raoq"
@@ -86,8 +86,8 @@ CR = 100.0
 EHP = 75000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 
 [[monstre]]
 nom = "Prilea"
@@ -100,8 +100,8 @@ CR = 67.0
 EHP = 50000.0
 
 [monstre.poids]
-DMG = 2.0
 CR = 1.0
+DMG = 2.0
 SPD = 1.0
 
 [[monstre]]
@@ -115,8 +115,8 @@ CR = 95.0
 EHP = 120000.0
 
 [monstre.poids]
-DMG = 3.0
 CR = 1.0
+DMG = 3.0
 
 [[monstre]]
 nom = "Teon"
@@ -132,16 +132,16 @@ runage = "garder"
 [[equipe]]
 nom = "gb12"
 contenu = "dungeon"
+donjon = "Giant's Keep B12"
 lead = "Teshar"
 membres = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
 speed_tune = ["Prilea >= Teshar + 1", "Teshar >= Teon + 1", "Teon >= Luna + 1", "Luna >= Homunculus(Attack) + 1", "Prilea >= 174", "Teshar >= 173", "Teon >= 172", "Luna >= 171", "Homunculus(Attack) >= 170"]
-donjon = "Giant's Keep B12"
 boosts = ["Teon -> Teshar", "Luna -> Luna"]
 
 [[equipe]]
 nom = "necro"
 contenu = "dungeon"
+donjon = "Necropolis B12"
 lead = "Abigail"
 membres = ["Abigail", "Icaru", "Raoq", "Astar", "Shamann"]
 speed_tune = ["Abigail >= Icaru", "Icaru >= Raoq", "Raoq >= Astar", "Astar >= Shamann", "Shamann >= 171"]
-donjon = "Necropolis B12"
