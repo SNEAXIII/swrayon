@@ -749,7 +749,7 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
     if r.ticks_max == Some(0) {
         return Err("ticks_max doit valoir au moins 1".into());
     }
-    let sets = r
+    let sets: Vec<Vec<u8>> = r
         .sets
         .iter()
         .map(|combo| {
@@ -766,6 +766,17 @@ fn criteria(r: &MonsterEntry) -> Result<Criteria, String> {
                 .collect()
         })
         .collect::<Result<_, String>>()?;
+    if let Some((names, _)) = r
+        .sets
+        .iter()
+        .zip(&sets)
+        .find(|(_, ids)| ids.iter().map(|&i| stats::set_pieces(i)).sum::<usize>() > 6)
+    {
+        return Err(format!(
+            "combinaison impossible : {} demande plus de 6 runes",
+            names.join(" + ")
+        ));
+    }
     let preset = r.phenotype.map_or([&[][..]; 3], |p| p.preset().0);
     // Un `slotN` écrit l'emporte sur le phénotype.
     let mains = |names: &Option<Vec<String>>, preset: &[Stat]| match names {

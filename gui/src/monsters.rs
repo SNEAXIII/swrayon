@@ -353,16 +353,25 @@ fn editor(
     ui.separator();
     ui.strong("Combinaisons de sets");
     let mut removed_combo = None;
+    // Pièces d'un set par son nom (2 si inconnu, comme `stats::set_pieces`).
+    let pieces = |name: &str| stats::set_id(name).map_or(2, stats::set_pieces);
     for (ci, combo) in m.sets.iter_mut().enumerate() {
         ui.horizontal_wrapped(|ui| {
             let mut removed_set = None;
+            let total: usize = combo.iter().map(|s| pieces(s)).sum();
+            // Place pour chaque set : 6 runes moins les autres sets de la combinaison.
+            let rooms: Vec<usize> = combo
+                .iter()
+                .map(|s| 6 - (total - pieces(s)).min(6))
+                .collect();
             for (si, set) in combo.iter_mut().enumerate() {
+                let room = rooms[si];
                 egui::ComboBox::from_id_salt(("set", ci, si))
                     .selected_text(set.as_str())
                     .show_ui(ui, |ui| {
-                        for &(id, name, _) in stats::SETS {
+                        for &(id, name, n) in stats::SETS {
                             // Intangible complète déjà n'importe quel set : `resolve` le refuse.
-                            if id != stats::INTANGIBLE {
+                            if id != stats::INTANGIBLE && n <= room {
                                 ui.selectable_value(set, name.to_string(), name);
                             }
                         }
@@ -378,9 +387,11 @@ fn editor(
             if let Some(si) = removed_set {
                 combo.remove(si);
             }
+            // Energy, un set de 2 : il ne reste de la place qu'avec 2 runes libres.
             if ui
-                .small_button("+")
+                .add_enabled(total + 2 <= 6, egui::Button::new("+").small())
                 .on_hover_text("Ajouter un set")
+                .on_disabled_hover_text("Plus de place : 6 runes")
                 .clicked()
             {
                 combo.push(stats::SETS[0].1.to_string());

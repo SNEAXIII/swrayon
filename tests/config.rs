@@ -295,6 +295,24 @@ membres = [\"Shamann\"]
 }
 
 #[test]
+fn refuses_set_combination_over_six_runes() {
+    let err = resolve_derived(&format!(
+        "{SHAMANN_DMG}sets = [[\"Rage\", \"Swift\"]]
+"
+    ))
+    .unwrap_err();
+    assert!(
+        err.contains("Rage + Swift demande plus de 6 runes"),
+        "{err}"
+    );
+    resolve_derived(&format!(
+        "{SHAMANN_DMG}sets = [[\"Rage\", \"Blade\"]]
+"
+    ))
+    .unwrap();
+}
+
+#[test]
 fn refuses_max_dmg_and_dmg_without_usable_skill() {
     let err = resolve_derived(&format!(
         "{SHAMANN_DMG}max = {{ DMG = 1000 }}
