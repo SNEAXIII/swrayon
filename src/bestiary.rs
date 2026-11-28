@@ -105,7 +105,10 @@ const PARALLEL: usize = 8;
 fn page<T: DeserializeOwned>(url: &str) -> Result<Page<T>, String> {
     let mut tries = 0;
     loop {
-        match ureq::get(url).call().and_then(|r| r.into_body().read_json()) {
+        match ureq::get(url)
+            .call()
+            .and_then(|r| r.into_body().read_json())
+        {
             Ok(p) => return Ok(p),
             Err(_) if tries < 2 => {
                 tries += 1;
