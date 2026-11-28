@@ -82,6 +82,8 @@ EHP is the SWOP one, on the sheet: HP × (1140 + 3.5 × DEF) / 1000. Write `min 
 - Ask the **turn order wanted** (default: the members left to right). Write the chain
   `speed_tune = ["A >= B", "B >= C", …]`: equal speeds are broken by position, so no gap is
   needed. Offer `"A >= B + 3"` when the user wants a margin.
+- **ATK buff**: does a member put "Increase ATK" on the team? Yes writes `atk_buff = true`
+  (+50 % of base ATK in combat, counted in `DMG`).
 - For each **booster**: whom does it boost? `"Teon -> Teshar"` or `"Teon -> all"`.
 - Do not write `enemies`: the dungeon gives them.
 
