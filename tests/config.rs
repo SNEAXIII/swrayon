@@ -553,8 +553,8 @@ members = [\"Gourd\"]
     assert_eq!(cr("general"), [Some(81.0), Some(77.0)]);
 }
 
-/// `atk_buff` ajoute +50 % de l'ATK de base au combat des membres : plus d'ATK, donc le poids DMG
-/// penche un peu plus vers CD.
+/// `atk_buff` multiplie l'ATK totale de combat des membres par 1,5 : la part ATK du S2 de Shamann
+/// grossit face aux PV du boss, donc le poids DMG penche un peu plus vers ATK.
 #[test]
 fn atk_buff_adds_half_base_atk_in_combat() {
     let team = |buff: &str| {
@@ -570,7 +570,13 @@ dungeon = \"Giant's Keep B12\"
     let plain = resolve_derived(&team("")).unwrap();
     let buffed = resolve_derived(&team("atk_buff = true\n")).unwrap();
     let (p, b) = (&plain.targets[0].criteria, &buffed.targets[0].criteria);
-    assert_eq!(b.derived.combat_pct[1], p.derived.combat_pct[1] + 50.0);
+    assert!(b.derived.atk_buff && !p.derived.atk_buff);
+    assert_eq!(b.derived.combat_pct, p.derived.combat_pct);
     assert!(b.derived.without[0] > p.derived.without[0]);
-    assert!(b.weights[Sheet::Atk] < p.weights[Sheet::Atk], "{:?} {:?}", p.weights, b.weights);
+    assert!(
+        b.weights[Sheet::Atk] > p.weights[Sheet::Atk],
+        "{:?} {:?}",
+        p.weights,
+        b.weights
+    );
 }

@@ -144,7 +144,7 @@ fn editor<'a>(
         ui.end_row();
         ui.label("Buffs:");
         ui.checkbox(&mut t.atk_buff, "ATK buff")
-            .on_hover_text("+50 % of base ATK in combat for every member: counted in DMG");
+            .on_hover_text("+50 % of the total combat ATK for every member: counted in DMG");
         ui.end_row();
     });
     if let Some(s) = t

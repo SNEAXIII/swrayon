@@ -316,7 +316,7 @@ pub struct TeamEntry {
     /// Cible des dégâts écrite à la main : l'emporte sur celle du donjon.
     #[serde(skip_serializing_if = "Option::is_none", alias = "cible")]
     pub target: Option<DamageTarget>,
-    /// Buff « Hausse ATK » sur l'équipe : +50 % de l'ATK de base au combat, pour `DMG`.
+    /// Buff « Hausse ATK » sur l'équipe : +50 % de l'ATK totale de combat, pour `DMG`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub atk_buff: bool,
 }
@@ -339,8 +339,6 @@ const TOWER_PCT: f64 = 20.0;
 const ELEMENT_ATK_PCT: f64 = 21.0;
 const GUILD_PCT: f64 = 5.0;
 const TOWER_CD: f64 = 25.0;
-/// Buff « Hausse ATK » : +50 % de l'ATK de base, comme les tours et le lead.
-const ATK_BUFF_PCT: f64 = 50.0;
 
 const MISSING_SKILLS: &str = "SWARFARM skills missing: run `swrayon bestiary`";
 const MISSING_DUNGEONS: &str = "SWARFARM dungeons missing: run `swrayon bestiary`";
@@ -544,7 +542,7 @@ pub fn resolve(
 
         if r.atk_buff {
             for &i in &members {
-                targets[i].criteria.derived.combat_pct[1] += ATK_BUFF_PCT;
+                targets[i].criteria.derived.atk_buff = true;
             }
         }
         let lead = r.lead.as_deref().map(in_team).transpose()?;

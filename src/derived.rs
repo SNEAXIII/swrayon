@@ -70,6 +70,8 @@ pub struct DerivedCriteria {
     pub cd_points: f64,
     /// `EHP` et `EHP_D` avec `combat_pct` ; sinon sur la fiche, comme SWOP.
     pub ehp_combat: bool,
+    /// Buff « Hausse ATK » : +50 % de l'ATK totale de combat (runes, tours et lead compris).
+    pub atk_buff: bool,
     /// `None` : `DMG` vaut 0, son minimum et son poids sont ignorés.
     pub skill: Option<DamageSkill>,
     pub target_hp: f64,
@@ -90,6 +92,7 @@ impl Default for DerivedCriteria {
             combat_pct: [0.0; 3],
             cd_points: 0.0,
             ehp_combat: false,
+            atk_buff: false,
             skill: None,
             target_hp: 0.0,
             target_def: DEFAULT_TARGET_DEF,
@@ -122,7 +125,7 @@ impl DerivedCriteria {
     pub fn values(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> [f64; 3] {
         let combat = |f: Sheet, pct: f64| sheet[f] + m.base[f] * pct / 100.0;
         let hp = combat(Sheet::Hp, self.combat_pct[0]);
-        let atk = combat(Sheet::Atk, self.combat_pct[1]);
+        let atk = combat(Sheet::Atk, self.combat_pct[1]) * if self.atk_buff { 1.5 } else { 1.0 };
         let def = combat(Sheet::Def, self.combat_pct[2]);
         let dmg = self.skill.as_ref().map_or(0.0, |s| {
             let vars = Vars {
