@@ -38,6 +38,7 @@ Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `c
 - [EHP et dégâts](docs/ehp-degats.md)
 - [Donjons](docs/donjons.md)
 - [Accu et crit cappés sur le donjon](docs/cap-accu-crit.md)
+- [Skill « ajouter une équipe »](docs/skill-ajout-equipe.md)
 - [Ce que contient l'export](docs/donnees-export.md)
 - [Leads et données des monstres](docs/leads.md)
 - [Interface](docs/interface.md)
