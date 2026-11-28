@@ -83,11 +83,34 @@ pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills), Stri
     Ok((bestiary, skills))
 }
 
-/// Régénère `assets/dungeons.json` depuis SWARFARM (donjons de Cairos), en gardant les étages
-/// écrits à la main qu'il n'a pas. Pour le dépôt : le fichier est versionné.
+/// Les étages de fin de jeu gardés dans `assets/dungeons.json` : les autres (Halls, étages bas)
+/// ne se runent pas avec un optimiseur.
+const USEFUL_FLOORS: [&str; 17] = [
+    "Giant's Keep B10",
+    "Giant's Keep B12",
+    "Dragon's Lair B10",
+    "Dragon's Lair B12",
+    "Necropolis B10",
+    "Necropolis B12",
+    "Steel Fortress B10",
+    "Punisher's Crypt B10",
+    "Spiritual Realm B10",
+    "Giant's Keep (Abyss) B1",
+    "Giant's Keep (Abyss) B2",
+    "Dragon's Lair (Abyss) B1",
+    "Dragon's Lair (Abyss) B2",
+    "Necropolis (Abyss) B1",
+    "Necropolis (Abyss) B2",
+    "Spiritual Realm (Abyss) B1",
+    "Spiritual Realm (Abyss) B2",
+];
+
+/// Régénère `assets/dungeons.json` depuis SWARFARM (les étages de [`USEFUL_FLOORS`]), en gardant
+/// les étages écrits à la main qu'il n'a pas. Pour le dépôt : le fichier est versionné.
 pub fn refresh_bundled_dungeons(path: impl AsRef<Path>) -> Result<Dungeons, String> {
     let (_, names) = Bestiary::download()?;
     let mut fresh = Dungeons::download(&names)?;
+    fresh.0.retain(|f| USEFUL_FLOORS.contains(&f.name.as_str()));
     let manual: Vec<_> = Dungeons::bundled()
         .0
         .into_iter()
