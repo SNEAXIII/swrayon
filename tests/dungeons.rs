@@ -19,8 +19,11 @@ fn gb12_summary() {
             def: 2_208,
             spd: 90,
             res: 69,
+            element: String::new(),
         }
     );
+    // Cap d'accu : la RES max de toutes les vagues (les Golems de la vague 2), pas celle du boss.
+    assert_eq!(s.max_res, 70);
 }
 
 #[test]
@@ -38,6 +41,7 @@ fn no_mini_boss_without_big_trash() {
         def: 500,
         spd,
         res: 15,
+        element: String::new(),
     };
     let floor = swrayon::dungeons::Floor {
         name: "Test B1".into(),

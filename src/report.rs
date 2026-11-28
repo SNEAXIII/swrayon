@@ -60,7 +60,7 @@ pub struct MonsterReport {
     /// Stats dérivées que ses critères utilisent (minimum ou poids), en stats de combat.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub derived: Vec<DerivedReport>,
-    /// Debuffeur : sa précision face à la RES du boss.
+    /// `cap_acc` : sa précision face à la RES max des ennemis du donjon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accuracy: Option<Accuracy>,
 }
@@ -75,7 +75,7 @@ pub struct DerivedReport {
     pub value: f64,
 }
 
-/// ACC capée = RES du boss − 15 : au-delà, la précision ne sert plus.
+/// ACC capée = RES max du donjon − 15 : au-delà, la précision ne sert plus.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Accuracy {
     pub boss_res: f64,
@@ -432,7 +432,7 @@ impl MonsterReport {
         Some(parts.join(" · "))
     }
 
-    /// « Précision : RES du boss 69 %, capée à 54 %, ACC 60 % : capé » (ou « manque 6 % »).
+    /// « Précision : RES max du donjon 69 %, capée à 54 %, ACC 60 % : capé » (ou « manque 6 % »).
     pub fn accuracy_text(&self) -> Option<String> {
         self.accuracy.as_ref().map(|a| {
             let status = if a.acc >= a.capped_at - 1e-9 {
@@ -441,7 +441,7 @@ impl MonsterReport {
                 format!("manque {:.0} %", a.capped_at - a.acc)
             };
             format!(
-                "Précision : RES du boss {:.0} %, capée à {:.0} %, ACC {:.0} % : {status}",
+                "Précision : RES max du donjon {:.0} %, capée à {:.0} %, ACC {:.0} % : {status}",
                 a.boss_res, a.capped_at, a.acc
             )
         })

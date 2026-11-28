@@ -1,4 +1,5 @@
-//! Bestiaire SWARFARM mis en cache dans `data/bestiary.json` : nom, élément et lead par monstre.
+//! Bestiaire SWARFARM mis en cache dans `data/bestiary.json` : nom, élément, lead et icône par
+//! monstre.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -8,6 +9,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 pub const URL: &str = "https://swarfarm.com/api/v2/monsters/";
+
+/// Nom et élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
+pub type Names = HashMap<u32, (String, String)>;
 
 /// Lead tel que donné par SWARFARM (`stat` vaut par exemple `"Attack Speed"`, `area`
 /// `General`, `Dungeon`, `Arena`, `Guild` ou `Element`).
@@ -27,6 +31,9 @@ pub struct Entry {
     pub element: String,
     #[serde(alias = "leader_skill")]
     pub lead: Option<Lead>,
+    /// Icône SWARFARM (`unit_icon_….png`) ; vide dans un cache d'avant les icônes.
+    #[serde(default)]
+    pub image_filename: String,
 }
 
 // ponytail: recherche linéaire sur ~3 000 entrées, une HashMap si ça compte un jour.
@@ -49,10 +56,13 @@ impl Bestiary {
     }
 
     /// Parcourt toutes les pages de l'API SWARFARM (le lead y est déjà détaillé). Renvoie aussi
-    /// le nom de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
-    pub fn download() -> Result<(Self, HashMap<u32, String>), String> {
+    /// le nom et l'élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
+    pub fn download() -> Result<(Self, Names), String> {
         let api: Vec<ApiEntry> = fetch_all(URL)?;
-        let names = api.iter().map(|a| (a.id, a.entry.name.clone())).collect();
+        let names = api
+            .iter()
+            .map(|a| (a.id, (a.entry.name.clone(), a.entry.element.clone())))
+            .collect();
         Ok((Self(api.into_iter().map(|a| a.entry).collect()), names))
     }
 
@@ -66,6 +76,11 @@ impl Bestiary {
 
     pub fn name(&self, master_id: u32) -> Option<&str> {
         self.get(master_id).map(|e| e.name.as_str())
+    }
+
+    /// Fichier de l'icône SWARFARM, s'il est connu.
+    pub fn image(&self, master_id: u32) -> Option<&str> {
+        Some(self.get(master_id)?.image_filename.as_str()).filter(|f| !f.is_empty())
     }
 
     pub fn lead(&self, master_id: u32) -> Option<&Lead> {
@@ -84,26 +99,50 @@ impl Bestiary {
 
 #[derive(Deserialize)]
 struct Page<T> {
-    next: Option<String>,
+    count: usize,
     results: Vec<T>,
 }
 
-/// Toutes les pages d'une liste SWARFARM, l'une après l'autre, avec une courte pause entre deux
-/// requêtes : SWARFARM limite le débit.
-pub(crate) fn fetch_all<T: DeserializeOwned>(url: &str) -> Result<Vec<T>, String> {
-    let mut items = Vec::new();
-    let mut url = Some(url.to_string());
-    while let Some(u) = url {
-        let page: Page<T> = ureq::get(&u)
+/// Requêtes SWARFARM en parallèle : assez pour ne plus attendre page après page, peu pour ne
+/// pas se faire limiter.
+const PARALLEL: usize = 8;
+
+/// Une page, avec deux nouvelles tentatives espacées : SWARFARM limite le débit.
+fn page<T: DeserializeOwned>(url: &str) -> Result<Page<T>, String> {
+    let mut tries = 0;
+    loop {
+        match ureq::get(url)
             .call()
             .and_then(|r| r.into_body().read_json())
-            .map_err(|e| format!("Échec de la requête SWARFARM {u} : {e}"))?;
-        items.extend(page.results);
-        url = page.next;
-        if url.is_some() {
-            std::thread::sleep(Duration::from_millis(200));
+        {
+            Ok(p) => return Ok(p),
+            Err(_) if tries < 2 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_secs(tries));
+            }
+            Err(e) => return Err(format!("Échec de la requête SWARFARM {url} : {e}")),
         }
     }
+}
+
+/// Toutes les pages d'une liste SWARFARM : la première donne le nombre de pages, les autres
+/// partent `PARALLEL` à la fois, dans l'ordre à l'arrivée.
+pub(crate) fn fetch_all<T: DeserializeOwned + Send>(url: &str) -> Result<Vec<T>, String> {
+    use rayon::prelude::*;
+    let first: Page<T> = page(url)?;
+    let pages = first.count.div_ceil(first.results.len().max(1));
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(PARALLEL)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let rest: Vec<Vec<T>> = pool.install(|| {
+        (2..=pages)
+            .into_par_iter()
+            .map(|n| page(&format!("{url}?page={n}")).map(|p| p.results))
+            .collect::<Result<_, _>>()
+    })?;
+    let mut items = first.results;
+    items.extend(rest.into_iter().flatten());
     Ok(items)
 }
 

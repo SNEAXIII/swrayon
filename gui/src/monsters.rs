@@ -144,8 +144,15 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
         app.selected = Some(app.criteria.monstre.len() - 1);
     }
     ui.separator();
+    let icons: Vec<_> = app
+        .criteria
+        .monstre
+        .iter()
+        .map(|m| app.entry_icon(&m.nom, m.unit_id, 24.0))
+        .collect();
     let monsters = &app.criteria.monstre;
     let mut action = None;
+    let mut selected = app.selected;
     egui::ScrollArea::vertical().show(ui, |ui| {
         for (i, m) in monsters.iter().enumerate() {
             ui.horizontal(|ui| {
@@ -166,16 +173,20 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
                 if ui.small_button("×").on_hover_text("Supprimer").clicked() {
                     action = Some(Action::Remove(i));
                 }
+                if let Some(img) = icons[i].clone() {
+                    ui.add(img);
+                }
                 let text = match m.unit_id {
                     Some(id) => format!("{}. {} ({id})", i + 1, m.nom),
                     None => format!("{}. {}", i + 1, m.nom),
                 };
-                if ui.selectable_label(app.selected == Some(i), text).clicked() {
-                    app.selected = Some(i);
+                if ui.selectable_label(selected == Some(i), text).clicked() {
+                    selected = Some(i);
                 }
             });
         }
     });
+    app.selected = selected;
     let monsters = &mut app.criteria.monstre;
     // La sélection suit le monstre déplacé.
     let follow = |s: usize, a: usize, b: usize| {
@@ -301,7 +312,6 @@ fn editor(
                     Some(Phenotype::SwiftNuker),
                     Some(Phenotype::Trash),
                     Some(Phenotype::TrashSpeed),
-                    Some(Phenotype::Debuffeur),
                 ] {
                     ui.selectable_value(&mut m.phenotype, p, phenotype_text(p));
                 }
@@ -329,6 +339,18 @@ fn editor(
             60.0,
         );
         ui.end_row();
+        ui.label("Caps du donjon :");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut m.cap_acc, "Capper l'accu").on_hover_text(
+                "ACC min = RES max des ennemis du donjon de l'équipe − 15 ; poids ACC ignoré",
+            );
+            ui.checkbox(&mut m.cap_crit, "Capper le crit").on_hover_text(
+                "CR min pour 100 % contre tous les ennemis du donjon (lead CR, +15 si avantage                  d'élément sur tous) ; poids CR ignoré",
+            );
+            ui.checkbox(&mut m.cap_boss, "Boss seulement")
+                .on_hover_text("Les deux caps visent le boss au lieu du pire ennemi du donjon");
+        });
+        ui.end_row();
         ui.label("Skill pour DMG :");
         match (monster, skills) {
             (Some(mon), Some(s)) => skill_choice(ui, m, mon, s),
@@ -342,16 +364,25 @@ fn editor(
     ui.separator();
     ui.strong("Combinaisons de sets");
     let mut removed_combo = None;
+    // Pièces d'un set par son nom (2 si inconnu, comme `stats::set_pieces`).
+    let pieces = |name: &str| stats::set_id(name).map_or(2, stats::set_pieces);
     for (ci, combo) in m.sets.iter_mut().enumerate() {
         ui.horizontal_wrapped(|ui| {
             let mut removed_set = None;
+            let total: usize = combo.iter().map(|s| pieces(s)).sum();
+            // Place pour chaque set : 6 runes moins les autres sets de la combinaison.
+            let rooms: Vec<usize> = combo
+                .iter()
+                .map(|s| 6 - (total - pieces(s)).min(6))
+                .collect();
             for (si, set) in combo.iter_mut().enumerate() {
+                let room = rooms[si];
                 egui::ComboBox::from_id_salt(("set", ci, si))
                     .selected_text(set.as_str())
                     .show_ui(ui, |ui| {
-                        for &(id, name, _) in stats::SETS {
+                        for &(id, name, n) in stats::SETS {
                             // Intangible complète déjà n'importe quel set : `resolve` le refuse.
-                            if id != stats::INTANGIBLE {
+                            if id != stats::INTANGIBLE && n <= room {
                                 ui.selectable_value(set, name.to_string(), name);
                             }
                         }
@@ -367,9 +398,11 @@ fn editor(
             if let Some(si) = removed_set {
                 combo.remove(si);
             }
+            // Energy, un set de 2 : il ne reste de la place qu'avec 2 runes libres.
             if ui
-                .small_button("+")
+                .add_enabled(total + 2 <= 6, egui::Button::new("+").small())
                 .on_hover_text("Ajouter un set")
+                .on_disabled_hover_text("Plus de place : 6 runes")
                 .clicked()
             {
                 combo.push(stats::SETS[0].1.to_string());
@@ -537,6 +570,5 @@ fn phenotype_text(p: Option<Phenotype>) -> &'static str {
         Some(Phenotype::SwiftNuker) => "swift nuker",
         Some(Phenotype::Trash) => "trash",
         Some(Phenotype::TrashSpeed) => "trash speed",
-        Some(Phenotype::Debuffeur) => "debuffeur",
     }
 }

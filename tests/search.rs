@@ -219,7 +219,32 @@ fn criteria_cases() -> Vec<Criteria> {
     max_frac[Fiche::Spd] = Some(200.6);
     let mut min_frac = [None; 8];
     min_frac[Fiche::Spd] = Some(155.6);
+    // Plafonds de score : CR au-delà de 40 ne rapporte plus (sans minimum, puis cap comme
+    // `cap_crit` : minimum et plafond égaux), RES au-delà de 30.
+    let mut cap_cr = [None; 8];
+    cap_cr[Fiche::Cr] = Some(40.0);
+    let mut cap_cr60 = [None; 8];
+    cap_cr60[Fiche::Cr] = Some(60.0);
+    let mut cap_res = [None; 8];
+    cap_res[Fiche::Res] = Some(30.0);
     vec![
+        Criteria {
+            weights: w,
+            score_cap: cap_cr,
+            ..Default::default()
+        },
+        Criteria {
+            sets: vec![vec![13, 15], vec![3, 15]],
+            weights: w,
+            min: min_cr,
+            score_cap: cap_cr60,
+            ..Default::default()
+        },
+        Criteria {
+            weights: stats::stats_from_names([("RES", 2.0), ("CD", 1.0), ("SPD", 1.0)]).unwrap(),
+            score_cap: cap_res,
+            ..Default::default()
+        },
         Criteria {
             weights: w,
             max: max_frac,
@@ -291,7 +316,7 @@ fn matches_brute_force() {
         for c in criteria_cases() {
             let mut best: Option<f64> = None;
             brute(&runes, &m, &c, true, Goal::Score, |_, fiche| {
-                let s = stats::score(&m, &fiche, &c.weights);
+                let s = search::objective(&m, &fiche, &c);
                 best = Some(best.map_or(s, |x: f64| x.max(s)));
             });
             match (search::best_build(&m, &pool, &c), best) {
@@ -367,7 +392,7 @@ fn builds_enumerates_every_valid_build_by_score() {
                     .iter()
                     .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                     .collect();
-                let s = stats::score(&m, &search::fiche(&m, &build, &c), &c.weights);
+                let s = search::objective(&m, &search::fiche(&m, &build, &c), &c);
                 assert!(s <= last + 1e-9, "seed {seed}: {s} après {last}");
                 last = s;
                 let mut sorted = ids.to_vec();
@@ -521,7 +546,7 @@ fn ties_resolve_to_the_first_build_in_order() {
         let mut best: Option<(f64, Vec<usize>, Vec<u64>)> = None;
         let mut count = 0;
         brute(&runes, &m, &c, true, Goal::Score, |build, fiche| {
-            let s = stats::score(&m, &fiche, &c.weights);
+            let s = search::objective(&m, &fiche, &c);
             let key: Vec<usize> = build.iter().map(|r| rank(r)).collect();
             let ids = build.iter().map(|r| r.id).collect();
             match &best {

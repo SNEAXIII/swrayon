@@ -19,11 +19,11 @@ Critère : ne plus taper à la main les vitesses ennemies (`ennemis`) ni la cibl
 | Données | ★ téléchargées par `bestiaire` avec les monstres et les skills : `/api/v2/dungeons/` et `/api/v2/levels/`, en cache dans `data/` |
 | Vitesses simulées | ★ trash le plus rapide, mini-boss et boss : 169, 164 et 90 pour GB12 |
 | Cible des dégâts | ★ PV et DEF du boss |
-| Précision | ★ nouveau phénotype `debuffeur` : slot 2 SPD, slots 4 et 6 libres, runage `optimiser`, et `min ACC = RES du boss − 15` d'après le donjon de son équipe. Le rapport et l'onglet Résultat affichent, pour chaque debuffeur, « capé » ou « manque X % » |
+| Précision | ★ option `cap_acc` du monstre : `min ACC = RES max des ennemis − 15`, sur toutes les vagues ([fiche](cap-accu-crit.md)). Remplace le phénotype `debuffeur`. Le rapport et l'onglet Résultat affichent « capé » ou « manque X % » |
 
 ## Précision capée
 
-La résistance effective vaut `max(RES du boss − ACC du monstre, 15 %)`. Elle ne descend pas sous
+La résistance effective vaut `max(RES de l'ennemi − ACC du monstre, 15 %)`. Elle ne descend pas sous
 15 %, donc toute ACC au-delà de `RES − 15` ne sert à rien : à ce point, le monstre est **capé**.
 
 ## Étages du haut, d'après SWARFARM

@@ -79,6 +79,9 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
                         ui.colored_label(RED, format!("{p} (garde ses runes actuelles)"));
                     }
                     ui.horizontal_top(|ui| {
+                        if let Some(img) = app.unit_icon(m.unit_id, 64.0) {
+                            ui.add(img);
+                        }
                         ui.vertical(|ui| {
                             stats_table(ui, m);
                             if let (Some(text), Some(a)) = (m.accuracy_text(), &m.accuracy) {
@@ -125,37 +128,63 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
 
         ui.separator();
         ui.heading("Runes à déplacer");
-        let mut groups: Vec<(String, Vec<String>)> = vec![("Inventaire".to_string(), vec![])];
+        // Par monstre qui les reçoit, comme en jeu : on ouvre le monstre et on équipe.
+        let donor = |name: &str| r.donors.iter().find(|d| d.name == name).map(|d| d.unit_id);
+        let mut any = false;
         for m in &r.monsters {
-            for rr in &m.runes {
-                // ponytail: groupé par nom, deux donneurs homonymes partagent un groupe ;
-                // clé unit_id si ça gêne.
-                let group = match source(rr) {
-                    Source::InPlace => continue,
-                    s => s.label(),
-                };
-                let main = runes
-                    .get(&rr.id)
-                    .map_or_else(|| rr.main.clone(), |r| main_text(r));
-                let line = format!(
-                    "slot {} · {} {}* +{} · {main} → {}",
-                    rr.slot, rr.set, rr.stars, rr.upgrade, m.name
-                );
-                match groups.iter_mut().find(|g| g.0 == group) {
-                    Some(g) => g.1.push(line),
-                    None => groups.push((group, vec![line])),
+            let moves: Vec<&RuneReport> = m
+                .runes
+                .iter()
+                .filter(|rr| !matches!(source(rr), Source::InPlace))
+                .collect();
+            if moves.is_empty() {
+                continue;
+            }
+            any = true;
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if let Some(img) = app.unit_icon(m.unit_id, 32.0) {
+                    ui.add(img);
                 }
-            }
+                let n = moves.len();
+                ui.strong(format!(
+                    "{} · {n} rune{}",
+                    m.name,
+                    if n > 1 { "s" } else { "" }
+                ));
+            });
+            egui::Grid::new(("moves", m.unit_id))
+                .striped(true)
+                .spacing([14.0, 4.0])
+                .show(ui, |ui| {
+                    for rr in moves {
+                        ui.label(format!("Slot {}", rr.slot));
+                        ui.horizontal(|ui| {
+                            ui.add(crate::set_icon(&rr.set, 18.0));
+                            ui.label(&rr.set);
+                        });
+                        ui.label(format!("{}★ +{}", rr.stars, rr.upgrade));
+                        let main = runes
+                            .get(&rr.id)
+                            .map_or_else(|| rr.main.clone(), |r| main_text(r));
+                        ui.strong(main);
+                        let s = source(rr);
+                        ui.horizontal(|ui| {
+                            // ponytail: donneur retrouvé par son nom, le premier si homonymes.
+                            if let Source::On(name) = &s
+                                && let Some(img) =
+                                    donor(name).and_then(|id| app.unit_icon(id, 18.0))
+                            {
+                                ui.add(img);
+                            }
+                            ui.label(RichText::new(s.label()).color(s.color()));
+                        });
+                        ui.end_row();
+                    }
+                });
         }
-        groups.retain(|g| !g.1.is_empty());
-        if groups.is_empty() {
+        if !any {
             ui.label("Aucune : toutes les runes sont déjà en place");
-        }
-        for (group, lines) in &groups {
-            ui.strong(group);
-            for line in lines {
-                ui.label(format!("    {line}"));
-            }
         }
 
         for t in &r.teams {
@@ -277,10 +306,13 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune, source: &Source) {
                 ui.vertical(|ui| {
                     ui.set_width(CARD_WIDTH);
                     ui.set_height(CARD_HEIGHT);
-                    ui.strong(format!(
-                        "Slot {} · {} {}* +{}",
-                        rr.slot, rr.set, rune.stars, rune.upgrade
-                    ));
+                    ui.horizontal(|ui| {
+                        ui.add(crate::set_icon(&rr.set, 20.0));
+                        ui.strong(format!(
+                            "Slot {} · {} {}* +{}",
+                            rr.slot, rr.set, rune.stars, rune.upgrade
+                        ));
+                    });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(main_text(rune)).strong().size(16.0));
                         if rune.upgrade < 15 {
@@ -335,10 +367,13 @@ fn fallback(ui: &mut egui::Ui, rr: &RuneReport) {
             ui.vertical(|ui| {
                 ui.set_width(CARD_WIDTH);
                 ui.set_height(CARD_HEIGHT);
-                ui.strong(format!(
-                    "Slot {} · {} {}* +{}",
-                    rr.slot, rr.set, rr.stars, rr.upgrade
-                ));
+                ui.horizontal(|ui| {
+                    ui.add(crate::set_icon(&rr.set, 20.0));
+                    ui.strong(format!(
+                        "Slot {} · {} {}* +{}",
+                        rr.slot, rr.set, rr.stars, rr.upgrade
+                    ));
+                });
                 ui.label(&rr.main);
                 ui.label(&rr.origin);
                 if let Some(g) = &rr.grind {

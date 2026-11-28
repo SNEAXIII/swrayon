@@ -1,8 +1,8 @@
 use swrayon::bestiary::{Bestiary, Entry, Lead};
-use swrayon::config::{self, Config, Runage};
+use swrayon::config::{self, Config};
 use swrayon::derived::DamageSkill;
 use swrayon::dungeons::Dungeons;
-use swrayon::export::{Account, Monster, Stat};
+use swrayon::export::{Account, Monster};
 use swrayon::skills::Skills;
 use swrayon::stats::Fiche;
 
@@ -36,6 +36,7 @@ fn bestiary() -> Bestiary {
         name: name.into(),
         element: "Fire".into(),
         lead: None,
+        image_filename: String::new(),
     };
     Bestiary(vec![
         entry(14105, "Rica"),
@@ -133,7 +134,7 @@ fn removing_a_team_member_drops_its_references() {
     assert_eq!(team.boosts, ["Belladeon -> Lushen"]);
 }
 
-// Stats dérivées, donjon d'équipe et debuffeur, sur les fixtures SWARFARM.
+// Stats dérivées, donjon d'équipe et caps, sur les fixtures SWARFARM.
 
 /// Shamann (skills 2554, 2559, 2564 : S3 passif) et Gourd (seul skill : une formule FIXED).
 fn derived_account() -> Account {
@@ -168,12 +169,14 @@ fn derived_bestiary() -> Bestiary {
                 area: "Dungeon".into(),
                 element: None,
             }),
+            image_filename: String::new(),
         },
         Entry {
             com2us_id: 90004,
             name: "Gourd".into(),
             element: "Fire".into(),
             lead: None,
+            image_filename: String::new(),
         },
     ])
 }
@@ -268,11 +271,13 @@ cible = {{ pv = 1000 }}
 }
 
 #[test]
-fn debuffeur_gets_min_acc_from_boss_res() {
+fn caps_on_the_team_dungeon() {
     let monster = "[[monstre]]
 nom = \"Shamann\"
 priorite = 1
-phenotype = \"debuffeur\"
+cap_acc = true
+cap_crit = true
+poids = { ACC = 2, CR = 1, ATK = 1 }
 ";
     let team = "[[equipe]]
 nom = \"gb\"
@@ -280,15 +285,104 @@ contenu = \"dungeon\"
 membres = [\"Shamann\"]
                 donjon = \"Giant's Keep B12\"
 ";
-    let config = resolve_derived(&format!("{monster}{team}")).unwrap();
-    let t = &config.targets[0];
-    assert_eq!(t.criteria.min[Fiche::Acc], Some(54.0));
-    assert_eq!(t.criteria.slot2, [Stat::Spd]);
-    assert!(t.criteria.slot4.is_empty() && t.criteria.slot6.is_empty());
-    assert_eq!(t.runage, Runage::Optimiser);
+    let raw: config::CriteriaFile = toml::from_str(&format!("{monster}{team}")).unwrap();
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let mut dungeons = Dungeons::load("tests/fixtures/mini_donjons.json").unwrap();
+    let resolve = |d: &Dungeons| {
+        config::resolve(
+            &raw,
+            &derived_account(),
+            &derived_bestiary(),
+            Some(&skills),
+            Some(d),
+        )
+        .unwrap()
+    };
 
-    let err = resolve_derived(monster).unwrap_err();
-    assert!(err.contains("debuffeur"), "{err}");
+    // Fixture sans éléments : pas de bonus d'avantage, CR 100 ; RES max 70 (Golems) → ACC 55.
+    let config = resolve(&dungeons);
+    let c = &config.targets[0].criteria;
+    assert_eq!(c.min[Fiche::Acc], Some(55.0));
+    assert_eq!(c.min[Fiche::Cr], Some(100.0));
+    // Poids gardés, plafonnés au cap : au-delà, ACC et CR ne rapportent plus rien.
+    assert_eq!((c.weights[Fiche::Acc], c.weights[Fiche::Cr]), (2.0, 1.0));
+    assert_eq!(
+        (c.score_cap[Fiche::Acc], c.score_cap[Fiche::Cr]),
+        (Some(55.0), Some(100.0))
+    );
+    assert_eq!(c.weights[Fiche::Atk], 1.0);
+    assert_eq!(c.derived.boss_res, Some(70.0));
+
+    // Shamann est Feu : avantage sur un donjon tout Vent (+15) ; un seul ennemi Eau l'annule.
+    for e in dungeons
+        .0
+        .iter_mut()
+        .flat_map(|f| f.waves.iter_mut().flatten())
+    {
+        e.element = "Wind".into();
+    }
+    assert_eq!(
+        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        Some(85.0)
+    );
+    // Les cristaux Pure ne comptent pas ; un ennemi Eau, si.
+    dungeons.0[0].waves[0][0].element = "Pure".into();
+    assert_eq!(
+        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        Some(85.0)
+    );
+    dungeons.0[0].waves[0][1].element = "Water".into();
+    assert_eq!(
+        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        Some(100.0)
+    );
+
+    // Boss seul : sa RES (69) et son élément ; le Golem Eau ne compte plus.
+    let raw_boss: config::CriteriaFile = toml::from_str(&format!(
+        "{monster}cap_boss = true
+{team}"
+    ))
+    .unwrap();
+    let c = config::resolve(
+        &raw_boss,
+        &derived_account(),
+        &derived_bestiary(),
+        Some(&skills),
+        Some(&dungeons),
+    )
+    .unwrap()
+    .targets
+    .remove(0)
+    .criteria;
+    assert_eq!(c.min[Fiche::Acc], Some(54.0));
+    assert_eq!(c.min[Fiche::Cr], Some(85.0));
+
+    // Sans donjon d'équipe : avertissement, aucun minimum posé.
+    let config = resolve_derived(monster).unwrap();
+    assert_eq!(config.targets[0].criteria.min[Fiche::Acc], None);
+    assert!(
+        config.warnings.iter().any(|w| w.contains("cap_acc")),
+        "{:?}",
+        config.warnings
+    );
+}
+
+#[test]
+fn refuses_set_combination_over_six_runes() {
+    let err = resolve_derived(&format!(
+        "{SHAMANN_DMG}sets = [[\"Rage\", \"Swift\"]]
+"
+    ))
+    .unwrap_err();
+    assert!(
+        err.contains("Rage + Swift demande plus de 6 runes"),
+        "{err}"
+    );
+    resolve_derived(&format!(
+        "{SHAMANN_DMG}sets = [[\"Rage\", \"Blade\"]]
+"
+    ))
+    .unwrap();
 }
 
 #[test]
@@ -323,7 +417,7 @@ fn new_fields_round_trip() {
     let text = "[[monstre]]
 nom = \"Shamann\"
 priorite = 1
-phenotype = \"debuffeur\"
+cap_acc = true
                 skill = 2
 min = { EHP = 50000 }
 poids = { DMG = 1, EHP_D = 2 }

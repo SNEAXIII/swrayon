@@ -19,6 +19,9 @@ pub struct Enemy {
     pub def: u32,
     pub spd: u32,
     pub res: u32,
+    /// « Fire », « Water »… ; vide dans un cache d'avant les éléments.
+    #[serde(default)]
+    pub element: String,
 }
 
 /// Un étage, nommé `<nom SWARFARM> B<étage>`, par exemple `Giant's Keep B12`.
@@ -28,7 +31,7 @@ pub struct Floor {
     pub waves: Vec<Vec<Enemy>>,
 }
 
-/// Ce que swrayon tire d'un étage : vitesses à simuler, cible des dégâts et RES du boss.
+/// Ce que swrayon tire d'un étage : vitesses à simuler, cible des dégâts, caps d'accu et de crit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     /// SPD du trash le plus rapide (toutes les vagues sauf la dernière), s'il y en a.
@@ -37,6 +40,10 @@ pub struct Summary {
     pub mini_boss: Option<Enemy>,
     /// L'ennemi de la dernière vague qui a le plus de PV, hors `Tower…`.
     pub boss: Enemy,
+    /// RES la plus haute de tous les ennemis, toutes vagues : le cap d'accu.
+    pub max_res: u32,
+    /// Éléments de tous les ennemis, toutes vagues (vides si le cache ne les a pas).
+    pub elements: Vec<String>,
 }
 
 impl Floor {
@@ -59,10 +66,13 @@ impl Floor {
                 .max_by_key(|e| e.spd)
                 .map(|e| (*e).clone())
         });
+        let all = self.waves.iter().flatten();
         Some(Summary {
             fastest_trash: trash.iter().map(|e| e.spd).max(),
             mini_boss,
             boss,
+            max_res: all.clone().map(|e| e.res).max().unwrap_or(0),
+            elements: all.map(|e| e.element.clone()).collect(),
         })
     }
 }
@@ -104,9 +114,9 @@ impl Dungeons {
         load_json(path, "Cache des donjons")
     }
 
-    /// Les étages des donjons de Cairos ayant des vagues. `names` donne le nom des monstres par
-    /// clé SWARFARM (voir [`crate::bestiary::Bestiary::download`]).
-    pub fn download(names: &HashMap<u32, String>) -> Result<Self, String> {
+    /// Les étages des donjons de Cairos ayant des vagues. `names` donne le nom et l'élément des
+    /// monstres par clé SWARFARM (voir [`crate::bestiary::Bestiary::download`]).
+    pub fn download(names: &crate::bestiary::Names) -> Result<Self, String> {
         let dungeons: HashMap<u32, String> = fetch_all::<ApiDungeon>(DUNGEONS_URL)?
             .into_iter()
             // SWARFARM a 4 donjons « UNKNOWN DUNGEON » aux étages homonymes.
@@ -131,8 +141,10 @@ impl Dungeons {
                             .map(|e| Enemy {
                                 name: names
                                     .get(&e.monster)
-                                    .cloned()
-                                    .unwrap_or_else(|| format!("#{}", e.monster)),
+                                    .map_or_else(|| format!("#{}", e.monster), |n| n.0.clone()),
+                                element: names
+                                    .get(&e.monster)
+                                    .map_or_else(String::new, |n| n.1.clone()),
                                 hp: e.hp.unwrap_or(0),
                                 def: e.defense.unwrap_or(0),
                                 spd: e.speed.unwrap_or(0),

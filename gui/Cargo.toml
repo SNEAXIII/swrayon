@@ -7,3 +7,5 @@ edition = "2024"
 swrayon = { path = ".." }
 eframe = { version = "=0.37.0", features = ["persistence"] }
 rfd = "=0.18.0"
+egui_extras = { version = "=0.37.0", features = ["http", "image"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }

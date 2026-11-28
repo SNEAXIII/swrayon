@@ -18,13 +18,18 @@ const BESTIARY: &str = "data/bestiary.json";
 const SKILLS: &str = "data/skills.json";
 const DUNGEONS: &str = "data/donjons.json";
 const KEY_EXPORT: &str = "export";
+/// Images SWARFARM, chargées à l'affichage et gardées en mémoire par egui.
+const IMAGES: &str = "https://swarfarm.com/static/herders/images";
 const KEY_CRITERIA: &str = "criteres";
 
 fn main() -> eframe::Result {
     eframe::run_native(
         "swrayon",
         eframe::NativeOptions::default(),
-        Box::new(|cc| Ok(Box::new(App::new(cc.storage)))),
+        Box::new(|cc| {
+            egui_extras::install_image_loaders(&cc.egui_ctx);
+            Ok(Box::new(App::new(cc.storage)))
+        }),
     )
 }
 
@@ -40,6 +45,16 @@ enum Outcome {
     /// Le rapport, le `resultat.json` écrit, le temps de calcul et les avertissements.
     Computed(Result<(Report, PathBuf, Duration, Vec<String>), String>),
     Bestiary(Result<(Bestiary, Skills, Dungeons), String>),
+}
+
+/// Icône carrée de `size` points.
+fn icon(url: String, size: f32) -> egui::Image<'static> {
+    egui::Image::new(url).fit_to_exact_size(egui::vec2(size, size))
+}
+
+/// Icône d'un set de rune (« Violent » → `runes/violent.png`).
+pub fn set_icon(set: &str, size: f32) -> egui::Image<'static> {
+    icon(format!("{IMAGES}/runes/{}.png", set.to_lowercase()), size)
 }
 
 pub struct App {
@@ -70,6 +85,36 @@ pub struct App {
 }
 
 impl App {
+    /// Icône d'un monstre par son `master_id`, si le bestiaire la connaît.
+    pub fn monster_icon(&self, master_id: u32, size: f32) -> Option<egui::Image<'static>> {
+        let file = self.bestiary.as_ref()?.image(master_id)?;
+        Some(icon(format!("{IMAGES}/monsters/{file}"), size))
+    }
+
+    /// Icône d'un monstre du compte par son `unit_id`.
+    pub fn unit_icon(&self, unit_id: u64, size: f32) -> Option<egui::Image<'static>> {
+        let m = self
+            .account
+            .as_ref()?
+            .monsters
+            .iter()
+            .find(|m| m.unit_id == unit_id)?;
+        self.monster_icon(m.master_id, size)
+    }
+
+    /// Icône d'un monstre des critères, par son nom (ou son `unit_id` s'il est écrit).
+    pub fn entry_icon(
+        &self,
+        nom: &str,
+        unit_id: Option<u64>,
+        size: f32,
+    ) -> Option<egui::Image<'static>> {
+        match unit_id {
+            Some(id) => self.unit_icon(id, size),
+            None => self.monster_icon(*self.bestiary.as_ref()?.find(nom.trim()).first()?, size),
+        }
+    }
+
     fn new(storage: Option<&dyn eframe::Storage>) -> Self {
         let get = |key| storage.and_then(|s| eframe::get_value::<Option<PathBuf>>(s, key)?);
         let mut app = App {

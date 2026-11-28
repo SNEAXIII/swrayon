@@ -53,6 +53,7 @@ fn bestiary() -> Bestiary {
         name: name.into(),
         element: "Fire".into(),
         lead: None,
+        image_filename: String::new(),
     };
     Bestiary(vec![
         entry(1, "Alpha"),
@@ -280,7 +281,7 @@ fn derived_lines_before_and_after() {
 }
 
 #[test]
-fn debuffer_accuracy_line() {
+fn capped_accuracy_line() {
     let line = |acc: f64| {
         let account = Account {
             monsters: vec![monster(1, 1)],
@@ -293,11 +294,11 @@ fn debuffer_accuracy_line() {
     };
     assert_eq!(
         line(60.0),
-        "Précision : RES du boss 69 %, capée à 54 %, ACC 60 % : capé"
+        "Précision : RES max du donjon 69 %, capée à 54 %, ACC 60 % : capé"
     );
     assert_eq!(
         line(48.0),
-        "Précision : RES du boss 69 %, capée à 54 %, ACC 48 % : manque 6 %"
+        "Précision : RES max du donjon 69 %, capée à 54 %, ACC 48 % : manque 6 %"
     );
 }
 
