@@ -1,5 +1,6 @@
 use eframe::egui;
-use swrayon::config::{self, Content, TeamEntry};
+use swrayon::config::{self, Cible, Content, TeamEntry};
+use swrayon::dungeons::Dungeons;
 
 use crate::App;
 use crate::monsters::optional_field;
@@ -38,6 +39,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
                 .map(move |m| (ti, m.trim().to_string(), t.nom.clone()))
         })
         .collect();
+    let dungeons = app.dungeons.as_ref();
     let mut removed = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
         for (ti, team) in app.criteria.equipe.iter_mut().enumerate() {
@@ -60,7 +62,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
                                 .find(|(t, m, _)| *t != ti && m.eq_ignore_ascii_case(name))
                                 .map(|(_, _, team)| team.as_str())
                         };
-                        editor(ui, team, &declared, &elsewhere);
+                        editor(ui, team, &declared, &elsewhere, dungeons);
                     });
             });
         }
@@ -75,6 +77,7 @@ fn editor<'a>(
     t: &mut TeamEntry,
     declared: &[String],
     elsewhere: &dyn Fn(&str) -> Option<&'a str>,
+    dungeons: Option<&Dungeons>,
 ) {
     egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
         ui.label("Nom :");
@@ -104,7 +107,63 @@ fn editor<'a>(
                 }
             });
         ui.end_row();
+        ui.label("Donjon :");
+        match dungeons {
+            Some(d) => {
+                egui::ComboBox::from_id_salt("donjon")
+                    .selected_text(t.donjon.as_deref().unwrap_or("aucun"))
+                    .height(400.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut t.donjon, None, "aucun");
+                        for f in &d.0 {
+                            ui.selectable_value(&mut t.donjon, Some(f.name.clone()), &f.name);
+                        }
+                    });
+            }
+            None => {
+                ui.weak("lancez « Mettre à jour le bestiaire »");
+            }
+        }
+        ui.end_row();
+        ui.label("Cible (PV, DEF) :");
+        ui.horizontal(|ui| {
+            let mut pv = t.cible.as_ref().map(|c| c.pv);
+            let mut def = t.cible.as_ref().and_then(|c| c.def);
+            optional_field(ui, ui.make_persistent_id("cible_pv"), &mut pv, 90.0);
+            optional_field(ui, ui.make_persistent_id("cible_def"), &mut def, 60.0);
+            let cible = (pv.is_some() || def.is_some()).then(|| Cible {
+                pv: pv.unwrap_or(0.0),
+                def,
+            });
+            if cible != t.cible {
+                t.cible = cible;
+            }
+            ui.weak("vide : le boss du donjon");
+        });
+        ui.end_row();
     });
+    if let Some(s) = t
+        .donjon
+        .as_deref()
+        .and_then(|n| dungeons?.floor(n))
+        .and_then(|f| f.summary())
+    {
+        let trash = s.fastest_trash.map_or("—".into(), |v| v.to_string());
+        let mini = s
+            .mini_boss
+            .as_ref()
+            .map_or("—".into(), |e| format!("{} {}", e.name, e.spd));
+        let b = &s.boss;
+        ui.label(format!(
+            "Trash {trash} · mini-boss {mini} · boss {} {} : {} PV, {} DEF, RES {} %              (ACC capée {} %)",
+            b.name,
+            b.spd,
+            b.hp,
+            b.def,
+            b.res,
+            b.res.saturating_sub(15)
+        ));
+    }
 
     ui.separator();
     ui.strong("Membres");

@@ -79,7 +79,13 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
                         ui.colored_label(RED, format!("{p} (garde ses runes actuelles)"));
                     }
                     ui.horizontal_top(|ui| {
-                        stats_table(ui, m);
+                        ui.vertical(|ui| {
+                            stats_table(ui, m);
+                            if let (Some(text), Some(a)) = (m.accuracy_text(), &m.accuracy) {
+                                let capped = a.acc >= a.capped_at - 1e-9;
+                                ui.colored_label(if capped { GREEN } else { RED }, text);
+                            }
+                        });
                         ui.add_space(12.0);
                         // Comme en jeu, dans le sens des aiguilles d'une montre : 1 en haut,
                         // 4 en bas, les côtés décalés d'une demi-carte.
@@ -196,6 +202,10 @@ fn stats_table(ui: &mut egui::Ui, m: &MonsterReport) {
                 let speed = (b.combat_speed.floor(), m.combat_speed.floor());
                 diff_row(ui, "Vitesse de combat", speed.0, speed.1, false);
                 diff_row(ui, "Ticks", b.ticks.into(), m.ticks.into(), true);
+                for (i, d) in m.derived.iter().enumerate() {
+                    let old = b.derived.get(i).copied().unwrap_or(d.value);
+                    diff_row(ui, &derived_name(d), old.round(), d.value.round(), false);
+                }
             }
             None => {
                 for (name, v) in &m.stats {
@@ -209,8 +219,21 @@ fn stats_table(ui: &mut egui::Ui, m: &MonsterReport) {
                 ui.label("Ticks");
                 ui.label(m.ticks.to_string());
                 ui.end_row();
+                for d in &m.derived {
+                    ui.label(derived_name(d));
+                    ui.label(format!("{:.0}", d.value));
+                    ui.end_row();
+                }
             }
         });
+}
+
+/// « DMG (S3 Dark Force) », « EHP ».
+fn derived_name(d: &report::DerivedReport) -> String {
+    match &d.skill {
+        Some(s) => format!("{} ({s})", d.name),
+        None => d.name.to_string(),
+    }
 }
 
 /// Une ligne avant/après, l'écart en vert s'il améliore, en rouge sinon.

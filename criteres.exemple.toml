@@ -16,14 +16,20 @@ bonus_vitesse = 15
 # "equilibre" : le mode priorité, puis des échanges de runes pour relever les moins prioritaires.
 mode = "priorite"
 
+# EHP et EHP_D sur la fiche, comme SWOP (par défaut). true : avec tours, guilde et lead (~+27 %).
+# ehp_combat = true
+
 # Monstres auxquels l'outil ne touche pas : ni runés, ni donneurs. Un nom exclut tous ses
 # exemplaires du compte.
 exclus = ["Tarq"]
 
 # Un bloc [[monstre]] par monstre à runer.
 # Stats de min / max / poids : HP, ATK, DEF, SPD, CR, CD, RES, ACC (valeurs de la fiche en jeu,
-# sans lead). Main stats de slot2 / slot4 / slot6 : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD,
-# RES, ACC. Sets : Energy, Guard, Swift, Blade, Rage, Focus, Endure, Fatal, Despair, Vampire,
+# sans lead). Stats dérivées, en min et poids seulement (pas de max) : DMG (dégâts du skill en
+# coup critique, contre la cible de l'équipe), EHP et EHP_D (défense cassée), calculées sur les
+# stats de combat : fiche + tours au max + compétence de guilde + lead.
+# Main stats de slot2 / slot4 / slot6 : HP, HP%, ATK, ATK%, DEF, DEF%, SPD, CR, CD, RES, ACC.
+# Sets : Energy, Guard, Swift, Blade, Rage, Focus, Endure, Fatal, Despair, Vampire,
 # Violent, Nemesis, Will, Shield, Revenge, Destroy, Fight, Determination, Enhance, Accuracy,
 # Tolerance, Seal. Intangible ne se demande pas : une rune Intangible (une par build au plus)
 # compte comme une pièce du set qui donne le meilleur score, pour le compléter.
@@ -43,6 +49,8 @@ priorite = 1                 # 1 se sert en premier (obligatoire en runage "opti
 #   "swift_nuker"  SPD      CD       ATK%     optimiser
 #   "trash"        toutes   toutes   toutes   negliger
 #   "trash_speed"  SPD      toutes   toutes   negliger
+#   "debuffeur"    SPD      toutes   toutes   optimiser   + min ACC = RES du boss − 15
+#                  (le donjon de son équipe est obligatoire : 54 en Giant's Keep B12)
 # Combinaisons de sets acceptées (une seule suffit). Vide ou absent = sets libres.
 sets = [["Violent", "Will"], ["Swift", "Will"]]
 slot2 = ["SPD"]              # absent = toutes les main stats
@@ -66,6 +74,9 @@ sets = [["Fatal", "Blade"], ["Rage", "Blade"]]
 phenotype = "nuker"          # slot 2 ATK%, slot 4 CD, slot 6 ATK%
 min = { CR = 75 }
 poids = { ATK = 2, CD = 2, CR = 1, SPD = 1 }
+# Dégâts et E.HP : min = { DMG = 30000, EHP = 40000 }, poids = { DMG = 2, EHP_D = 1 }.
+# skill = 3                  # slot du skill de DMG ; absent : le plus haut qui a une formule de
+#                            # dégâts gérée (les passifs sont ignorés)
 ticks_max = 9                # joue en au plus 9 ticks (minimum de vitesse de combat)
 # speed_tune = ["Lushen >= 170"]   # vitesse de combat fixe minimum, hors équipe
 
@@ -73,6 +84,8 @@ ticks_max = 9                # joue en au plus 9 ticks (minimum de vitesse de co
 [[equipe]]
 nom = "giants"
 contenu = "dungeon"          # dungeon | arene | guilde | general : décide si le lead s'applique
+# donjon = "Giant's Keep B12"  # nom SWARFARM + étage : remplit ennemis (trash le plus rapide,
+#                              # mini-boss, boss) s'il est vide, et la cible des dégâts (le boss)
 lead = "Jamire"              # optionnel ; doit être membre de l'équipe
 membres = ["Belladeon", "Jamire", "Lushen"]   # de gauche à droite : départage les égalités
 # Sur la vitesse de combat (bonus et lead compris) : « A >= B », « A >= B + écart », ou une
@@ -83,3 +96,6 @@ speed_tune = ["Belladeon >= Jamire + 3", "Jamire >= Lushen"]
 ennemis = [169, 90]
 # Full boosts (+100 % de barre) donnés à chaque tour du booster : « A -> B » ou « A -> tous ».
 # boosts = ["Belladeon -> tous"]
+# Cible des dégâts écrite à la main (l'emporte sur le donjon ; DEF absente = 800). Sans donjon
+# ni cible : DEF 800 et PV 0.
+# cible = { pv = 238620, def = 2208 }

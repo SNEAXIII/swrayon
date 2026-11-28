@@ -14,7 +14,7 @@ y compris ce qui n'est pas encore codé.
 | Runes < +12 hors pool, subs non projetées | une rune +9 prometteuse est ignorée | si le pool +12 devient trop court |
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
 | Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |
-| Joker Intangible : set choisi sur le score et les sets demandés, sans regarder les minimums | un build qui ne tiendrait ses minimums qu'avec un autre choix est écarté ; le « max atteignable » d'un `Impossible` peut venir d'un autre choix | si un build Intangible manque |
+| Joker Intangible : set choisi sur le score et les sets demandés, sans regarder les minimums | un build qui ne tiendrait ses minimums qu'avec un autre choix est écarté ; le « max atteignable » d'un `Impossible` peut venir d'un autre choix. Avec `DMG`, `EHP` ou `EHP_D`, le choix dépend aussi des stats des runes : le filtre de dominance peut remplacer une rune par une meilleure qui fait basculer ce choix vers un set qui casse une contrainte | si un build Intangible manque ; sous un terme dérivé, exiger l'égalité sur ses stats dans le filtre |
 | Mode priorité : complétion des vitesses d'équipe exhaustive | une vitesse sans issue coûte ~70^4 simulations quand plusieurs membres ne sont pas encore runés | si une grosse équipe ralentit ; élaguer par monotonie ou mémoriser les échecs |
 | Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
 | Mode priorité : sans solution complète, tout est parcouru avant le repli | la vérification en avance coupe un build dès qu'un suivant n'a plus de build seul, et retient les runes en cause ; mais un conflit à plusieurs (chacun a un build, pas tous ensemble) reste exponentiel. Au repli, le monstre bloqué prend son meilleur build sans regarder les suivants et son équipe n'est plus simulée | si un calcul ne finit pas ; une borne de faisabilité par paire de monstres |
@@ -22,7 +22,7 @@ y compris ce qui n'est pas encore codé.
 | `negliger` : ses runes en place sont gardées d'avance si elles passent ses critères et laissent une issue à son équipe | sa vitesse fixée peut écarter une meilleure solution qui l'aurait reruné | si un monstre négligé bloque son équipe |
 | Égalités départagées par l'ordre d'exploration (2e passe) | quand beaucoup de builds sont à égalité (vitesse coincée entre deux speed tunes), prouver qu'aucune branche placée avant n'en contient coûte cher : Teon en GB12, ~5 s sur 16 threads | si une team passe la minute ; une borne plus fine sur les sommes de SPD |
 | Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
-| Poids sur `EHP`, `EHP_D` et `DMG` : borne du score = part additive + stat dérivée sur les max atteignables ([fiche](ehp-degats.md)) | borne lâche, moins de coupes | si un monstre pondéré en E.HP ou en dégâts ralentit nettement |
+| Poids `DMG` converti en poids de fiche selon l'apport d'un roll au build actuel ([fiche](ehp-degats.md)) | linéarisé au build actuel : loin de lui (ATK très différente), le partage ATK/CD n'est plus juste | si les builds DMG choisis déçoivent ; le terme dérivé exact existe encore pour `EHP`, `EHP_D` et le min `DMG` |
 | Tours supposées au max et compétence de guilde à +5 %, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes | si le compte change |
 | Dégâts : ni élément, ni buffs, ni subs d'artefact de dégâts ; 3 % des skills non gérés (PV courants, dés…) | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
 | Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
@@ -48,4 +48,5 @@ y compris ce qui n'est pas encore codé.
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
-| Recherche linéaire sur ~3 000 entrées | négligeable aujourd'hui | si le chargement ralentit |
+| Recherche linéaire sur ~3 000 monstres et ~5 400 skills | négligeable aujourd'hui | si le chargement ralentit |
+| Skills : une entrée de SWARFARM de forme inattendue est écartée sans message | son monstre n'a pas de formule pour ce slot | si un skill attendu manque ; compter les rejets |

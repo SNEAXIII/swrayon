@@ -1,6 +1,7 @@
 use swrayon::assign::Assignment;
 use swrayon::bestiary::{Bestiary, Entry};
 use swrayon::config::Team;
+use swrayon::derived::Derived;
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::report;
 use swrayon::search::{Criteria, SearchOutcome};
@@ -16,6 +17,7 @@ fn monster(unit_id: u64, master_id: u32) -> Monster {
         element: 2,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
         artifact: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        skills: Vec::new(),
     }
 }
 
@@ -242,4 +244,76 @@ fn before_after_comparison() {
     assert!(plain.monsters[0].before.is_none());
     let json = serde_json::to_value(&plain).unwrap();
     assert!(json["monsters"][0].get("before").is_none());
+}
+
+#[test]
+fn derived_lines_before_and_after() {
+    let account = Account {
+        monsters: vec![monster(1, 1)],
+        runes: vec![
+            rune(11, 1, 6, vec![sub(Stat::Spd, 10.0)], Some(1)),
+            rune(40, 1, 6, vec![sub(Stat::HpPct, 16.0)], None),
+        ],
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    alpha.criteria.derived.weights[Derived::Ehp as usize] = 1.0;
+    alpha
+        .criteria
+        .derived
+        .set_without(&account.monsters[0], 0.0);
+    let r = report::build_compared(
+        &account,
+        &bestiary(),
+        &[],
+        &[found(1, "Alpha", vec![11])],
+        &[alpha],
+    );
+    // EHP = PV × (1140 + 3,5 × 500) / 1000 : 10 000 × 2,89 = 28 900, puis 11 600 × 2,89 = 33 524.
+    let text = report::render(&r);
+    assert!(
+        text.contains("   EHP 28900 → 33524 (+4624)\n"),
+        "absent de :\n{text}"
+    );
+    let json = serde_json::to_value(&r).unwrap();
+    assert_eq!(json["monsters"][0]["derived"][0]["name"], "EHP");
+    assert_eq!(json["monsters"][0]["before"]["derived"][0], 28900.0);
+}
+
+#[test]
+fn debuffer_accuracy_line() {
+    let line = |acc: f64| {
+        let account = Account {
+            monsters: vec![monster(1, 1)],
+            runes: vec![rune(40, 1, 6, vec![sub(Stat::Acc, acc)], None)],
+        };
+        let mut alpha = found(1, "Alpha", vec![40]);
+        alpha.criteria.derived.boss_res = Some(69.0);
+        let r = report::build(&account, &bestiary(), &[], &[alpha]);
+        r.monsters[0].accuracy_text().unwrap()
+    };
+    assert_eq!(
+        line(60.0),
+        "Précision : RES du boss 69 %, capée à 54 %, ACC 60 % : capé"
+    );
+    assert_eq!(
+        line(48.0),
+        "Précision : RES du boss 69 %, capée à 54 %, ACC 48 % : manque 6 %"
+    );
+}
+
+#[test]
+fn no_derived_criteria_leaves_the_report_unchanged() {
+    let account = Account {
+        monsters: vec![monster(1, 1)],
+        runes: vec![rune(40, 1, 6, vec![], None)],
+    };
+    let r = report::build(&account, &bestiary(), &[], &[found(1, "Alpha", vec![40])]);
+    let text = report::render(&r);
+    assert!(
+        !text.contains("EHP") && !text.contains("Précision"),
+        "{text}"
+    );
+    let json = serde_json::to_value(&r).unwrap();
+    assert!(json["monsters"][0].get("derived").is_none());
+    assert!(json["monsters"][0].get("accuracy").is_none());
 }

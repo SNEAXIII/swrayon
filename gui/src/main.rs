@@ -9,10 +9,14 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
 use swrayon::config::{self, CriteriaFile, Mode};
+use swrayon::dungeons::Dungeons;
 use swrayon::export::{self, Account};
 use swrayon::report::Report;
+use swrayon::skills::Skills;
 
 const BESTIARY: &str = "data/bestiary.json";
+const SKILLS: &str = "data/skills.json";
+const DUNGEONS: &str = "data/donjons.json";
 const KEY_EXPORT: &str = "export";
 const KEY_CRITERIA: &str = "criteres";
 
@@ -33,9 +37,9 @@ enum Tab {
 
 /// Ce qu'un thread de travail renvoie.
 enum Outcome {
-    /// Le rapport, le `resultat.json` écrit et le temps de calcul.
-    Computed(Result<(Report, PathBuf, Duration), String>),
-    Bestiary(Result<Bestiary, String>),
+    /// Le rapport, le `resultat.json` écrit, le temps de calcul et les avertissements.
+    Computed(Result<(Report, PathBuf, Duration, Vec<String>), String>),
+    Bestiary(Result<(Bestiary, Skills, Dungeons), String>),
 }
 
 pub struct App {
@@ -45,11 +49,16 @@ pub struct App {
     pub export_path: Option<PathBuf>,
     pub account: Option<Account>,
     pub bestiary: Option<Bestiary>,
+    /// Caches SWARFARM des skills et des donjons ; absents tant que `bestiaire` n'a pas tourné.
+    pub skills: Option<Skills>,
+    pub dungeons: Option<Dungeons>,
     pub report: Option<Report>,
     /// Le `resultat.json` écrit et le temps du dernier calcul, avec `report`.
     pub result_path: PathBuf,
     pub elapsed: Duration,
     pub error: Option<String>,
+    /// Avertissements des critères au dernier calcul, en orange sous l'erreur.
+    pub warnings: Vec<String>,
     tab: Tab,
     /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
     job: Option<Receiver<Outcome>>,
@@ -69,10 +78,13 @@ impl App {
             export_path: None,
             account: None,
             bestiary: None,
+            skills: Skills::load(SKILLS).ok(),
+            dungeons: Dungeons::load(DUNGEONS).ok(),
             report: None,
             result_path: PathBuf::new(),
             elapsed: Duration::ZERO,
             error: None,
+            warnings: Vec::new(),
             tab: Tab::Monsters,
             job: None,
             exclusion_filter: String::new(),
@@ -166,25 +178,18 @@ impl App {
         let Some(criteria_path) = self.criteria_path.clone() else {
             return;
         };
+        self.warnings.clear();
         self.spawn(ctx, move || {
             let start = Instant::now();
             Outcome::Computed(
                 swrayon::compute(criteria_path, export_path, BESTIARY, false)
-                    .map(|(r, _, path)| (r, path, start.elapsed())),
+                    .map(|(r, _, path, warnings)| (r, path, start.elapsed(), warnings)),
             )
         });
     }
 
     fn update_bestiary(&mut self, ctx: &egui::Context) {
-        self.spawn(ctx, || {
-            Outcome::Bestiary((|| {
-                let bestiary = Bestiary::download()?;
-                std::fs::create_dir_all("data")
-                    .map_err(|e| format!("Impossible de créer data/ : {e}"))?;
-                bestiary.save(BESTIARY)?;
-                Ok(bestiary)
-            })())
-        });
+        self.spawn(ctx, || Outcome::Bestiary(swrayon::download_caches("data")));
     }
 
     fn spawn(&mut self, ctx: &egui::Context, work: impl FnOnce() -> Outcome + Send + 'static) {
@@ -211,13 +216,18 @@ impl App {
         };
         self.job = None;
         match outcome {
-            Outcome::Computed(Ok((r, path, elapsed))) => {
+            Outcome::Computed(Ok((r, path, elapsed, warnings))) => {
                 self.report = Some(r);
+                self.warnings = warnings;
                 self.result_path = path;
                 self.elapsed = elapsed;
                 self.tab = Tab::Result;
             }
-            Outcome::Bestiary(Ok(b)) => self.bestiary = Some(b),
+            Outcome::Bestiary(Ok((b, s, d))) => {
+                self.bestiary = Some(b);
+                self.skills = Some(s);
+                self.dungeons = Some(d);
+            }
             Outcome::Computed(Err(e)) | Outcome::Bestiary(Err(e)) => self.error = Some(e),
         }
     }
@@ -280,6 +290,10 @@ impl App {
                     .range(0.0..=100.0)
                     .suffix(" %"),
             );
+            ui.checkbox(&mut self.criteria.ehp_combat, "EHP en combat")
+                .on_hover_text(
+                    "Tours, guilde et lead dans EHP et EHP_D. Décoché : la fiche, comme SWOP.",
+                );
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Exclusions :");
@@ -325,6 +339,9 @@ impl App {
         });
         if let Some(e) = &self.error {
             ui.colored_label(egui::Color32::RED, e);
+        }
+        for w in &self.warnings {
+            ui.colored_label(egui::Color32::ORANGE, w);
         }
     }
 }

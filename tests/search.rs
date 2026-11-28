@@ -1,5 +1,7 @@
+use swrayon::derived::{DamageSkill, Derived};
 use swrayon::export::{self, Effect, Monster, Rune, Stat, Sub};
 use swrayon::search::{self, Criteria, SearchOutcome};
+use swrayon::skills::Skills;
 use swrayon::stats::{self, Fiche, Stats};
 
 fn monster() -> Monster {
@@ -11,6 +13,7 @@ fn monster() -> Monster {
         element: 1,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
         artifact: [1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        skills: Vec::new(),
     }
 }
 
@@ -78,17 +81,42 @@ fn value(m: &Monster, fiche: &Stats, c: &Criteria, f: Fiche) -> f64 {
     }
 }
 
-/// Choix de l'Intangible : comme la recherche, sur le score (`None`) ou sur une stat (relances
-/// par minimum).
-fn joker(m: &Monster, build: &[&Rune], c: &Criteria, obj: Option<Fiche>) -> Option<u8> {
+/// Ce que choisit l'Intangible : l'objectif de la recherche, ou la stat d'une relance par minimum.
+#[derive(Clone, Copy)]
+enum Goal {
+    Score,
+    Stat(Fiche),
+    Derived(Derived),
+}
+
+/// Vitesse de combat et stats dérivées d'une fiche.
+fn derived_values(m: &Monster, fiche: &Stats, c: &Criteria) -> [f64; 3] {
+    c.derived.values(m, fiche, value(m, fiche, c, Fiche::Spd))
+}
+
+/// Choix de l'Intangible : comme la recherche, sur le score ou sur la stat relancée.
+fn joker(m: &Monster, build: &[&Rune], c: &Criteria, obj: Goal) -> Option<u8> {
     match obj {
-        None => search::joker(m, build, c),
-        Some(f) => stats::best_joker(m, build, &c.sets, |s| s[f]),
+        Goal::Score => search::joker(m, build, c),
+        Goal::Stat(f) => stats::best_joker(m, build, &c.sets, |s| s[f]),
+        Goal::Derived(d) => {
+            // Fiche sans bonus de set, plus ceux du choix.
+            let mut bare = stats::fiche_stats(m, &[], None);
+            for r in build {
+                for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
+                    *b += x;
+                }
+            }
+            stats::best_joker(m, build, &c.sets, |s| {
+                let fiche: Stats = std::array::from_fn(|i| bare[i] + s[i]);
+                derived_values(m, &fiche, c)[d as usize]
+            })
+        }
     }
 }
 
 /// Le build respecte-t-il les critères ? `with_min = false` ignore les minimums.
-fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool, obj: Option<Fiche>) -> bool {
+fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool, obj: Goal) -> bool {
     if build
         .iter()
         .filter(|r| r.set_id == stats::INTANGIBLE)
@@ -117,11 +145,19 @@ fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool, obj: Option
         return false;
     }
     let fiche = stats::fiche_stats(m, build, joker);
-    Fiche::ALL.into_iter().all(|f| {
-        let v = value(m, &fiche, c, f);
-        (!with_min || c.min[f].is_none_or(|lo| v >= lo - 1e-9))
-            && c.max[f].is_none_or(|hi| v <= hi + 1e-9)
-    })
+    // `DMG` sans skill : minimum ignoré.
+    let derived = derived_values(m, &fiche, c);
+    let derived_ok = Derived::ALL.into_iter().all(|d| {
+        let i = d as usize;
+        (d == Derived::Dmg && c.derived.skill.is_none())
+            || c.derived.min[i].is_none_or(|lo| derived[i] >= lo - 1e-9)
+    });
+    (!with_min || derived_ok)
+        && Fiche::ALL.into_iter().all(|f| {
+            let v = value(m, &fiche, c, f);
+            (!with_min || c.min[f].is_none_or(|lo| v >= lo - 1e-9))
+                && c.max[f].is_none_or(|hi| v <= hi + 1e-9)
+        })
 }
 
 /// Recherche exhaustive naïve : appelle `f` sur chaque build valide (minimums selon `with_min`)
@@ -131,7 +167,7 @@ fn brute(
     m: &Monster,
     c: &Criteria,
     with_min: bool,
-    obj: Option<Fiche>,
+    obj: Goal,
     mut f: impl FnMut(&[&Rune], Stats),
 ) {
     let by_slot: Vec<Vec<&Rune>> = (1..=6)
@@ -254,7 +290,7 @@ fn matches_brute_force() {
         let pool: Vec<&Rune> = runes.iter().collect();
         for c in criteria_cases() {
             let mut best: Option<f64> = None;
-            brute(&runes, &m, &c, true, None, |_, fiche| {
+            brute(&runes, &m, &c, true, Goal::Score, |_, fiche| {
                 let s = stats::score(&m, &fiche, &c.weights);
                 best = Some(best.map_or(s, |x: f64| x.max(s)));
             });
@@ -270,7 +306,7 @@ fn matches_brute_force() {
                         .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                         .collect();
                     assert!(
-                        valid(&m, &build, &c, true, None),
+                        valid(&m, &build, &c, true, Goal::Score),
                         "seed {seed}: build invalide"
                     );
                     if search::joker(&m, &build, &c).is_some() {
@@ -283,7 +319,7 @@ fn matches_brute_force() {
                         let f = Fiche::from_name(name).unwrap();
                         assert_eq!(c.min[f], Some(requested));
                         let mut expected = f64::MIN;
-                        brute(&runes, &m, &c, false, Some(f), |_, fiche| {
+                        brute(&runes, &m, &c, false, Goal::Stat(f), |_, fiche| {
                             expected = expected.max(value(&m, &fiche, &c, f));
                         });
                         assert!(
@@ -294,7 +330,7 @@ fn matches_brute_force() {
                 }
                 (SearchOutcome::NoBuild { .. }, None) => {
                     let mut any = false;
-                    brute(&runes, &m, &c, false, None, |_, _| any = true);
+                    brute(&runes, &m, &c, false, Goal::Score, |_, _| any = true);
                     assert!(!any, "seed {seed}: NoBuild alors qu'un build existe");
                 }
                 (got, expected) => panic!("seed {seed}: {got:?} vs {expected:?}"),
@@ -319,7 +355,7 @@ fn builds_enumerates_every_valid_build_by_score() {
         let pool: Vec<&Rune> = runes.iter().collect();
         for c in criteria_cases() {
             let mut expected = std::collections::HashSet::new();
-            brute(&runes, &m, &c, true, None, |b, _| {
+            brute(&runes, &m, &c, true, Goal::Score, |b, _| {
                 let mut ids: Vec<u64> = b.iter().map(|r| r.id).collect();
                 ids.sort();
                 expected.insert(ids);
@@ -369,7 +405,7 @@ fn respects_sets_and_reports_max_speed() {
     );
 
     let mut max_spd = f64::MIN;
-    brute(&runes, &m, &c, false, Some(Fiche::Spd), |_, fiche| {
+    brute(&runes, &m, &c, false, Goal::Stat(Fiche::Spd), |_, fiche| {
         max_spd = max_spd.max(fiche[Fiche::Spd]);
     });
     c.min[Fiche::Spd] = Some(max_spd + 1.0);
@@ -484,7 +520,7 @@ fn ties_resolve_to_the_first_build_in_order() {
         };
         let mut best: Option<(f64, Vec<usize>, Vec<u64>)> = None;
         let mut count = 0;
-        brute(&runes, &m, &c, true, None, |build, fiche| {
+        brute(&runes, &m, &c, true, Goal::Score, |build, fiche| {
             let s = stats::score(&m, &fiche, &c.weights);
             let key: Vec<usize> = build.iter().map(|r| rank(r)).collect();
             let ids = build.iter().map(|r| r.id).collect();
@@ -516,4 +552,141 @@ fn ties_resolve_to_the_first_build_in_order() {
         }
     }
     assert!(tied > 10, "seulement {tied} cas à égalité");
+}
+
+/// La recherche contre l'énumération sur un critère : même objectif, un build du même objectif
+/// (le même s'il est seul à ce niveau), et pour un `Impossible` le max de chaque minimum
+/// bloquant. Rend l'issue : `Found`, `Impossible` ou `NoBuild`.
+fn check_against_brute(runes: &[Rune], m: &Monster, c: &Criteria, label: &str) -> &'static str {
+    let pool: Vec<&Rune> = runes.iter().collect();
+    let mut best: Option<(f64, Vec<Vec<u64>>)> = None;
+    brute(runes, m, c, true, Goal::Score, |build, fiche| {
+        let s = search::objective(m, &fiche, c);
+        let mut ids: Vec<u64> = build.iter().map(|r| r.id).collect();
+        ids.sort();
+        match &mut best {
+            Some((b, _)) if s < *b - 1e-9 => {}
+            Some((b, tied)) if s <= *b + 1e-9 => tied.push(ids),
+            _ => best = Some((s, vec![ids])),
+        }
+    });
+    match (search::best_build(m, &pool, c), best) {
+        (SearchOutcome::Found { runes: ids, score }, Some((expected, tied))) => {
+            assert!(
+                (score - expected).abs() < 1e-9,
+                "{label}: {score} vs {expected}"
+            );
+            let mut sorted = ids.to_vec();
+            sorted.sort();
+            assert!(tied.contains(&sorted), "{label}: build hors des meilleurs");
+            "Found"
+        }
+        (SearchOutcome::Impossible { blocking }, None) => {
+            for (name, requested, max) in blocking {
+                let (goal, asked) = match Derived::from_name(name) {
+                    Some(d) => (Goal::Derived(d), c.derived.min[d as usize]),
+                    None => {
+                        let f = Fiche::from_name(name).unwrap();
+                        (Goal::Stat(f), c.min[f])
+                    }
+                };
+                assert_eq!(asked, Some(requested), "{label}");
+                let mut expected = f64::MIN;
+                brute(runes, m, c, false, goal, |_, fiche| {
+                    let v = match goal {
+                        Goal::Derived(d) => derived_values(m, &fiche, c)[d as usize],
+                        Goal::Stat(f) => value(m, &fiche, c, f),
+                        Goal::Score => unreachable!(),
+                    };
+                    expected = expected.max(v);
+                });
+                assert!(
+                    (max - expected).abs() < 1e-6,
+                    "{label} {name}: {max} vs {expected}"
+                );
+            }
+            "Impossible"
+        }
+        (SearchOutcome::NoBuild { .. }, None) => {
+            let mut any = false;
+            brute(runes, m, c, false, Goal::Score, |_, _| any = true);
+            assert!(!any, "{label}: NoBuild alors qu'un build existe");
+            "NoBuild"
+        }
+        (got, expected) => panic!("{label}: {got:?} vs {expected:?}"),
+    }
+}
+
+/// Poids et minimums sur `DMG` (Luna S3), `EHP` et `EHP_D`, contre la cible GB12, avec tours et
+/// guilde.
+#[test]
+fn derived_stats_match_brute_force() {
+    let m = monster();
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let luna = DamageSkill::new(skills.get(5515).unwrap(), &m).unwrap();
+    let make = |weights: [f64; 3], min: [Option<f64>; 3], linear: Stats| {
+        let mut c = Criteria {
+            weights: linear,
+            spd_bonus_pct: 24.5,
+            ..Default::default()
+        };
+        let d = &mut c.derived;
+        (d.weights, d.min) = (weights, min);
+        d.combat_pct = [25.0; 3];
+        d.cd_points = 25.0;
+        d.skill = Some(luna.clone());
+        (d.target_hp, d.target_def) = (238_620.0, 2208.0);
+        c.derived.set_without(&m, c.spd_bonus_pct);
+        c
+    };
+    let speed = stats::stats_from_names([("SPD", 3.0), ("CR", 1.0)]).unwrap();
+    let none = [0.0; 8];
+    let (mut found, mut impossible) = (0, 0);
+    // L'énumération dérivée est lente sans optimisation : peu de tirages.
+    for seed in 0..12 {
+        let runes = fixture(seed);
+        // EHP max atteignable, l'Intangible choisi sur l'EHP comme dans une relance.
+        let probe = make([0.0; 3], [None; 3], none);
+        let mut ehp_max = f64::MIN;
+        brute(
+            &runes,
+            &m,
+            &probe,
+            false,
+            Goal::Derived(Derived::Ehp),
+            |_, fiche| ehp_max = ehp_max.max(derived_values(&m, &fiche, &probe)[1]),
+        );
+        let mut max_spd = make([0.0, 0.0, -1.0], [None; 3], speed);
+        max_spd.max[Fiche::Spd] = Some(200.0);
+        let mut mains = make([1.0, 0.0, 0.0], [None, Some(0.97 * ehp_max), None], none);
+        mains.slot2 = vec![Stat::Spd, Stat::AtkPct];
+        let cases = [
+            ("EHP seul", make([0.0, 1.0, 0.0], [None; 3], none)),
+            ("DMG seul", make([1.0, 0.0, 0.0], [None; 3], none)),
+            (
+                "min EHP",
+                make([0.0; 3], [None, Some(0.97 * ehp_max), None], speed),
+            ),
+            ("EHP_D négatif sous max SPD", max_spd),
+            ("DMG, min EHP, slot 2", mains),
+        ];
+        for (label, c) in cases {
+            match check_against_brute(&runes, &m, &c, &format!("seed {seed} {label}")) {
+                "Found" => found += 1,
+                "Impossible" => impossible += 1,
+                _ => {}
+            }
+        }
+        // Inatteignable : `Impossible` sur l'EHP seul, avec le max de l'énumération.
+        let c = make([0.0; 3], [None, Some(ehp_max + 1.0), None], speed);
+        let label = format!("seed {seed} min EHP inatteignable");
+        assert_eq!(check_against_brute(&runes, &m, &c, &label), "Impossible");
+        impossible += 1;
+        let pool: Vec<&Rune> = runes.iter().collect();
+        if let SearchOutcome::Impossible { blocking } = search::best_build(&m, &pool, &c) {
+            assert_eq!(blocking.len(), 1, "{label}");
+            assert_eq!(blocking[0].0, "EHP", "{label}");
+        }
+    }
+    assert!(found > 40 && impossible >= 12, "{found} {impossible}");
 }

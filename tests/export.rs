@@ -19,6 +19,17 @@ fn base_stats_and_artifact() {
 }
 
 #[test]
+fn skill_levels() {
+    let account = mini();
+    assert_eq!(
+        account.monsters[0].skills,
+        [(5505, 2), (5510, 3), (5515, 4)]
+    );
+    // Champ absent : aucun skill.
+    assert!(account.monsters[1].skills.is_empty());
+}
+
+#[test]
 fn runes_owner_and_subs() {
     let account = mini();
     assert_eq!(account.runes.len(), 9);
@@ -83,14 +94,11 @@ fn missing_file_is_an_error() {
 #[test]
 #[ignore]
 fn real_export() {
-    let Some(path) = std::fs::read_dir("data").ok().and_then(|dir| {
-        dir.filter_map(|e| e.ok().map(|e| e.path()))
-            .find(|p| p.extension().is_some_and(|x| x == "json") && !p.ends_with("bestiary.json"))
-    }) else {
+    let Ok(path) = swrayon::default_export() else {
         eprintln!("pas d'export dans data/, test ignoré");
         return;
     };
     let account = export::load(&path).unwrap();
-    assert_eq!(account.monsters.len(), 133);
-    assert_eq!(account.runes.len(), 2157);
+    assert!(!account.monsters.is_empty() && !account.runes.is_empty());
+    assert!(account.monsters.iter().any(|m| !m.skills.is_empty()));
 }

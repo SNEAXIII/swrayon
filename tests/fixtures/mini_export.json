@@ -15,6 +15,7 @@
    "accuracy": 0,
    "critical_rate": 15,
    "critical_damage": 50,
+   "skills": [[5505, 2], [5510, 3], [5515, 4]],
    "runes": [
     {
      "rune_id": 901,

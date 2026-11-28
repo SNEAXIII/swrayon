@@ -63,7 +63,7 @@ impl<T> IndexMut<Fiche> for [T; 8] {
 }
 
 /// Un roll max de sub légendaire 6★ ; PV/ATK/DEF en % de la base.
-const ROLL: Stats = [8.0, 8.0, 8.0, 6.0, 6.0, 7.0, 8.0, 8.0];
+pub const ROLL: Stats = [8.0, 8.0, 8.0, 6.0, 6.0, 7.0, 8.0, 8.0];
 
 /// Construit des `Stats` (poids, min…) à partir de paires (nom, valeur). Absent = 0.
 pub fn stats_from_names<'a>(

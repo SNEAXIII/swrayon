@@ -123,6 +123,8 @@ pub struct Monster {
     pub base: Stats,
     /// Stats fixes des artefacts équipés (main stat uniquement) : PV, ATK et DEF seulement.
     pub artifact: Stats,
+    /// Niveau de chaque skill : `(id com2us, niveau)`.
+    pub skills: Vec<(u32, u8)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -154,6 +156,8 @@ struct RawUnit {
     accuracy: f64,
     runes: Vec<RawRune>,
     artifacts: Vec<RawArtifact>,
+    #[serde(default)]
+    skills: Vec<(u32, u8)>,
 }
 
 #[derive(Deserialize)]
@@ -246,6 +250,7 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
                 unit.accuracy,
             ],
             artifact,
+            skills: unit.skills,
         });
         for rune in unit.runes {
             runes.push(rune.into_rune()?);

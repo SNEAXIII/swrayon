@@ -2,7 +2,6 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use swrayon::assign::Assignment;
-use swrayon::bestiary::Bestiary;
 use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Fiche};
@@ -26,10 +25,13 @@ fn main() {
 }
 
 fn bestiaire() -> Result<(), String> {
-    let bestiary = Bestiary::download()?;
-    std::fs::create_dir_all("data").map_err(|e| format!("Impossible de créer data/ : {e}"))?;
-    bestiary.save(BESTIARY)?;
-    println!("{} monstres écrits dans {BESTIARY}", bestiary.0.len());
+    let (bestiary, skills, dungeons) = swrayon::download_caches("data")?;
+    println!(
+        "{} monstres, {} skills et {} étages de donjon écrits dans data/",
+        bestiary.0.len(),
+        skills.0.len(),
+        dungeons.0.len()
+    );
     Ok(())
 }
 
@@ -44,11 +46,14 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         _ => return Err(USAGE.to_string()),
     };
     let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current);
-    let (report, assignments, out) = if current {
+    let (report, assignments, out, warnings) = if current {
         compute()?
     } else {
         with_progress(start, compute)?
     };
+    for w in &warnings {
+        println!("Attention : {w}");
+    }
     print!("{}", report::render(&report));
     if debug {
         eprint!("{}", debug_text(&assignments, &report));
@@ -69,6 +74,8 @@ fn with_progress<T>(start: Instant, work: impl FnOnce() -> T) -> T {
         let mut width = 0;
         while let Err(mpsc::RecvTimeoutError::Timeout) = wait.recv_timeout(Duration::from_secs(1)) {
             if let Some(line) = PROGRESS.line(start.elapsed()) {
+                // Plus long que le terminal, la ligne passerait à la ligne et `` ne l'effacerait plus.
+                let line: String = line.chars().take(79).collect();
                 eprint!("\r{line:<width$}");
                 width = width.max(line.chars().count());
             }

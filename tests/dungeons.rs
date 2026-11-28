@@ -1,0 +1,76 @@
+use swrayon::dungeons::{Dungeons, Enemy};
+
+fn mini() -> Dungeons {
+    Dungeons::load("tests/fixtures/mini_donjons.json").unwrap()
+}
+
+#[test]
+fn gb12_summary() {
+    let d = mini();
+    let s = d.floor("Giant's Keep B12").unwrap().summary().unwrap();
+    assert_eq!(s.fastest_trash, Some(169));
+    let mini_boss = s.mini_boss.unwrap();
+    assert_eq!((mini_boss.name.as_str(), mini_boss.spd), ("Kuhn", 164));
+    assert_eq!(
+        s.boss,
+        Enemy {
+            name: "Ancient Giant".into(),
+            hp: 238_620,
+            def: 2_208,
+            spd: 90,
+            res: 69,
+        }
+    );
+}
+
+#[test]
+fn floor_needs_exact_name() {
+    let d = mini();
+    assert!(d.floor("Giant's Keep B11").is_none());
+    assert!(d.floor("giant's keep b12").is_none());
+}
+
+#[test]
+fn no_mini_boss_without_big_trash() {
+    let enemy = |name: &str, hp, spd| Enemy {
+        name: name.into(),
+        hp,
+        def: 500,
+        spd,
+        res: 15,
+    };
+    let floor = swrayon::dungeons::Floor {
+        name: "Test B1".into(),
+        waves: vec![
+            vec![enemy("A", 1000, 120), enemy("B", 1200, 130)],
+            vec![
+                enemy("Tower Pure", 9_000_000, 200),
+                enemy("Boss", 50_000, 100),
+            ],
+        ],
+    };
+    let s = floor.summary().unwrap();
+    assert_eq!(s.fastest_trash, Some(130));
+    assert_eq!(s.mini_boss, None);
+    assert_eq!(s.boss.name, "Boss");
+}
+
+#[test]
+fn missing_cache_says_what_to_run() {
+    let err = Dungeons::load("tests/fixtures/absent.json").unwrap_err();
+    assert!(err.contains("swrayon bestiaire"), "{err}");
+}
+
+/// Sur le cache réel `data/donjons.json`, après `swrayon bestiaire`.
+#[test]
+#[ignore]
+fn real_cache_gb12() {
+    let d = Dungeons::load("data/donjons.json").unwrap();
+    let s = d.floor("Giant's Keep B12").unwrap().summary().unwrap();
+    assert_eq!(s.fastest_trash, Some(169));
+    assert_eq!(s.mini_boss.unwrap().name, "Kuhn");
+    assert_eq!(
+        (s.boss.name.as_str(), s.boss.hp),
+        ("Ancient Giant", 238_620)
+    );
+}

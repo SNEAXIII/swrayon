@@ -2,6 +2,7 @@
 name: rust-implementer
 description: Implements one task of a swrayon plan (Rust, rayon, egui) and reports back without committing.
 tools: Read, Write, Edit, Glob, Grep, Bash
+model: sonnet
 ---
 
 You implement exactly one `### Task N` of a plan in `docs/plans/` for swrayon, a Summoners War

@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::assign::{self, Assignment};
 use crate::bestiary::Bestiary;
 use crate::config::Team;
+use crate::derived::Derived;
 use crate::export::{Account, Rune, Stat};
 use crate::search::{self, SearchOutcome};
 use crate::stats::{self, Fiche, Stats};
@@ -56,12 +57,39 @@ pub struct MonsterReport {
     /// Avec les runes en place (`run` seulement).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub before: Option<Before>,
+    /// Stats dérivées que ses critères utilisent (minimum ou poids), en stats de combat.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived: Vec<DerivedReport>,
+    /// Debuffeur : sa précision face à la RES du boss.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accuracy: Option<Accuracy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DerivedReport {
+    /// `DMG`, `EHP` ou `EHP_D`.
+    pub name: &'static str,
+    /// Le skill de `DMG` : « S3 Dark Force ».
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
+    pub value: f64,
+}
+
+/// ACC capée = RES du boss − 15 : au-delà, la précision ne sert plus.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Accuracy {
+    pub boss_res: f64,
+    pub capped_at: f64,
+    pub acc: f64,
 }
 
 /// Un monstre avec ses runes en place, évaluées aux critères de son build.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Before {
     pub stats: [(&'static str, f64); 8],
+    /// Mêmes stats dérivées que `MonsterReport::derived`, dans le même ordre.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived: Vec<f64>,
     pub score: f64,
     pub combat_speed: f64,
     pub ticks: u32,
@@ -230,6 +258,25 @@ pub fn build(
         if let Some(i) = joker.and_then(|j| active.iter().position(|&s| s == j)) {
             sets[i].push_str(" (Intangible)");
         }
+        let d = &a.criteria.derived;
+        let values = d.values(m, &fiche, speed);
+        let derived = Derived::ALL
+            .into_iter()
+            // Un poids DMG est devenu des poids de fiche : DMG s'affiche dès qu'il a un skill.
+            .filter(|&k| d.used(k) || (k == Derived::Dmg && d.skill.is_some()))
+            .map(|k| DerivedReport {
+                name: k.name(),
+                skill: (k == Derived::Dmg)
+                    .then(|| d.skill.as_ref().map(|s| s.name.clone()))
+                    .flatten(),
+                value: values[k as usize],
+            })
+            .collect();
+        let accuracy = d.boss_res.map(|res| Accuracy {
+            boss_res: res,
+            capped_at: (res - 15.0).max(0.0),
+            acc: fiche[Fiche::Acc],
+        });
         monsters.push(MonsterReport {
             unit_id: a.unit_id,
             name: a.name.clone(),
@@ -245,10 +292,12 @@ pub fn build(
             stats: Fiche::ALL.map(|f| (f.name(), fiche[f])),
             combat_speed: speed,
             ticks: stats::ticks(speed),
-            score: stats::score(m, &fiche, weights),
+            score: search::objective(m, &fiche, &a.criteria),
             efficiency: stats::efficiency(m, &worn, weights),
             removal_cost: cost,
             before: None,
+            derived,
+            accuracy,
         });
     }
 
@@ -318,6 +367,7 @@ pub fn build_compared(
             .find(|o| o.unit_id == m.unit_id)
             .map(|o| Before {
                 stats: o.stats,
+                derived: o.derived.iter().map(|d| d.value).collect(),
                 score: o.score,
                 combat_speed: o.combat_speed,
                 ticks: o.ticks,
@@ -357,6 +407,44 @@ impl MonsterReport {
         self.before
             .as_ref()
             .filter(|b| b.stats != self.stats || b.combat_speed != self.combat_speed)
+    }
+
+    /// « DMG (S3 Dark Force) 18000 → 20621 (+2621) · EHP 31790 », ou `None` sans stat dérivée.
+    pub fn derived_text(&self) -> Option<String> {
+        if self.derived.is_empty() {
+            return None;
+        }
+        let parts: Vec<String> = self
+            .derived
+            .iter()
+            .enumerate()
+            .map(|(i, d)| {
+                let name = match &d.skill {
+                    Some(s) => format!("{} ({s})", d.name),
+                    None => d.name.to_string(),
+                };
+                match self.changed().and_then(|b| b.derived.get(i)) {
+                    Some(&old) => format!("{name} {}", change(old, d.value)),
+                    None => format!("{name} {:.0}", d.value),
+                }
+            })
+            .collect();
+        Some(parts.join(" · "))
+    }
+
+    /// « Précision : RES du boss 69 %, capée à 54 %, ACC 60 % : capé » (ou « manque 6 % »).
+    pub fn accuracy_text(&self) -> Option<String> {
+        self.accuracy.as_ref().map(|a| {
+            let status = if a.acc >= a.capped_at - 1e-9 {
+                "capé".to_string()
+            } else {
+                format!("manque {:.0} %", a.capped_at - a.acc)
+            };
+            format!(
+                "Précision : RES du boss {:.0} %, capée à {:.0} %, ACC {:.0} % : {status}",
+                a.boss_res, a.capped_at, a.acc
+            )
+        })
     }
 
     /// « Nom — score 10.0 → 12.5, efficacité 80 %, coût de retrait 125 000 ».
@@ -476,6 +564,9 @@ pub fn render(report: &Report) -> String {
         let _ = writeln!(out, "   Sets : {}", m.sets_text());
         let _ = writeln!(out, "   {}", m.stats_text());
         let _ = writeln!(out, "   {}", m.speed_text());
+        for line in [m.derived_text(), m.accuracy_text()].into_iter().flatten() {
+            let _ = writeln!(out, "   {line}");
+        }
         let width = m
             .runes
             .iter()

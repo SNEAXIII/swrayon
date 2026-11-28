@@ -39,7 +39,7 @@ les PV, la DEF ou la SPD du monstre.
 | Données | ★ tous les monstres : `bestiaire` télécharge aussi `/api/v2/skills/` (5 418 skills) ; chaque monstre de `/api/v2/monsters/` liste ses skills |
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
-| Stats utilisées | ★ stats de combat : fiche + tours + compétence de guilde + lead de l'équipe, comme pour la vitesse. Les min/max des 8 stats de fiche restent sans bonus ni lead |
+| Stats utilisées | ★ `DMG` : stats de combat (fiche + tours + compétence de guilde + lead de l'équipe), comme pour la vitesse. `EHP` et `EHP_D` : la fiche, comme SWOP (stats de combat avec `ehp_combat = true`, case « EHP en combat » de la GUI, environ +27 %). Les min/max des 8 stats de fiche restent sans bonus ni lead |
 | Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
 | Compétences de guilde | ★ toujours PV/ATK/DEF +5 %, quel que soit le contenu : chaque contenu (Cairos, raid, Labyrinthe, Rift) a la sienne, et toutes valent +5 % |
 | SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
@@ -55,6 +55,14 @@ les PV, la DEF ou la SPD du monstre.
 de PV% seul donne donc environ 1 roll d'E.HP. Avec `poids EHP = 1`, une rune PV% sur un monstre
 riche en DEF vaut plus qu'une rune DEF% sur un monstre sans PV : c'est la synergie que les poids
 séparés de PV et de DEF ne voient pas.
+
+**Exception, le poids `DMG`** : il devient des poids de fiche sur `ATK`, `PV`, `DEF`, `SPD` et
+`CD`, chacun selon ce qu'un roll de la stat ajoute au `DMG` du build actuel, contre la cible de
+l'équipe ; la stat la plus utile prend le poids `DMG` entier. Un skill sur l'ATK seule pondère
+ATK et CD presque pareil ; un skill sur les PV max de la cible (Luna, Shamann contre un géant)
+pondère surtout `CD`, sans oublier sa part d'ATK. C'est linéaire, donc aussi rapide que des
+poids écrits ; le score ne suit plus le produit ATK × CD loin du build actuel. Le **minimum**
+`DMG` reste exact, et le rapport affiche `DMG` dès qu'il y a un skill.
 
 ## Recherche
 
@@ -99,6 +107,21 @@ monstre, pas pour prédire le chiffre affiché.
 Vérification prévue : comparer à l'option 2 de SWOP (dégâts par skill) sur 2 ou 3 monstres, avec
 les mêmes réglages (DEF ennemie 800, montées max, crit).
 
+## Mesure (2026-11-27)
+
+`criteres-teshar-astar` : les 8 nukers passent de `ATK` + `CD` à `DMG = 3`, et les équipes
+prennent leur donjon (GB12, Necro B12).
+
+| Variante | Temps |
+|---|---|
+| Poids de fiche (original) | 6,2 s |
+| Poids de fiche + donjons | 6,8 s |
+| Poids `DMG` en terme dérivé (avant) | plus de 2 min, malgré une borne tangente (PC sur batterie) |
+| Poids `DMG` en poids de fiche (actuel) | 7,9 s |
+
+PC branché, sauf mention : sur batterie, tout est environ 5 fois plus lent. Le terme dérivé
+coupait trop peu (candidats triés sur CR/SPD seuls) : le poids `DMG` passe en poids de fiche.
+
 ## Caveats
 
 - La part liée aux PV max de la cible ne dépend pas des runes. Elle ne change pas le classement
@@ -108,7 +131,7 @@ les mêmes réglages (DEF ennemie 800, montées max, crit).
 - 96 skills tapent sur les PV max de la cible. Aucune limite générale contre les boss n'a été
   trouvée. 2 skills annoncent une réduction contre les boss (« 10 % for bosses ») dans leur seul
   texte, hors formule : elle n'est pas comptée.
-- Ne sont pas comptés : l'élément, les buffs et debuffs, le lead d'ATK, ni les subs d'artefact
+- Ne sont pas comptés : l'élément, les buffs et debuffs, ni les subs d'artefact
   de dégâts (« dégâts du S3 + x % », « dégâts supplémentaires de x % des PV »). SWOP les ajoute
   depuis sa v7.8.
 - `ATTACK_SPEED` : on prend la vitesse de combat ; à vérifier en jeu sur un skill SPD.
