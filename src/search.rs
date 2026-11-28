@@ -1524,9 +1524,9 @@ impl Problem {
                 }
             }
         }
-        for i in 0..8 {
-            if fiche[i] > self.score_cap[i] {
-                total -= self.grad[i] * (fiche[i] - self.score_cap[i]);
+        for ((&f, &cap), &g) in fiche.iter().zip(&self.score_cap).zip(&self.grad) {
+            if f > cap {
+                total -= g * (f - cap);
             }
         }
         if let Some(d) = &self.derived {
