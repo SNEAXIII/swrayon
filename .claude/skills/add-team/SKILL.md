@@ -61,6 +61,10 @@ Each role sets these criteria by default:
   `cap_acc = true`: ACC = max enemy RES − 15 (55 in GB12 and Necro B12).
 - With a cap set, offer `cap_boss = true` when the user only cares about the boss (the boss's
   RES and element instead of the worst enemy's).
+- **A capped stat is never written by hand**: no `CR` in `min` or `weights` with `cap_crit`, no
+  `ACC` with `cap_acc`. The cap sets the minimum and a weight that stops at the cap; a written
+  minimum above it would win and ask for useless stat. When reusing an existing `[[monster]]`
+  block that has one, offer to remove it.
 - `DMG` needs a damage skill: if the run says "DMG without a supported damage skill", ask which
   skill slot hits (`skill = 3`) or drop `DMG` for `ATK = 1, CD = 1`.
 - Sets: ask once for the whole team ("sets per monster? empty = free"), e.g. `[["Rage"]]`,

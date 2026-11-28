@@ -26,6 +26,9 @@
 | booster | slot 2 SPD | `SPD = 3, EHP = 1` | — |
 | filler | `trash_speed` (négligé) | — | — |
 
+Une stat cappée ne s'écrit jamais à la main : pas de `CR` en `min` ou en `weights` avec
+`cap_crit`, pas d'`ACC` avec `cap_acc` (le cap pose le minimum et un poids plafonné).
+
 En plus : une question globale sur un minimum d'EHP par monstre, et les priorités proposées
 (nukers d'abord, dans l'ordre des tours, puis supports), que le joueur réordonne.
 
