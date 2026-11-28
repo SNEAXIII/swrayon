@@ -52,7 +52,7 @@ struct ApiEntry {
 
 impl Bestiary {
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
-        load_json(path, "Bestiaire")
+        load_json(path, "Bestiary")
     }
 
     /// Parcourt toutes les pages de l'API SWARFARM (le lead y est déjà détaillé). Renvoie aussi
@@ -120,7 +120,7 @@ fn page<T: DeserializeOwned>(url: &str) -> Result<Page<T>, String> {
                 tries += 1;
                 std::thread::sleep(Duration::from_secs(tries));
             }
-            Err(e) => return Err(format!("Échec de la requête SWARFARM {url} : {e}")),
+            Err(e) => return Err(format!("SWARFARM request {url} failed: {e}")),
         }
     }
 }
@@ -154,15 +154,15 @@ pub(crate) fn load_json<T: DeserializeOwned>(
     let path = path.as_ref();
     let text = std::fs::read_to_string(path).map_err(|e| {
         format!(
-            "{what} {} illisible ({e}) : lancez `swrayon bestiaire`",
+            "{what} {} unreadable ({e}): run `swrayon bestiary`",
             path.display()
         )
     })?;
-    serde_json::from_str(&text).map_err(|e| format!("{what} {} invalide : {e}", path.display()))
+    serde_json::from_str(&text).map_err(|e| format!("{what} {} invalid: {e}", path.display()))
 }
 
 pub(crate) fn save_json<T: Serialize>(value: &T, path: impl AsRef<Path>) -> Result<(), String> {
     let path = path.as_ref();
     let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, json).map_err(|e| format!("Impossible d'écrire {} : {e}", path.display()))
+    std::fs::write(path, json).map_err(|e| format!("Cannot write {}: {e}", path.display()))
 }

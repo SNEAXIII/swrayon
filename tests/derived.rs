@@ -1,7 +1,7 @@
 use swrayon::derived::{DamageSkill, Derived, DerivedCriteria};
 use swrayon::export::Monster;
 use swrayon::skills::Skills;
-use swrayon::stats::{self, Fiche};
+use swrayon::stats::{self, Sheet};
 
 fn close(a: f64, b: f64) {
     assert!((a - b).abs() < 1e-6, "{a} != {b}");
@@ -32,9 +32,9 @@ fn names() {
 #[test]
 fn ehp_and_broken_def() {
     let m = monster(1000.0);
-    let fiche = stats::fiche_stats(&m, &[], None);
+    let sheet = stats::sheet_stats(&m, &[], None);
     let mut c = DerivedCriteria::default();
-    let [dmg, ehp, ehp_d] = c.values(&m, &fiche, 100.0);
+    let [dmg, ehp, ehp_d] = c.values(&m, &sheet, 100.0);
     // Sans skill : DMG = 0.
     close(dmg, 0.0);
     // PV 10 000 + 1 000 = 11 000, DEF 500 : 11 000 × (1140 + 1750) / 1000 = 31 790.
@@ -44,10 +44,10 @@ fn ehp_and_broken_def() {
 
     // Tours + guilde, +25 % de base : ignorés par défaut (fiche, comme SWOP).
     c.combat_pct = [25.0, 25.0, 25.0];
-    close(c.values(&m, &fiche, 100.0)[1], 31_790.0);
+    close(c.values(&m, &sheet, 100.0)[1], 31_790.0);
     // `ehp_combat` : PV 11 000 + 2 500 = 13 500, DEF 500 + 125 = 625.
     c.ehp_combat = true;
-    let [_, ehp, ehp_d] = c.values(&m, &fiche, 100.0);
+    let [_, ehp, ehp_d] = c.values(&m, &sheet, 100.0);
     // 13 500 × (1140 + 2187,5) / 1000 = 44 921,25.
     close(ehp, 44_921.25);
     // DEF 187,5 : 13 500 × (1140 + 656,25) / 1000 = 24 249,375.
@@ -72,15 +72,15 @@ fn luna_s3_against_gb12_boss() {
         target_spd: 90.0,
         ..DerivedCriteria::default()
     };
-    let mut fiche = m.base;
-    fiche[Fiche::Atk] = 2500.0;
-    fiche[Fiche::Cd] = 150.0;
+    let mut sheet = m.base;
+    sheet[Sheet::Atk] = 2500.0;
+    sheet[Sheet::Cd] = 150.0;
     // ATK de combat 2 500 + 900 × 25 % = 2 725.
     // Formule : 7,2 × 2 725 + 0,15 × 238 620 = 19 620 + 35 793 = 55 413.
     // × 1,2 (montées) × 1 coup × (1 + (150 + 25) / 100) = 2,75 → 182 862,9.
     // × 1000 / (1140 + 3,5 × 2 208) = 1000 / 8 868 → 20 620,53…
     let expected = 55_413.0 * 1.2 * 2.75 * 1000.0 / 8868.0;
-    close(c.values(&m, &fiche, 120.0)[Derived::Dmg as usize], expected);
+    close(c.values(&m, &sheet, 120.0)[Derived::Dmg as usize], expected);
     close(expected, 20_620.534_506_089_3);
 }
 
@@ -95,12 +95,12 @@ fn one_hp_roll_is_one_ehp_roll() {
     c.set_without(&m, 15.0);
     close(c.without[Derived::Ehp as usize], 28_900.0);
 
-    let mut fiche = stats::fiche_stats(&m, &[], None);
-    fiche[Fiche::Hp] += 800.0;
-    close(c.score(&c.values(&m, &fiche, 115.0)), 1.0);
+    let mut sheet = stats::sheet_stats(&m, &[], None);
+    sheet[Sheet::Hp] += 800.0;
+    close(c.score(&c.values(&m, &sheet, 115.0)), 1.0);
     let mut hp_weight = [0.0; 8];
-    hp_weight[Fiche::Hp] = 1.0;
-    close(stats::score(&m, &fiche, &hp_weight), 1.0);
+    hp_weight[Sheet::Hp] = 1.0;
+    close(stats::score(&m, &sheet, &hp_weight), 1.0);
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use eframe::egui;
-use swrayon::config::{self, Cible, Content, TeamEntry};
+use swrayon::config::{self, Content, DamageTarget, TeamEntry};
 use swrayon::dungeons::Dungeons;
 
 use crate::App;
@@ -7,22 +7,22 @@ use crate::monsters::optional_field;
 
 const RED: egui::Color32 = egui::Color32::RED;
 /// Choix de la droite d'un speed tune quand c'est une vitesse de combat fixe.
-const FIXED: &str = "vitesse fixe";
+const FIXED: &str = "fixed speed";
 /// Valeur proposée pour une nouvelle vitesse fixe ou un nouvel ennemi.
 const DEFAULT_SPEED: u32 = 100;
 
 pub fn ui(ui: &mut egui::Ui, app: &mut App) {
-    if ui.button("Ajouter une équipe").clicked() {
-        let nom = format!("équipe {}", app.criteria.equipe.len() + 1);
-        app.criteria.equipe.push(TeamEntry {
-            nom,
+    if ui.button("Add a team").clicked() {
+        let name = format!("team {}", app.criteria.teams.len() + 1);
+        app.criteria.teams.push(TeamEntry {
+            name,
             ..TeamEntry::default()
         });
     }
     // Les `[[monstre]]` déclarés, un nom par doublon.
     let mut declared: Vec<String> = Vec::new();
-    for m in &app.criteria.monstre {
-        let name = m.nom.trim();
+    for m in &app.criteria.monsters {
+        let name = m.name.trim();
         if !name.is_empty() && !declared.iter().any(|d| d.eq_ignore_ascii_case(name)) {
             declared.push(name.to_string());
         }
@@ -30,30 +30,30 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     // (index de l'équipe, membre, nom de l'équipe), pour griser les membres d'une autre équipe.
     let taken: Vec<(usize, String, String)> = app
         .criteria
-        .equipe
+        .teams
         .iter()
         .enumerate()
         .flat_map(|(ti, t)| {
-            t.membres
+            t.members
                 .iter()
-                .map(move |m| (ti, m.trim().to_string(), t.nom.clone()))
+                .map(move |m| (ti, m.trim().to_string(), t.name.clone()))
         })
         .collect();
     let dungeons = app.dungeons.as_ref();
     let mut removed = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
-        for (ti, team) in app.criteria.equipe.iter_mut().enumerate() {
-            let title = if team.nom.trim().is_empty() {
-                "(sans nom)".to_string()
+        for (ti, team) in app.criteria.teams.iter_mut().enumerate() {
+            let title = if team.name.trim().is_empty() {
+                "(no name)".to_string()
             } else {
-                team.nom.clone()
+                team.name.clone()
             };
             ui.push_id(ti, |ui| {
                 egui::CollapsingHeader::new(title)
-                    .id_salt("equipe")
+                    .id_salt("team")
                     .default_open(true)
                     .show(ui, |ui| {
-                        if ui.button("Supprimer l'équipe").clicked() {
+                        if ui.button("Remove the team").clicked() {
                             removed = Some(ti);
                         }
                         let elsewhere = |name: &str| {
@@ -68,7 +68,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
         }
     });
     if let Some(ti) = removed {
-        app.criteria.equipe.remove(ti);
+        app.criteria.teams.remove(ti);
     }
 }
 
@@ -79,13 +79,13 @@ fn editor<'a>(
     elsewhere: &dyn Fn(&str) -> Option<&'a str>,
     dungeons: Option<&Dungeons>,
 ) {
-    egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
-        ui.label("Nom :");
-        ui.text_edit_singleline(&mut t.nom);
+    egui::Grid::new("identity").num_columns(2).show(ui, |ui| {
+        ui.label("Name:");
+        ui.text_edit_singleline(&mut t.name);
         ui.end_row();
-        ui.label("Contenu :");
-        egui::ComboBox::from_id_salt("contenu")
-            .selected_text(content_text(t.contenu))
+        ui.label("Content:");
+        egui::ComboBox::from_id_salt("content")
+            .selected_text(content_text(t.content))
             .show_ui(ui, |ui| {
                 for c in [
                     Content::Dungeon,
@@ -93,57 +93,57 @@ fn editor<'a>(
                     Content::Guild,
                     Content::General,
                 ] {
-                    ui.selectable_value(&mut t.contenu, c, content_text(c));
+                    ui.selectable_value(&mut t.content, c, content_text(c));
                 }
             });
         ui.end_row();
-        ui.label("Lead :");
+        ui.label("Lead:");
         egui::ComboBox::from_id_salt("lead")
-            .selected_text(t.lead.as_deref().unwrap_or("aucun"))
+            .selected_text(t.lead.as_deref().unwrap_or("none"))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut t.lead, None, "aucun");
-                for m in &t.membres {
+                ui.selectable_value(&mut t.lead, None, "none");
+                for m in &t.members {
                     ui.selectable_value(&mut t.lead, Some(m.clone()), m);
                 }
             });
         ui.end_row();
-        ui.label("Donjon :");
+        ui.label("Dungeon:");
         match dungeons {
             Some(d) => {
-                egui::ComboBox::from_id_salt("donjon")
-                    .selected_text(t.donjon.as_deref().unwrap_or("aucun"))
+                egui::ComboBox::from_id_salt("dungeon")
+                    .selected_text(t.dungeon.as_deref().unwrap_or("none"))
                     .height(400.0)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut t.donjon, None, "aucun");
+                        ui.selectable_value(&mut t.dungeon, None, "none");
                         for f in &d.0 {
-                            ui.selectable_value(&mut t.donjon, Some(f.name.clone()), &f.name);
+                            ui.selectable_value(&mut t.dungeon, Some(f.name.clone()), &f.name);
                         }
                     });
             }
             None => {
-                ui.weak("lancez « Mettre à jour le bestiaire »");
+                ui.weak("click \"Update the bestiary\"");
             }
         }
         ui.end_row();
-        ui.label("Cible (PV, DEF) :");
+        ui.label("Target (HP, DEF):");
         ui.horizontal(|ui| {
-            let mut pv = t.cible.as_ref().map(|c| c.pv);
-            let mut def = t.cible.as_ref().and_then(|c| c.def);
-            optional_field(ui, ui.make_persistent_id("cible_pv"), &mut pv, 90.0);
-            optional_field(ui, ui.make_persistent_id("cible_def"), &mut def, 60.0);
-            let cible = (pv.is_some() || def.is_some()).then(|| Cible {
-                pv: pv.unwrap_or(0.0),
+            let mut hp = t.target.as_ref().map(|c| c.hp);
+            let mut def = t.target.as_ref().and_then(|c| c.def);
+            optional_field(ui, ui.make_persistent_id("target_hp"), &mut hp, 90.0);
+            optional_field(ui, ui.make_persistent_id("target_def"), &mut def, 60.0);
+            let target = (hp.is_some() || def.is_some()).then(|| DamageTarget {
+                hp: hp.unwrap_or(0.0),
                 def,
             });
-            if cible != t.cible {
-                t.cible = cible;
+            if target != t.target {
+                t.target = target;
             }
-            ui.weak("vide : le boss du donjon");
+            ui.weak("empty: the dungeon boss");
         });
         ui.end_row();
     });
     if let Some(s) = t
-        .donjon
+        .dungeon
         .as_deref()
         .and_then(|n| dungeons?.floor(n))
         .and_then(|f| f.summary())
@@ -155,7 +155,7 @@ fn editor<'a>(
             .map_or("—".into(), |e| format!("{} {}", e.name, e.spd));
         let b = &s.boss;
         ui.label(format!(
-            "Trash {trash} · mini-boss {mini} · boss {} {} : {} PV, {} DEF, RES {} %              (ACC capée {} %)",
+            "Trash {trash} · mini-boss {mini} · boss {} {}: {} HP, {} DEF, RES {} % (ACC capped at {} %)",
             b.name,
             b.spd,
             b.hp,
@@ -166,12 +166,12 @@ fn editor<'a>(
     }
 
     ui.separator();
-    ui.strong("Membres");
+    ui.strong("Members");
     ui.horizontal_wrapped(|ui| {
         let mut toggled = None;
         for name in declared {
             let mut on = t
-                .membres
+                .members
                 .iter()
                 .any(|m| m.trim().eq_ignore_ascii_case(name));
             let other = elsewhere(name);
@@ -179,43 +179,38 @@ fn editor<'a>(
             let mut response =
                 ui.add_enabled(on || other.is_none(), egui::Checkbox::new(&mut on, name));
             if let Some(team) = other {
-                response = response.on_disabled_hover_text(format!("Déjà dans l'équipe {team}"));
+                response = response.on_disabled_hover_text(format!("Already in team {team}"));
             }
             if response.changed() {
                 toggled = Some((name, on));
             }
         }
         match toggled {
-            Some((name, true)) => t.membres.push(name.clone()),
+            Some((name, true)) => t.members.push(name.clone()),
             Some((name, false)) => t.remove_member(name),
             None => {}
         }
     });
     ui.horizontal_wrapped(|ui| {
-        ui.label("De gauche à droite :");
+        ui.label("Left to right:");
         let mut moved = None;
         let mut dropped = None;
-        for (i, m) in t.membres.iter().enumerate() {
-            if i > 0
-                && ui
-                    .small_button("◀")
-                    .on_hover_text("Placer plus à gauche")
-                    .clicked()
-            {
+        for (i, m) in t.members.iter().enumerate() {
+            if i > 0 && ui.small_button("◀").on_hover_text("Move left").clicked() {
                 moved = Some(i);
             }
             if declared.iter().any(|d| d.eq_ignore_ascii_case(m.trim())) {
                 ui.label(m);
             } else {
                 ui.colored_label(RED, m)
-                    .on_hover_text("n'est pas déclaré dans [[monstre]]");
-                if ui.small_button("×").on_hover_text("Retirer").clicked() {
+                    .on_hover_text("is not declared in [[monster]]");
+                if ui.small_button("×").on_hover_text("Remove").clicked() {
                     dropped = Some(m.clone());
                 }
             }
         }
         if let Some(i) = moved {
-            t.membres.swap(i, i - 1);
+            t.members.swap(i, i - 1);
         }
         if let Some(m) = dropped {
             t.remove_member(&m);
@@ -224,21 +219,21 @@ fn editor<'a>(
 
     ui.separator();
     ui.horizontal_wrapped(|ui| {
-        ui.strong("Ennemis");
-        ui.label("(vitesses de combat) :");
+        ui.strong("Enemies");
+        ui.label("(combat speeds):");
         let mut removed = None;
-        for (k, v) in t.ennemis.iter_mut().enumerate() {
+        for (k, v) in t.enemies.iter_mut().enumerate() {
             ui.add(egui::DragValue::new(v));
-            if ui.small_button("−").on_hover_text("Retirer").clicked() {
+            if ui.small_button("−").on_hover_text("Remove").clicked() {
                 removed = Some(k);
             }
         }
         if let Some(k) = removed {
-            t.ennemis.remove(k);
+            t.enemies.remove(k);
         }
-        if ui.small_button("+").on_hover_text("Ajouter").clicked() {
-            t.ennemis
-                .push(t.ennemis.last().copied().unwrap_or(DEFAULT_SPEED));
+        if ui.small_button("+").on_hover_text("Add").clicked() {
+            t.enemies
+                .push(t.enemies.last().copied().unwrap_or(DEFAULT_SPEED));
         }
     });
 
@@ -252,18 +247,18 @@ fn editor<'a>(
                     Some((a, b)) => {
                         let before = (a.trim().to_string(), b.trim().to_string());
                         let (mut a, mut b) = before.clone();
-                        choice(ui, "booster", &mut a, t.membres.iter().map(String::as_str));
+                        choice(ui, "booster", &mut a, t.members.iter().map(String::as_str));
                         ui.label("→");
                         let targets =
-                            std::iter::once("tous").chain(t.membres.iter().map(String::as_str));
-                        choice(ui, "cible", &mut b, targets);
+                            std::iter::once("all").chain(t.members.iter().map(String::as_str));
+                        choice(ui, "target", &mut b, targets);
                         if (&a, &b) != (&before.0, &before.1) {
                             *text = format!("{a} -> {b}");
                         }
                     }
-                    None => unreadable(ui, text, "« A -> B » ou « A -> tous »"),
+                    None => unreadable(ui, text, "\"A -> B\" or \"A -> all\""),
                 }
-                if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                if ui.small_button("−").on_hover_text("Remove").clicked() {
                     removed = Some(k);
                 }
             });
@@ -272,18 +267,15 @@ fn editor<'a>(
     if let Some(k) = removed {
         t.boosts.remove(k);
     }
-    if let Some(first) = t.membres.first()
-        && ui
-            .small_button("+")
-            .on_hover_text("Ajouter un boost")
-            .clicked()
+    if let Some(first) = t.members.first()
+        && ui.small_button("+").on_hover_text("Add a boost").clicked()
     {
-        t.boosts.push(format!("{first} -> tous"));
+        t.boosts.push(format!("{first} -> all"));
     }
 
     ui.separator();
     ui.strong("Speed tunes");
-    ui.label("Sur la vitesse de combat. Écart vide : 0 si A est placé avant B, 1 sinon.");
+    ui.label("On combat speed. Empty gap: 0 if A is placed before B, 1 otherwise.");
     let mut removed = None;
     for (k, text) in t.speed_tune.iter_mut().enumerate() {
         ui.push_id(("tune", k), |ui| {
@@ -293,7 +285,7 @@ fn editor<'a>(
                 match parsed {
                     Some(before) => {
                         let (mut a, mut b, mut gap) = before.clone();
-                        choice(ui, "a", &mut a, t.membres.iter().map(String::as_str));
+                        choice(ui, "a", &mut a, t.members.iter().map(String::as_str));
                         ui.label("≥");
                         let fixed = b.parse::<u32>().ok();
                         let mut right = if fixed.is_some() {
@@ -301,7 +293,7 @@ fn editor<'a>(
                         } else {
                             b.clone()
                         };
-                        let options = t.membres.iter().map(String::as_str).chain([FIXED]);
+                        let options = t.members.iter().map(String::as_str).chain([FIXED]);
                         choice(ui, "b", &mut right, options);
                         if right == FIXED {
                             let mut speed = fixed.unwrap_or(DEFAULT_SPEED);
@@ -314,7 +306,7 @@ fn editor<'a>(
                             b = right;
                         }
                         ui.label("+");
-                        optional_field(ui, ui.make_persistent_id("ecart"), &mut gap, 40.0);
+                        optional_field(ui, ui.make_persistent_id("gap"), &mut gap, 40.0);
                         if (&a, &b, gap) != (&before.0, &before.1, before.2) {
                             *text = match gap {
                                 Some(n) => format!("{a} >= {b} + {n}"),
@@ -322,9 +314,9 @@ fn editor<'a>(
                             };
                         }
                     }
-                    None => unreadable(ui, text, "« A >= B », « A >= B + 3 » ou « A >= 170 »"),
+                    None => unreadable(ui, text, "\"A >= B\", \"A >= B + 3\" or \"A >= 170\""),
                 }
-                if ui.small_button("−").on_hover_text("Retirer").clicked() {
+                if ui.small_button("−").on_hover_text("Remove").clicked() {
                     removed = Some(k);
                 }
             });
@@ -333,14 +325,14 @@ fn editor<'a>(
     if let Some(k) = removed {
         t.speed_tune.remove(k);
     }
-    if let Some(first) = t.membres.first()
+    if let Some(first) = t.members.first()
         && ui
             .small_button("+")
-            .on_hover_text("Ajouter un speed tune")
+            .on_hover_text("Add a speed tune")
             .clicked()
     {
         let right = t
-            .membres
+            .members
             .get(1)
             .cloned()
             .unwrap_or_else(|| DEFAULT_SPEED.to_string());
@@ -367,14 +359,14 @@ fn choice<'a>(
 /// Une ligne illisible reste éditable, en rouge, sans être perdue.
 fn unreadable(ui: &mut egui::Ui, text: &mut String, expected: &str) {
     ui.add(egui::TextEdit::singleline(text).text_color(RED))
-        .on_hover_text(format!("Illisible, attendu : {expected}"));
+        .on_hover_text(format!("Unreadable, expected: {expected}"));
 }
 
 fn content_text(c: Content) -> &'static str {
     match c {
         Content::Dungeon => "dungeon",
-        Content::Arena => "arène",
-        Content::Guild => "guilde",
-        Content::General => "général",
+        Content::Arena => "arena",
+        Content::Guild => "guild",
+        Content::General => "general",
     }
 }

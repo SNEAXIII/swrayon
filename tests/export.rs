@@ -95,7 +95,7 @@ fn missing_file_is_an_error() {
 #[ignore]
 fn real_export() {
     let Ok(path) = swrayon::default_export() else {
-        eprintln!("pas d'export dans data/, test ignoré");
+        eprintln!("no export in data/, test skipped");
         return;
     };
     let account = export::load(&path).unwrap();

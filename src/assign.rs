@@ -4,10 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::config::{self, Config, Mode, Runage, SpeedTune, Target, Team};
+use crate::config::{self, Config, Mode, RuneMode, SpeedTune, Target, Team};
 use crate::export::{Account, Monster, Rune};
 use crate::search::{self, Criteria, PROGRESS, RuneId, SearchOutcome, SearchStats};
-use crate::stats::{self, Fiche};
+use crate::stats::{self, Sheet};
 use crate::turns;
 
 #[derive(Debug, Clone)]
@@ -41,7 +41,7 @@ pub struct Trace {
 /// bonus / 100)`, où le bonus `c.spd_bonus_pct` est celui du compte plus le lead.
 pub fn combat_speed(m: &Monster, runes: &[&Rune], c: &Criteria) -> f64 {
     stats::ceil_speed(
-        search::fiche(m, runes, c)[Fiche::Spd] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0,
+        search::sheet(m, runes, c)[Sheet::Spd] + m.base[Sheet::Spd] * c.spd_bonus_pct / 100.0,
     )
 }
 
@@ -82,7 +82,7 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
         let mut criteria = t.criteria.clone();
         let mut speed_bounds: Vec<String> = [("min", &t.criteria.min), ("max", &t.criteria.max)]
             .into_iter()
-            .filter_map(|(side, b)| b[Fiche::Spd].map(|v| format!("{side} {v} (TOML)")))
+            .filter_map(|(side, b)| b[Sheet::Spd].map(|v| format!("{side} {v} (TOML)")))
             .collect();
         // ponytail: une contrainte dont l'autre côté n'est pas encore runé est ignorée ici ;
         // le mode équilibré revérifie tout (`config.speed_tunes`).
@@ -99,13 +99,13 @@ pub fn greedy(account: &Account, config: &Config) -> Vec<Assignment> {
                 && let Some(s) = speeds.get(&st.slower)
             {
                 config::tighten_min(&mut criteria, s + st.gap);
-                speed_bounds.push(format!("min {} car {}", s + st.gap, tune()));
+                speed_bounds.push(format!("min {} because {}", s + st.gap, tune()));
             }
             if st.slower == m.unit_id
                 && let Some(s) = speeds.get(&st.faster)
             {
                 config::tighten_max(&mut criteria, s - st.gap);
-                speed_bounds.push(format!("max {} car {}", s - st.gap, tune()));
+                speed_bounds.push(format!("max {} because {}", s - st.gap, tune()));
             }
         }
 
@@ -162,10 +162,10 @@ fn worn(account: &Account, t: &Target) -> Assignment {
     let outcome = match <[&Rune; 6]>::try_from(&worn[..]) {
         Ok(build) => SearchOutcome::Found {
             runes: build.map(|r| r.id),
-            score: search::objective(m, &search::fiche(m, &worn, &t.criteria), &t.criteria),
+            score: search::objective(m, &search::sheet(m, &worn, &t.criteria), &t.criteria),
         },
         Err(_) => SearchOutcome::NoBuild {
-            reason: format!("{} runes en place sur 6", worn.len()),
+            reason: format!("{} of 6 runes equipped", worn.len()),
         },
     };
     Assignment {
@@ -182,8 +182,8 @@ fn worn(account: &Account, t: &Target) -> Assignment {
 pub fn run(account: &Account, config: &Config) -> Vec<Assignment> {
     let out = priority(account, config);
     match config.mode {
-        Mode::Priorite => out,
-        Mode::Equilibre => balance(account, config, out),
+        Mode::Priority => out,
+        Mode::Balanced => balance(account, config, out),
     }
 }
 
@@ -210,7 +210,7 @@ pub fn run(account: &Account, config: &Config) -> Vec<Assignment> {
 // arrive.
 pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut order: Vec<&Target> = config.targets.iter().collect();
-    order.sort_by_key(|t| (t.runage != Runage::Optimiser, t.priority));
+    order.sort_by_key(|t| (t.rune_mode != RuneMode::Optimize, t.priority));
     let mut s = Solver {
         by_id: account.runes.iter().map(|r| (r.id, r)).collect(),
         base: pool(account, config),
@@ -229,7 +229,7 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
         banned: Vec::new(),
     };
     let mut fixed: HashMap<u64, Assignment> = HashMap::new();
-    for t in order.iter().filter(|t| t.runage == Runage::Garder) {
+    for t in order.iter().filter(|t| t.rune_mode == RuneMode::Keep) {
         let a = worn(account, t);
         s.fix(&t.monster, &a);
         fixed.insert(t.monster.unit_id, a);
@@ -239,17 +239,17 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
     // il est `Impossible` quoi qu'il arrive : il garde ses runes libres, et son équipe n'est
     // pas simulée.
     let mut alone: HashMap<u64, (SearchOutcome, SearchStats)> = HashMap::new();
-    for t in order.iter().filter(|t| t.runage != Runage::Garder) {
+    for t in order.iter().filter(|t| t.rune_mode != RuneMode::Keep) {
         let m = &t.monster;
-        PROGRESS.begin(format!("{} : vitesse max", t.name));
+        PROGRESS.begin(format!("{}: max speed", t.name));
         let mut c = t.criteria.clone();
         c.weights = [0.0; 8];
-        c.weights[Fiche::Spd] = 1.0;
+        c.weights[Sheet::Spd] = 1.0;
         c.derived.weights = [0.0; 3];
         match search::best_build_stats(m, &s.pool(), &c) {
             (SearchOutcome::Found { runes, .. }, _) => {
-                let floor = stats::ceil_speed(m.base[Fiche::Spd] * (1.0 + c.spd_bonus_pct / 100.0));
-                let lo = c.min[Fiche::Spd].map_or(floor, |v| stats::ceil_speed(v).max(floor));
+                let floor = stats::ceil_speed(m.base[Sheet::Spd] * (1.0 + c.spd_bonus_pct / 100.0));
+                let lo = c.min[Sheet::Spd].map_or(floor, |v| stats::ceil_speed(v).max(floor));
                 let hi = s.speed(m, &runes, &c);
                 s.ranges.insert(m.unit_id, (lo as u32, hi as u32));
             }
@@ -276,7 +276,7 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
     // son équipe.
     // ponytail: décidé d'avance ; sa vitesse fixée peut écarter une meilleure solution qui
     // l'aurait reruné.
-    for t in order.iter().filter(|t| t.runage == Runage::Negliger) {
+    for t in order.iter().filter(|t| t.rune_mode == RuneMode::Neglect) {
         let m = &t.monster;
         if alone.contains_key(&m.unit_id) {
             continue;
@@ -498,7 +498,7 @@ impl<'a> Solver<'a> {
         let mut c = t.criteria.clone();
         // ponytail: le build « le plus modeste » d'un `negliger` = poids −1 sur les 8 stats, le
         // moins de rolls ; il ne sait pas quelles runes les autres voudraient plus tard.
-        if t.runage == Runage::Negliger {
+        if t.rune_mode == RuneMode::Neglect {
             c.weights = [-1.0; 8];
             c.derived.weights = [0.0; 3];
         }
@@ -523,7 +523,7 @@ impl<'a> Solver<'a> {
             .collect();
         let mut label = self.labels[k].clone();
         if !back.is_empty() {
-            label += &format!(" (retours : {})", back.join(", "));
+            label += &format!(" (backtracked: {})", back.join(", "));
         }
         PROGRESS.begin(label);
     }
@@ -653,11 +653,11 @@ impl<'a> Solver<'a> {
         let t = self.levels[k];
         let mut speed_bounds: Vec<String> = [("min", &t.criteria.min), ("max", &t.criteria.max)]
             .into_iter()
-            .filter_map(|(side, b)| b[Fiche::Spd].map(|v| format!("{side} {v} (TOML)")))
+            .filter_map(|(side, b)| b[Sheet::Spd].map(|v| format!("{side} {v} (TOML)")))
             .collect();
         if let Some(a) = allowed {
             speed_bounds.push(format!(
-                "permis par les speed tunes et la simulation : {}",
+                "allowed by the speed tunes and the simulation: {}",
                 spans(a)
             ));
         }
@@ -787,7 +787,7 @@ impl<'a> Solver<'a> {
             tried += 1;
             self.traces[k].tried += 1;
             let worn = runes.map(|id| self.by_id[&id]);
-            let score = search::objective(m, &search::fiche(m, &worn, &c), &c);
+            let score = search::objective(m, &search::sheet(m, &worn, &c), &c);
             let found = SearchOutcome::Found { runes, score };
             self.take(k, found, runes.to_vec(), c.clone(), &allowed);
             if !self.ahead(k) {
@@ -871,7 +871,7 @@ fn spans(values: &[u32]) -> String {
         })
         .collect();
     if parts.is_empty() {
-        "aucune".into()
+        "none".into()
     } else {
         parts.join(", ")
     }
@@ -898,19 +898,19 @@ pub fn balance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> 
             .targets
             .iter()
             .find(|t| t.monster.unit_id == unit_id)
-            .expect("assignation d'un monstre des critères")
+            .expect("assignment of a monster from the criteria")
     };
     let n = out
         .iter()
-        .filter(|a| target(a.unit_id).runage == Runage::Optimiser)
+        .filter(|a| target(a.unit_id).rune_mode == RuneMode::Optimize)
         .count();
-    PROGRESS.begin("Mode équilibré");
+    PROGRESS.begin("Balanced mode");
 
     let solo: Vec<Option<f64>> = out
         .par_iter()
         .map(|a| {
             let t = target(a.unit_id);
-            if t.runage != Runage::Optimiser {
+            if t.rune_mode != RuneMode::Optimize {
                 return None;
             }
             match (

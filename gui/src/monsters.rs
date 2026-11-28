@@ -4,11 +4,11 @@ use std::str::FromStr;
 
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
-use swrayon::config::{self, MonsterEntry, Phenotype, Runage};
+use swrayon::config::{self, MonsterEntry, Phenotype, RuneMode};
 use swrayon::derived::Derived;
 use swrayon::export::{Account, Monster, Stat};
 use swrayon::skills::{Skill, Skills};
-use swrayon::stats::{self, Fiche};
+use swrayon::stats::{self, Sheet};
 
 use crate::App;
 
@@ -21,7 +21,7 @@ pub fn monster_picker(
     bestiary: &Bestiary,
     filter: &mut String,
 ) -> Option<(String, Option<u64>)> {
-    ui.add(egui::TextEdit::singleline(filter).hint_text("Filtrer par nom"));
+    ui.add(egui::TextEdit::singleline(filter).hint_text("Filter by name"));
     let names: HashMap<u32, &str> = bestiary
         .0
         .iter()
@@ -57,7 +57,7 @@ pub fn monster_picker(
                 let double = copies.get(key).is_some_and(|&n| n > 1);
                 let text = if double {
                     format!(
-                        "{name} : {}, niveau {}, {}*, unit_id {}",
+                        "{name}: {}, level {}, {}*, unit_id {}",
                         config::element_name(m.element),
                         m.level,
                         m.stars,
@@ -85,7 +85,7 @@ pub fn picker_menu(
 ) -> Option<(String, Option<u64>)> {
     ui.menu_button(label, |ui| {
         let (Some(account), Some(bestiary)) = (account, bestiary) else {
-            ui.label("Chargez d'abord un export et le bestiaire.");
+            ui.label("Load an export and the bestiary first.");
             return None;
         };
         let picked = monster_picker(ui, account, bestiary, filter);
@@ -99,14 +99,14 @@ pub fn picker_menu(
 }
 
 pub fn ui(ui: &mut egui::Ui, app: &mut App) {
-    egui::Panel::left("liste_monstres")
+    egui::Panel::left("monster_list")
         .resizable(true)
         .show(ui, |ui| list(ui, app));
-    let len = app.criteria.monstre.len();
+    let len = app.criteria.monsters.len();
     match app.selected.filter(|&i| i < len) {
         Some(i) => {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                let entry = &mut app.criteria.monstre[i];
+                let entry = &mut app.criteria.monsters[i];
                 let monster = match (&app.account, &app.bestiary) {
                     (Some(a), Some(b)) => export_monster(entry, a, b),
                     _ => None,
@@ -116,7 +116,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
             });
         }
         None => {
-            ui.label("Sélectionnez un monstre dans la liste.");
+            ui.label("Select a monster in the list.");
         }
     }
 }
@@ -127,30 +127,30 @@ enum Action {
 }
 
 fn list(ui: &mut egui::Ui, app: &mut App) {
-    ui.heading("Monstres");
-    ui.label("Dans l'ordre de priorité.");
-    if let Some((nom, unit_id)) = picker_menu(
+    ui.heading("Monsters");
+    ui.label("In priority order.");
+    if let Some((name, unit_id)) = picker_menu(
         ui,
-        "Ajouter",
+        "Add",
         app.account.as_ref(),
         app.bestiary.as_ref(),
         &mut app.monster_filter,
     ) {
-        app.criteria.monstre.push(MonsterEntry {
-            nom,
+        app.criteria.monsters.push(MonsterEntry {
+            name,
             unit_id,
             ..MonsterEntry::default()
         });
-        app.selected = Some(app.criteria.monstre.len() - 1);
+        app.selected = Some(app.criteria.monsters.len() - 1);
     }
     ui.separator();
     let icons: Vec<_> = app
         .criteria
-        .monstre
+        .monsters
         .iter()
-        .map(|m| app.entry_icon(&m.nom, m.unit_id, 24.0))
+        .map(|m| app.entry_icon(&m.name, m.unit_id, 24.0))
         .collect();
-    let monsters = &app.criteria.monstre;
+    let monsters = &app.criteria.monsters;
     let mut action = None;
     let mut selected = app.selected;
     egui::ScrollArea::vertical().show(ui, |ui| {
@@ -158,27 +158,27 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(i > 0, egui::Button::new("▲").small())
-                    .on_hover_text("Plus prioritaire")
+                    .on_hover_text("Higher priority")
                     .clicked()
                 {
                     action = Some(Action::Swap(i, i - 1));
                 }
                 if ui
                     .add_enabled(i + 1 < monsters.len(), egui::Button::new("▼").small())
-                    .on_hover_text("Moins prioritaire")
+                    .on_hover_text("Lower priority")
                     .clicked()
                 {
                     action = Some(Action::Swap(i, i + 1));
                 }
-                if ui.small_button("×").on_hover_text("Supprimer").clicked() {
+                if ui.small_button("×").on_hover_text("Remove").clicked() {
                     action = Some(Action::Remove(i));
                 }
                 if let Some(img) = icons[i].clone() {
                     ui.add(img);
                 }
                 let text = match m.unit_id {
-                    Some(id) => format!("{}. {} ({id})", i + 1, m.nom),
-                    None => format!("{}. {}", i + 1, m.nom),
+                    Some(id) => format!("{}. {} ({id})", i + 1, m.name),
+                    None => format!("{}. {}", i + 1, m.name),
                 };
                 if ui.selectable_label(selected == Some(i), text).clicked() {
                     selected = Some(i);
@@ -187,7 +187,7 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
         }
     });
     app.selected = selected;
-    let monsters = &mut app.criteria.monstre;
+    let monsters = &mut app.criteria.monsters;
     // La sélection suit le monstre déplacé.
     let follow = |s: usize, a: usize, b: usize| {
         if s == a {
@@ -225,7 +225,7 @@ fn export_monster<'a>(
     match entry.unit_id {
         Some(id) => account.monsters.iter().find(|m| m.unit_id == id),
         None => {
-            let ids = bestiary.find(entry.nom.trim());
+            let ids = bestiary.find(entry.name.trim());
             account.monsters.iter().find(|m| ids.contains(&m.master_id))
         }
     }
@@ -238,8 +238,8 @@ fn skill_choice(ui: &mut egui::Ui, m: &mut MonsterEntry, mon: &Monster, skills: 
     let text = |slot: Option<u8>| match slot {
         Some(s) => format!("S{s}"),
         None => format!(
-            "par défaut ({})",
-            default.map_or("aucun".into(), |s| format!("S{s}"))
+            "default ({})",
+            default.map_or("none".into(), |s| format!("S{s}"))
         ),
     };
     let level = |s: &Skill| {
@@ -257,12 +257,12 @@ fn skill_choice(ui: &mut egui::Ui, m: &mut MonsterEntry, mon: &Monster, skills: 
                     continue;
                 };
                 let refused = if s.passive {
-                    Some("passif".to_string())
+                    Some("passive".to_string())
                 } else {
                     s.formula().err()
                 };
                 let label = format!(
-                    "S{slot} {} — {} (montées +{:.0} %)",
+                    "S{slot} {} — {} (skill-ups +{:.0} %)",
                     s.name,
                     s.multiplier_formula,
                     s.damage_bonus(level(s)) * 100.0
@@ -292,17 +292,17 @@ fn editor(
     monster: Option<&Monster>,
     skills: Option<&Skills>,
 ) {
-    egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
-        ui.label("Nom :");
-        ui.text_edit_singleline(&mut m.nom);
+    egui::Grid::new("identity").num_columns(2).show(ui, |ui| {
+        ui.label("Name:");
+        ui.text_edit_singleline(&mut m.name);
         ui.end_row();
-        ui.label("unit_id :");
+        ui.label("unit_id:");
         optional_field(ui, ui.make_persistent_id("unit_id"), &mut m.unit_id, 160.0);
         ui.end_row();
-        ui.label("Priorité :");
-        ui.label(format!("{} (ordre de la liste)", index + 1));
+        ui.label("Priority:");
+        ui.label(format!("{} (list order)", index + 1));
         ui.end_row();
-        ui.label("Phénotype :");
+        ui.label("Phenotype:");
         egui::ComboBox::from_id_salt("phenotype")
             .selected_text(phenotype_text(m.phenotype))
             .show_ui(ui, |ui| {
@@ -317,21 +317,21 @@ fn editor(
                 }
             });
         ui.end_row();
-        ui.label("Runage :");
-        egui::ComboBox::from_id_salt("runage")
-            .selected_text(runage_text(m.runage))
+        ui.label("Rune mode:");
+        egui::ComboBox::from_id_salt("rune_mode")
+            .selected_text(rune_mode_text(m.rune_mode))
             .show_ui(ui, |ui| {
                 for r in [
                     None,
-                    Some(Runage::Optimiser),
-                    Some(Runage::Garder),
-                    Some(Runage::Negliger),
+                    Some(RuneMode::Optimize),
+                    Some(RuneMode::Keep),
+                    Some(RuneMode::Neglect),
                 ] {
-                    ui.selectable_value(&mut m.runage, r, runage_text(r));
+                    ui.selectable_value(&mut m.rune_mode, r, rune_mode_text(r));
                 }
             });
         ui.end_row();
-        ui.label("ticks_max :");
+        ui.label("ticks_max:");
         optional_field(
             ui,
             ui.make_persistent_id("ticks_max"),
@@ -339,30 +339,30 @@ fn editor(
             60.0,
         );
         ui.end_row();
-        ui.label("Caps du donjon :");
+        ui.label("Dungeon caps:");
         ui.horizontal(|ui| {
-            ui.checkbox(&mut m.cap_acc, "Capper l'accu").on_hover_text(
-                "ACC min = RES max des ennemis du donjon de l'équipe − 15 ; poids ACC ignoré",
+            ui.checkbox(&mut m.cap_acc, "Cap accuracy").on_hover_text(
+                "Min ACC = max RES of the team's dungeon enemies − 15; the ACC weight stops at the cap",
             );
-            ui.checkbox(&mut m.cap_crit, "Capper le crit").on_hover_text(
-                "CR min pour 100 % contre tous les ennemis du donjon (lead CR, +15 si avantage                  d'élément sur tous) ; poids CR ignoré",
+            ui.checkbox(&mut m.cap_crit, "Cap crit").on_hover_text(
+                "Min CR for 100 % against every dungeon enemy (lead CR, +15 with element advantage on all of them); the CR weight stops at the cap",
             );
-            ui.checkbox(&mut m.cap_boss, "Boss seulement")
-                .on_hover_text("Les deux caps visent le boss au lieu du pire ennemi du donjon");
+            ui.checkbox(&mut m.cap_boss, "Boss only")
+                .on_hover_text("Both caps target the boss instead of the worst dungeon enemy");
         });
         ui.end_row();
-        ui.label("Skill pour DMG :");
+        ui.label("DMG skill:");
         match (monster, skills) {
             (Some(mon), Some(s)) => skill_choice(ui, m, mon, s),
             _ => {
-                ui.weak("chargez l'export et lancez « Mettre à jour le bestiaire »");
+                ui.weak("load the export and click \"Update the bestiary\"");
             }
         }
         ui.end_row();
     });
 
     ui.separator();
-    ui.strong("Combinaisons de sets");
+    ui.strong("Set combinations");
     let mut removed_combo = None;
     // Pièces d'un set par son nom (2 si inconnu, comme `stats::set_pieces`).
     let pieces = |name: &str| stats::set_id(name).map_or(2, stats::set_pieces);
@@ -389,7 +389,7 @@ fn editor(
                     });
                 if ui
                     .small_button("−")
-                    .on_hover_text("Retirer ce set")
+                    .on_hover_text("Remove this set")
                     .clicked()
                 {
                     removed_set = Some(si);
@@ -401,13 +401,13 @@ fn editor(
             // Energy, un set de 2 : il ne reste de la place qu'avec 2 runes libres.
             if ui
                 .add_enabled(total + 2 <= 6, egui::Button::new("+").small())
-                .on_hover_text("Ajouter un set")
-                .on_disabled_hover_text("Plus de place : 6 runes")
+                .on_hover_text("Add a set")
+                .on_disabled_hover_text("No room left: 6 runes")
                 .clicked()
             {
                 combo.push(stats::SETS[0].1.to_string());
             }
-            if ui.button("Supprimer la combinaison").clicked() {
+            if ui.button("Remove the combination").clicked() {
                 removed_combo = Some(ci);
             }
         });
@@ -415,7 +415,7 @@ fn editor(
     if let Some(ci) = removed_combo {
         m.sets.remove(ci);
     }
-    if ui.button("+ combinaison").clicked() {
+    if ui.button("+ combination").clicked() {
         m.sets.push(vec![stats::SETS[0].1.to_string()]);
     }
 
@@ -429,10 +429,10 @@ fn editor(
         ui.horizontal_wrapped(|ui| {
             let mut imposed = slot.is_some();
             if ui
-                .checkbox(&mut imposed, format!("{label} : imposer"))
+                .checkbox(&mut imposed, format!("{label}: enforce"))
                 .on_hover_text(
-                    "Décoché : celles du phénotype, sinon toutes. Coché sans aucune case : \
-                     toutes, même avec un phénotype.",
+                    "Unchecked: the phenotype's, otherwise all. Checked with no box: \
+                     all, even with a phenotype.",
                 )
                 .changed()
             {
@@ -454,21 +454,21 @@ fn editor(
     }
 
     ui.separator();
-    ui.strong("Stats de fiche");
-    ui.label("Case vide : pas de contrainte.");
-    egui::Grid::new("fiche").num_columns(4).show(ui, |ui| {
+    ui.strong("Sheet stats");
+    ui.label("Empty cell: no constraint.");
+    egui::Grid::new("sheet").num_columns(4).show(ui, |ui| {
         ui.label("");
         ui.label("min");
         ui.label("max");
-        ui.label("poids");
+        ui.label("weight");
         ui.end_row();
         let base = ui.scope_id();
-        for f in Fiche::ALL {
+        for f in Sheet::ALL {
             ui.label(f.name());
             for (col, map) in [
                 ("min", &mut m.min),
                 ("max", &mut m.max),
-                ("poids", &mut m.poids),
+                ("weight", &mut m.weights),
             ] {
                 map_cell(ui, base.with((col, f.name())), map, f.name());
             }
@@ -479,14 +479,19 @@ fn editor(
             ui.label(d.name());
             map_cell(ui, base.with(("min", d.name())), &mut m.min, d.name());
             ui.weak("—");
-            map_cell(ui, base.with(("poids", d.name())), &mut m.poids, d.name());
+            map_cell(
+                ui,
+                base.with(("weight", d.name())),
+                &mut m.weights,
+                d.name(),
+            );
             ui.end_row();
         }
     });
 
     ui.separator();
-    ui.strong("Vitesses fixes");
-    ui.label("Une par ligne : « Nom >= 170 ».");
+    ui.strong("Fixed speeds");
+    ui.label("One per line: \"Name >= 170\".");
     let mut removed = None;
     for (k, text) in m.speed_tune.iter_mut().enumerate() {
         ui.horizontal(|ui| {
@@ -500,7 +505,7 @@ fn editor(
         m.speed_tune.remove(k);
     }
     if ui.small_button("+").clicked() {
-        m.speed_tune.push(format!("{} >= ", m.nom.trim()));
+        m.speed_tune.push(format!("{} >= ", m.name.trim()));
     }
 }
 
@@ -513,7 +518,7 @@ pub fn optional_field<T: FromStr + Display + Copy>(
     value: &mut Option<T>,
     width: f32,
 ) {
-    let buffer_id = id.with("texte");
+    let buffer_id = id.with("text");
     let shown = value.map_or(String::new(), |v| v.to_string());
     // (texte saisi, valeur affichée quand il a été saisi)
     let mut text = ui
@@ -554,18 +559,18 @@ fn parse<T: FromStr>(text: &str) -> Option<Option<T>> {
     }
 }
 
-fn runage_text(r: Option<Runage>) -> &'static str {
+fn rune_mode_text(r: Option<RuneMode>) -> &'static str {
     match r {
-        None => "(du phénotype, sinon optimiser)",
-        Some(Runage::Optimiser) => "optimiser",
-        Some(Runage::Garder) => "garder",
-        Some(Runage::Negliger) => "négliger",
+        None => "(from the phenotype, otherwise optimize)",
+        Some(RuneMode::Optimize) => "optimize",
+        Some(RuneMode::Keep) => "keep",
+        Some(RuneMode::Neglect) => "neglect",
     }
 }
 
 fn phenotype_text(p: Option<Phenotype>) -> &'static str {
     match p {
-        None => "(aucun)",
+        None => "(none)",
         Some(Phenotype::Nuker) => "nuker",
         Some(Phenotype::SwiftNuker) => "swift nuker",
         Some(Phenotype::Trash) => "trash",

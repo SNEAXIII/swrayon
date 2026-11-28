@@ -16,7 +16,7 @@ use swrayon::skills::Skills;
 
 const BESTIARY: &str = "data/bestiary.json";
 const SKILLS: &str = "data/skills.json";
-const DUNGEONS: &str = "data/donjons.json";
+const DUNGEONS: &str = "data/dungeons.json";
 const KEY_EXPORT: &str = "export";
 /// Images SWARFARM, chargées à l'affichage et gardées en mémoire par egui.
 const IMAGES: &str = "https://swarfarm.com/static/herders/images";
@@ -105,13 +105,13 @@ impl App {
     /// Icône d'un monstre des critères, par son nom (ou son `unit_id` s'il est écrit).
     pub fn entry_icon(
         &self,
-        nom: &str,
+        name: &str,
         unit_id: Option<u64>,
         size: f32,
     ) -> Option<egui::Image<'static>> {
         match unit_id {
             Some(id) => self.unit_icon(id, size),
-            None => self.monster_icon(*self.bestiary.as_ref()?.find(nom.trim()).first()?, size),
+            None => self.monster_icon(*self.bestiary.as_ref()?.find(name.trim()).first()?, size),
         }
     }
 
@@ -168,7 +168,7 @@ impl App {
             Ok(mut c) => {
                 // L'ordre de la liste est celui des priorités (sans priorité : à la fin, dans
                 // l'ordre du fichier), comme `assign` les traite.
-                c.monstre.sort_by_key(|m| m.priorite.unwrap_or(i64::MAX));
+                c.monsters.sort_by_key(|m| m.priority.unwrap_or(i64::MAX));
                 self.criteria = c;
                 self.criteria_path = Some(path);
                 self.report = None;
@@ -186,7 +186,7 @@ impl App {
             _ => {
                 let dialog = rfd::FileDialog::new()
                     .add_filter("TOML", &["toml"])
-                    .set_file_name("criteres.toml");
+                    .set_file_name("criteria.toml");
                 let dialog = match self.criteria_path.as_deref().and_then(Path::parent) {
                     Some(dir) => dialog.set_directory(dir),
                     None => dialog,
@@ -197,8 +197,8 @@ impl App {
                 }
             }
         };
-        for (i, m) in self.criteria.monstre.iter_mut().enumerate() {
-            m.priorite = Some(i as i64 + 1);
+        for (i, m) in self.criteria.monsters.iter_mut().enumerate() {
+            m.priority = Some(i as i64 + 1);
         }
         match config::write(&path, &self.criteria) {
             Ok(()) => {
@@ -214,7 +214,7 @@ impl App {
 
     fn compute(&mut self, ctx: &egui::Context) {
         let Some(export_path) = self.export_path.clone() else {
-            self.error = Some("Choisissez d'abord un export".into());
+            self.error = Some("Choose an export first".into());
             return;
         };
         if !self.save(false) {
@@ -255,7 +255,7 @@ impl App {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 self.job = None;
-                self.error = Some("La tâche s'est arrêtée sans résultat".into());
+                self.error = Some("The task stopped without a result".into());
                 return;
             }
         };
@@ -280,9 +280,9 @@ impl App {
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         let busy = self.job.is_some();
         ui.horizontal(|ui| {
-            ui.label("Export :");
+            ui.label("Export:");
             ui.label(path_text(self.export_path.as_deref()));
-            if ui.button("Choisir…").clicked()
+            if ui.button("Choose…").clicked()
                 && let Some(p) = rfd::FileDialog::new()
                     .add_filter("JSON", &["json"])
                     .pick_file()
@@ -292,9 +292,9 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("Critères :");
+            ui.label("Criteria:");
             ui.label(path_text(self.criteria_path.as_deref()));
-            if ui.button("Ouvrir…").clicked()
+            if ui.button("Open…").clicked()
                 && let Some(p) = rfd::FileDialog::new()
                     .add_filter("TOML", &["toml"])
                     .pick_file()
@@ -302,77 +302,77 @@ impl App {
                 self.error = None;
                 self.open(p);
             }
-            if ui.button("Nouveau").clicked() {
+            if ui.button("New").clicked() {
                 self.error = None;
                 self.criteria = CriteriaFile::default();
                 self.criteria_path = None;
                 self.report = None;
                 self.selected = None;
             }
-            if ui.button("Enregistrer").clicked() {
+            if ui.button("Save").clicked() {
                 self.error = None;
                 self.save(false);
             }
-            if ui.button("Enregistrer sous…").clicked() {
+            if ui.button("Save as…").clicked() {
                 self.error = None;
                 self.save(true);
             }
         });
         ui.horizontal(|ui| {
-            ui.label("Mode :");
+            ui.label("Mode:");
             egui::ComboBox::from_id_salt("mode")
                 .selected_text(mode_text(self.criteria.mode))
                 .show_ui(ui, |ui| {
-                    for m in [Mode::Priorite, Mode::Equilibre] {
+                    for m in [Mode::Priority, Mode::Balanced] {
                         ui.selectable_value(&mut self.criteria.mode, m, mode_text(m));
                     }
                 });
-            ui.label("Seuil d'amélioration :");
-            ui.add(egui::DragValue::new(&mut self.criteria.seuil_amelioration).range(0..=15));
-            ui.label("Bonus de vitesse :");
+            ui.label("Min upgrade:");
+            ui.add(egui::DragValue::new(&mut self.criteria.min_upgrade).range(0..=15));
+            ui.label("Speed bonus:");
             ui.add(
-                egui::DragValue::new(&mut self.criteria.bonus_vitesse)
+                egui::DragValue::new(&mut self.criteria.speed_bonus)
                     .range(0.0..=100.0)
                     .suffix(" %"),
             );
-            ui.checkbox(&mut self.criteria.ehp_combat, "EHP en combat")
+            ui.checkbox(&mut self.criteria.ehp_combat, "Combat EHP")
                 .on_hover_text(
-                    "Tours, guilde et lead dans EHP et EHP_D. Décoché : la fiche, comme SWOP.",
+                    "Towers, guild and lead in EHP and EHP_D. Unchecked: the sheet, like SWOP.",
                 );
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("Exclusions :");
+            ui.label("Excluded:");
             let mut removed = None;
-            for (i, name) in self.criteria.exclus.iter().enumerate() {
+            for (i, name) in self.criteria.excluded.iter().enumerate() {
                 if ui.small_button(format!("{name} ×")).clicked() {
                     removed = Some(i);
                 }
             }
             if let Some(i) = removed {
-                self.criteria.exclus.remove(i);
+                self.criteria.excluded.remove(i);
             }
             // Un nom exclut tous ses exemplaires : l'`unit_id` ne sert pas.
             if let Some((name, _)) = monsters::picker_menu(
                 ui,
-                "Ajouter",
+                "Add",
                 self.account.as_ref(),
                 self.bestiary.as_ref(),
                 &mut self.exclusion_filter,
-            ) && !self.criteria.exclus.contains(&name)
+            ) && !self.criteria.excluded.contains(&name)
             {
-                self.criteria.exclus.push(name);
+                self.criteria.excluded.push(name);
             }
         });
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!busy, egui::Button::new("Calculer"))
+                .add_enabled(!busy, egui::Button::new("Compute"))
                 .clicked()
             {
                 self.error = None;
                 self.compute(ui.ctx());
             }
             if ui
-                .add_enabled(!busy, egui::Button::new("Mettre à jour le bestiaire"))
+                .add_enabled(!busy, egui::Button::new("Update the bestiary"))
                 .clicked()
             {
                 self.error = None;
@@ -394,12 +394,12 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll();
-        egui::Panel::top("barre").show(ui, |ui| {
+        egui::Panel::top("bar").show(ui, |ui| {
             self.top_bar(ui);
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Monsters, "Monstres");
-                ui.selectable_value(&mut self.tab, Tab::Teams, "Équipes");
-                ui.selectable_value(&mut self.tab, Tab::Result, "Résultat");
+                ui.selectable_value(&mut self.tab, Tab::Monsters, "Monsters");
+                ui.selectable_value(&mut self.tab, Tab::Teams, "Teams");
+                ui.selectable_value(&mut self.tab, Tab::Result, "Result");
             });
         });
         egui::CentralPanel::default().show(ui, |ui| match self.tab {
@@ -416,12 +416,12 @@ impl eframe::App for App {
 }
 
 fn path_text(path: Option<&Path>) -> String {
-    path.map_or("(aucun)".into(), |p| p.display().to_string())
+    path.map_or("(none)".into(), |p| p.display().to_string())
 }
 
 fn mode_text(mode: Mode) -> &'static str {
     match mode {
-        Mode::Priorite => "priorité",
-        Mode::Equilibre => "équilibré",
+        Mode::Priority => "priority",
+        Mode::Balanced => "balanced",
     }
 }

@@ -1,7 +1,7 @@
-# Raccourcis : `cargo opt data/criteres.toml`, `cargo gui`, ...
+# Raccourcis : `cargo opt data/criteria.toml`, `cargo gui`, ...
 [alias]
 gui = "run -p swrayon-gui --release"
 opt = "run -p swrayon --release -- run"
-actuel = "run -p swrayon --release -- actuel"
-bestiaire = "run -p swrayon --release -- bestiaire"
+current = "run -p swrayon --release -- current"
+bestiary = "run -p swrayon --release -- bestiary"
 tr = "test --release --workspace"

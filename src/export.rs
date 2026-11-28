@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::stats::{Fiche, Stats};
+use crate::stats::{Sheet, Stats};
 
 /// Stat d'une rune, avec l'id d'effet de l'export comme discriminant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -37,7 +37,7 @@ impl TryFrom<u8> for Stat {
             10 => Cd,
             11 => Res,
             12 => Acc,
-            _ => return Err(format!("id d'effet de rune inconnu : {id}")),
+            _ => return Err(format!("unknown rune effect id: {id}")),
         })
     }
 }
@@ -217,9 +217,9 @@ impl RawRune {
 pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     let path = path.as_ref();
     let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("Impossible de lire l'export {} : {e}", path.display()))?;
+        .map_err(|e| format!("Cannot read the export {}: {e}", path.display()))?;
     let raw: RawExport = serde_json::from_str(&text)
-        .map_err(|e| format!("Export {} invalide : {e}", path.display()))?;
+        .map_err(|e| format!("Invalid export {}: {e}", path.display()))?;
 
     let mut runes = Vec::new();
     let mut monsters = Vec::with_capacity(raw.unit_list.len());
@@ -227,9 +227,9 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
         let mut artifact = [0.0; 8];
         for a in &unit.artifacts {
             match a.pri_effect[..] {
-                [100, v, ..] => artifact[Fiche::Hp] += v as f64,
-                [101, v, ..] => artifact[Fiche::Atk] += v as f64,
-                [102, v, ..] => artifact[Fiche::Def] += v as f64,
+                [100, v, ..] => artifact[Sheet::Hp] += v as f64,
+                [101, v, ..] => artifact[Sheet::Atk] += v as f64,
+                [102, v, ..] => artifact[Sheet::Def] += v as f64,
                 _ => {}
             }
         }

@@ -95,7 +95,7 @@ fn reproduces_gac_turn_order_and_finds_the_cut() {
             (9, "Konamiya"),
             (10, "Teshar"),
             (11, "Luna"),
-            (12, "Ennemi 1 (169)"),
+            (12, "Enemy 1 (169)"),
             (13, "Luna"),
             (14, "Homunculus"),
         ]
@@ -103,7 +103,7 @@ fn reproduces_gac_turn_order_and_finds_the_cut() {
     );
     assert_eq!(
         order.cut.as_deref(),
-        Some("tick 12 : Ennemi 1 (169) joue avant Homunculus")
+        Some("tick 12: Enemy 1 (169) plays before Homunculus")
     );
 }
 
@@ -112,7 +112,7 @@ fn slow_enemy_does_not_cut() {
     let order = turns::simulate(&gac_team(vec![90]), &gac_speeds());
     assert_eq!(order.cut, None);
     assert_eq!(names(&order).last(), Some(&"Homunculus"));
-    assert!(!names(&order).contains(&"Ennemi 1 (90)"));
+    assert!(!names(&order).contains(&"Enemy 1 (90)"));
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn exact_tie_between_different_speeds_goes_to_the_ally() {
     let order = turns::simulate(&team, &[("A".to_string(), 61)]);
     assert_eq!(
         order.turns,
-        [(12, "Ennemi 1 (122)".to_string()), (24, "A".to_string())]
+        [(12, "Enemy 1 (122)".to_string()), (24, "A".to_string())]
     );
     assert_eq!(order.cut, None);
 }
@@ -175,7 +175,7 @@ fn delayed_boost_is_a_cut() {
     );
     assert_eq!(
         order.cut.as_deref(),
-        Some("boost de A décalé : C joue avant B")
+        Some("A's boost delayed: C plays before B")
     );
     assert_eq!(order.trace.len(), 3);
     assert!(order.trace[0].ends_with("boost → B"), "{}", order.trace[0]);
@@ -212,14 +212,14 @@ fn enemy_after_the_chain_delays_the_boost() {
         [
             (8, "Teshar"),
             (9, "Teon"),
-            (10, "Ennemi 1 (190)"),
+            (10, "Enemy 1 (190)"),
             (11, "Teshar")
         ]
         .map(|(t, n)| (t, n.to_string()))
     );
     assert_eq!(
         order.cut.as_deref(),
-        Some("boost de Teon décalé : Ennemi 1 (190) joue avant Teshar")
+        Some("Teon's boost delayed: Enemy 1 (190) plays before Teshar")
     );
 }
 

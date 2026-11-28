@@ -3,7 +3,7 @@
 
 use crate::export::Monster;
 use crate::skills::{Formula, Skill, Vars};
-use crate::stats::{self, Fiche, Stats};
+use crate::stats::{self, Sheet, Stats};
 
 /// Stat dérivée, index dans les `[_; 3]` de `DerivedCriteria`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,11 +119,11 @@ impl DerivedCriteria {
     }
 
     /// `[DMG, EHP, EHP_D]` pour une fiche et une vitesse de combat.
-    pub fn values(&self, m: &Monster, fiche: &Stats, combat_speed: f64) -> [f64; 3] {
-        let combat = |f: Fiche, pct: f64| fiche[f] + m.base[f] * pct / 100.0;
-        let hp = combat(Fiche::Hp, self.combat_pct[0]);
-        let atk = combat(Fiche::Atk, self.combat_pct[1]);
-        let def = combat(Fiche::Def, self.combat_pct[2]);
+    pub fn values(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> [f64; 3] {
+        let combat = |f: Sheet, pct: f64| sheet[f] + m.base[f] * pct / 100.0;
+        let hp = combat(Sheet::Hp, self.combat_pct[0]);
+        let atk = combat(Sheet::Atk, self.combat_pct[1]);
+        let def = combat(Sheet::Def, self.combat_pct[2]);
         let dmg = self.skill.as_ref().map_or(0.0, |s| {
             let vars = Vars {
                 atk,
@@ -135,14 +135,14 @@ impl DerivedCriteria {
                 target_def: self.target_def,
                 target_spd: self.target_spd,
             };
-            let crit = 1.0 + (fiche[Fiche::Cd] + self.cd_points) / 100.0;
+            let crit = 1.0 + (sheet[Sheet::Cd] + self.cd_points) / 100.0;
             s.formula.eval(&vars) * (1.0 + s.bonus) * f64::from(s.hits) * crit * 1000.0
                 / (1140.0 + 3.5 * self.target_def)
         });
         let (hp, def) = if self.ehp_combat {
             (hp, def)
         } else {
-            (fiche[Fiche::Hp], fiche[Fiche::Def])
+            (sheet[Sheet::Hp], sheet[Sheet::Def])
         };
         [dmg, ehp(hp, def), ehp(hp, def * 0.3)]
     }
@@ -161,9 +161,9 @@ impl DerivedCriteria {
     /// bonus du compte plus lead, comme `Criteria::spd_bonus_pct`). À rappeler après tout
     /// changement de `combat_pct`, `cd_points`, `skill` ou de la cible : sinon les rolls sont faux.
     pub fn set_without(&mut self, m: &Monster, spd_bonus_pct: f64) {
-        let fiche = stats::fiche_stats(m, &[], None);
+        let sheet = stats::sheet_stats(m, &[], None);
         let speed =
-            stats::ceil_speed(fiche[Fiche::Spd] + m.base[Fiche::Spd] * spd_bonus_pct / 100.0);
-        self.without = self.values(m, &fiche, speed);
+            stats::ceil_speed(sheet[Sheet::Spd] + m.base[Sheet::Spd] * spd_bonus_pct / 100.0);
+        self.without = self.values(m, &sheet, speed);
     }
 }

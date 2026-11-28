@@ -111,7 +111,7 @@ struct ApiEnemy {
 
 impl Dungeons {
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
-        load_json(path, "Cache des donjons")
+        load_json(path, "Dungeon cache")
     }
 
     /// Les étages des donjons de Cairos ayant des vagues. `names` donne le nom et l'élément des

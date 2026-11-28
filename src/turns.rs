@@ -34,7 +34,7 @@ pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
             team.enemies
                 .iter()
                 .enumerate()
-                .map(|(i, s)| format!("Ennemi {} ({s})", i + 1)),
+                .map(|(i, s)| format!("Enemy {} ({s})", i + 1)),
         )
         .collect();
     let speeds: Vec<u32> = speeds.iter().map(|s| s.1).collect();
@@ -90,13 +90,13 @@ fn play(team: &Team, speeds: &[u32], names: Option<&[String]>) -> TurnOrder {
             let barres: Vec<String> = (0..units.len())
                 .map(|i| format!("{} {:.1} %", name(i), bars[i] as f64 / 100.0))
                 .collect();
-            line = format!("tick {tick} : {} joue — {}", name(actor), barres.join(", "));
+            line = format!("tick {tick}: {} plays — {}", name(actor), barres.join(", "));
         }
 
         if actor >= allies && cut.is_none() && played.contains(&true) && played.contains(&false) {
             let waiting = played.iter().position(|&p| !p).map_or("", name);
             cut = Some(format!(
-                "tick {tick} : {} joue avant {waiting}",
+                "tick {tick}: {} plays before {waiting}",
                 name(actor)
             ));
         }
@@ -106,7 +106,7 @@ fn play(team: &Team, speeds: &[u32], names: Option<&[String]>) -> TurnOrder {
             && cut.is_none()
         {
             cut = Some(format!(
-                "boost de {} décalé : {} joue avant {}",
+                "{}'s boost delayed: {} plays before {}",
                 name(booster),
                 name(actor),
                 name(target)

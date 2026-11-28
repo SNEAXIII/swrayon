@@ -83,7 +83,7 @@ fn refuses_fixed_power_and_passive() {
     let err = skills.get(POWER_SKILL).unwrap().formula().unwrap_err();
     assert!(err.contains('^'), "{err}");
     let err = skills.get(SHAMANN_S3).unwrap().formula().unwrap_err();
-    assert!(err.contains("pas de formule"), "{err}");
+    assert!(err.contains("no damage formula"), "{err}");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn refuses_unknown_and_non_monotone() {
 #[test]
 fn missing_cache_says_what_to_run() {
     let err = Skills::load("tests/fixtures/absent.json").unwrap_err();
-    assert!(err.contains("swrayon bestiaire"), "{err}");
+    assert!(err.contains("swrayon bestiary"), "{err}");
 }
 
 #[test]

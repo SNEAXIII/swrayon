@@ -27,7 +27,7 @@ use rayon::prelude::*;
 use crate::derived::{Derived, DerivedCriteria};
 use crate::export::{Monster, Rune, Stat};
 use crate::skills::Var;
-use crate::stats::{self, Fiche, INTANGIBLE, Stats};
+use crate::stats::{self, INTANGIBLE, Sheet, Stats};
 
 pub type RuneId = u64;
 
@@ -142,8 +142,8 @@ impl Progress {
         let (done, total) = (self.done.load(Relaxed), self.total.load(Relaxed));
         let pct = (done * 100).checked_div(total).unwrap_or(0);
         let best = match self.best.load(Relaxed) {
-            0 => "aucun build".to_string(),
-            k => format!("meilleur {:.1}", unkey(k)),
+            0 => "no build".to_string(),
+            k => format!("best {:.1}", unkey(k)),
         };
         Some(format!(
             "{label} · {pct} % · {} s · {best}",
@@ -154,7 +154,7 @@ impl Progress {
 
 /// Tolérance des comparaisons de stats (sommes de f64 dans des ordres différents).
 const EPS: f64 = 1e-9;
-const NO_BUILD: &str = "aucun build ne respecte les sets, les main stats et les maximums";
+const NO_BUILD: &str = "no build meets the sets, the main stats and the maximums";
 const J: usize = INTANGIBLE as usize;
 
 /// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur
@@ -165,44 +165,44 @@ pub fn joker(m: &Monster, runes: &[&Rune], c: &Criteria) -> Option<u8> {
     }
     // Terme dérivé et plafonds dépendent de toute la fiche : runes sans bonus de set, plus ceux
     // du choix.
-    let mut bare = stats::fiche_stats(m, &[], None);
+    let mut bare = stats::sheet_stats(m, &[], None);
     for r in runes {
         for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
             *b += x;
         }
     }
     stats::best_joker(m, runes, &c.sets, |s| {
-        let fiche: Stats = std::array::from_fn(|i| bare[i] + s[i]);
-        stats::score_gain(m, s, &c.weights) - over_cap(m, &fiche, c) + derived_score(m, &fiche, c)
+        let sheet: Stats = std::array::from_fn(|i| bare[i] + s[i]);
+        stats::score_gain(m, s, &c.weights) - over_cap(m, &sheet, c) + derived_score(m, &sheet, c)
     })
 }
 
 /// Ce que les plafonds de score retirent à une fiche : poids positif × dépassement, en rolls.
-fn over_cap(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
+fn over_cap(m: &Monster, sheet: &Stats, c: &Criteria) -> f64 {
     let excess: Stats =
-        std::array::from_fn(|i| c.score_cap[i].map_or(0.0, |cap| (fiche[i] - cap).max(0.0)));
+        std::array::from_fn(|i| c.score_cap[i].map_or(0.0, |cap| (sheet[i] - cap).max(0.0)));
     stats::score_gain(m, &excess, &c.weights.map(|w| w.max(0.0)))
 }
 
 /// L'objectif d'une fiche : `stats::score` sur les poids moins ce qui dépasse les plafonds de
 /// score, plus `DerivedCriteria::score` sur les stats dérivées à la vitesse de combat de la fiche.
-pub fn objective(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
-    let linear = stats::score(m, fiche, &c.weights) - over_cap(m, fiche, c);
+pub fn objective(m: &Monster, sheet: &Stats, c: &Criteria) -> f64 {
+    let linear = stats::score(m, sheet, &c.weights) - over_cap(m, sheet, c);
     if c.derived.is_empty() {
         linear
     } else {
-        linear + derived_score(m, fiche, c)
+        linear + derived_score(m, sheet, c)
     }
 }
 
-fn derived_score(m: &Monster, fiche: &Stats, c: &Criteria) -> f64 {
-    let speed = stats::ceil_speed(fiche[Fiche::Spd] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0);
-    c.derived.score(&c.derived.values(m, fiche, speed))
+fn derived_score(m: &Monster, sheet: &Stats, c: &Criteria) -> f64 {
+    let speed = stats::ceil_speed(sheet[Sheet::Spd] + m.base[Sheet::Spd] * c.spd_bonus_pct / 100.0);
+    c.derived.score(&c.derived.values(m, sheet, speed))
 }
 
 /// Stats de fiche d'un build, Intangible compris (`joker`).
-pub fn fiche(m: &Monster, runes: &[&Rune], c: &Criteria) -> Stats {
-    stats::fiche_stats(m, runes, joker(m, runes, c))
+pub fn sheet(m: &Monster, runes: &[&Rune], c: &Criteria) -> Stats {
+    stats::sheet_stats(m, runes, joker(m, runes, c))
 }
 
 pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &Criteria) -> SearchOutcome {
@@ -304,7 +304,7 @@ impl Builds {
         Builds {
             problem,
             runes: pool.iter().map(|r| (r.slot, r.id)).collect(),
-            offset: stats::score(m, &stats::fiche_stats(m, &[], None), &criteria.weights),
+            offset: stats::score(m, &stats::sheet_stats(m, &[], None), &criteria.weights),
             queue: VecDeque::new(),
             after: None,
             cap: 16,
@@ -353,9 +353,9 @@ impl Iterator for Builds {
 type Limits = (Vec<(usize, f64)>, Vec<(usize, f64)>, Stats, bool);
 
 fn limits(m: &Monster, criteria: &Criteria) -> Limits {
-    let mut shift = stats::fiche_stats(m, &[], None);
+    let mut shift = stats::sheet_stats(m, &[], None);
     // Les contraintes deviennent des écarts à la fiche sans runes.
-    shift[Fiche::Spd] += m.base[Fiche::Spd] * criteria.spd_bonus_pct / 100.0;
+    shift[Sheet::Spd] += m.base[Sheet::Spd] * criteria.spd_bonus_pct / 100.0;
     // La vitesse arrondie x' = ceil(x) : x' ≥ v ⇔ x > ⌈v⌉ − 1, x' ≤ v ⇔ x ≤ ⌊v⌋ (à EPS près,
     // `ceil_speed` comprise ; la recherche compare à EPS près elle aussi).
     let spd_lo = |v: f64| stats::ceil_speed(v) - 1.0 + 3.0 * EPS;
@@ -364,7 +364,7 @@ fn limits(m: &Monster, criteria: &Criteria) -> Limits {
         (0..8)
             .filter_map(|i| {
                 b[i].map(|v| {
-                    let v = if i == Fiche::Spd as usize { spd(v) } else { v };
+                    let v = if i == Sheet::Spd as usize { spd(v) } else { v };
                     (i, v - shift[i])
                 })
             })
@@ -395,7 +395,7 @@ fn search(
     let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
     // Le score d'une fiche vaut l'objectif de ses runes et sets plus celui de la fiche nue (la
     // part dérivée est absolue).
-    let offset = stats::score(m, &stats::fiche_stats(m, &[], None), &weights);
+    let offset = stats::score(m, &stats::sheet_stats(m, &[], None), &weights);
     let main = Problem::new(
         m,
         pool,
@@ -421,7 +421,7 @@ fn search(
         Ok(Some((_, idx))) => {
             let mut runes: Vec<&Rune> = idx.iter().map(|&i| pool[i]).collect();
             runes.sort_by_key(|r| r.slot);
-            let score = objective(m, &fiche(m, &runes, criteria), criteria);
+            let score = objective(m, &sheet(m, &runes, criteria), criteria);
             return SearchOutcome::Found {
                 runes: std::array::from_fn(|k| runes[k].id),
                 score,
@@ -470,7 +470,7 @@ fn search(
                 .iter()
                 .find(|h| h.0 == i)
                 .map_or(f64::INFINITY, |&(_, v)| {
-                    if i == Fiche::Spd as usize {
+                    if i == Sheet::Spd as usize {
                         v - 1.0 + 3.0 * EPS
                     } else {
                         v - EPS
@@ -503,10 +503,10 @@ fn search(
         let (name, max) = if i >= 8 {
             // La relance rend la valeur dérivée elle-même, sur la fiche absolue.
             (Derived::ALL[i - 8].name(), value)
-        } else if i == Fiche::Spd as usize {
-            (Fiche::ALL[i].name(), stats::ceil_speed(shift[i] + value))
+        } else if i == Sheet::Spd as usize {
+            (Sheet::ALL[i].name(), stats::ceil_speed(shift[i] + value))
         } else {
-            (Fiche::ALL[i].name(), shift[i] + value)
+            (Sheet::ALL[i].name(), shift[i] + value)
         };
         info.relaunches.push((name, max));
         all.push((name, requested, max));
@@ -574,8 +574,8 @@ impl DerivedTerm {
     /// Les valeurs avec une vitesse continue `SPD + 1` (≥ `ceil(SPD)`) : un majorant, affine en
     /// SPD, que la tangente peut borner.
     fn values_relaxed(&self, offsets: &Stats) -> [f64; 3] {
-        let fiche: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
-        self.c.values(&self.m, &fiche, fiche[Fiche::Spd] + 1.0)
+        let sheet: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
+        self.c.values(&self.m, &sheet, sheet[Sheet::Spd] + 1.0)
     }
 
     /// Pose les majorants tangents, une fois les candidats (`slots`, dans l'ordre d'exploration)
@@ -636,9 +636,9 @@ impl DerivedTerm {
 
     /// `[DMG, EHP, EHP_D]` d'un écart (runes + sets) à la fiche sans runes.
     fn values(&self, offsets: &Stats) -> [f64; 3] {
-        let fiche: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
-        let speed = stats::ceil_speed(fiche[Fiche::Spd]);
-        self.c.values(&self.m, &fiche, speed)
+        let sheet: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
+        let speed = stats::ceil_speed(sheet[Sheet::Spd]);
+        self.c.values(&self.m, &sheet, speed)
     }
 
     /// Le terme de l'objectif, sur `up` pour les poids positifs et `down` pour les négatifs.
@@ -670,22 +670,22 @@ impl DerivedTerm {
                 None => self.c.weights[i],
             };
             let min = self.lo.iter().any(|b| b.0 == i);
-            let used: Vec<Fiche> = match (d, &self.c.skill) {
+            let used: Vec<Sheet> = match (d, &self.c.skill) {
                 (Derived::Dmg, None) => continue,
                 (Derived::Dmg, Some(s)) => s
                     .formula
                     .vars()
                     .into_iter()
                     .filter_map(|v| match v {
-                        Var::Atk => Some(Fiche::Atk),
-                        Var::Hp => Some(Fiche::Hp),
-                        Var::Def => Some(Fiche::Def),
-                        Var::Spd => Some(Fiche::Spd),
+                        Var::Atk => Some(Sheet::Atk),
+                        Var::Hp => Some(Sheet::Hp),
+                        Var::Def => Some(Sheet::Def),
+                        Var::Spd => Some(Sheet::Spd),
                         _ => None,
                     })
-                    .chain([Fiche::Cd])
+                    .chain([Sheet::Cd])
                     .collect(),
-                _ => vec![Fiche::Hp, Fiche::Def],
+                _ => vec![Sheet::Hp, Sheet::Def],
             };
             for f in used {
                 if w > 0.0 || min {
@@ -877,7 +877,7 @@ impl Problem {
             }
         }
         if needs.is_empty() {
-            return Err("aucune combinaison de sets ne tient en 6 runes".into());
+            return Err("no set combination fits in 6 runes".into());
         }
         // Si chaque combinaison occupe les 6 runes, seules leurs runes servent, plus l'Intangible.
         let full = !c.sets.is_empty() && needs.iter().all(|n| n.1 == 6);
@@ -912,7 +912,7 @@ impl Problem {
             })
             .collect();
         if let Some(k) = by_slot.iter().position(|s| s.is_empty()) {
-            return Err(format!("aucune rune ne convient en slot {}", k + 1));
+            return Err(format!("no rune fits slot {}", k + 1));
         }
         // Les slots les plus étroits d'abord : moins de branches près de la racine. L'ordre se
         // décide avant le filtre de dominance, pour que le filtre ne change pas le build retenu
@@ -938,7 +938,7 @@ impl Problem {
         };
         // Plafonds de score : au-delà, une stat ne compte plus. Une rune ne domine alors une autre
         // que si elle a autant de ces stats et un objectif au moins égal sans elles.
-        let fiche0 = stats::fiche_stats(m, &[], None);
+        let fiche0 = stats::sheet_stats(m, &[], None);
         let unit = |i: usize| {
             let mut e = [0.0; 8];
             e[i] = 1.0;
@@ -1511,7 +1511,7 @@ impl Problem {
         {
             return None;
         }
-        let (mut total, mut fiche) = (st.value, st.partial);
+        let (mut total, mut sheet) = (st.value, st.partial);
         for (k, &s) in st.sets.iter().enumerate() {
             if st.sets[..k].contains(&s) {
                 continue;
@@ -1519,21 +1519,21 @@ impl Problem {
             let n = (counts[s as usize] / self.pieces[s as usize]) as f64;
             if n > 0.0 {
                 total += n * self.set_value[s as usize];
-                for (f, b) in fiche.iter_mut().zip(self.set_stats[s as usize]) {
+                for (f, b) in sheet.iter_mut().zip(self.set_stats[s as usize]) {
                     *f += n * b;
                 }
             }
         }
-        for ((&f, &cap), &g) in fiche.iter().zip(&self.score_cap).zip(&self.grad) {
+        for ((&f, &cap), &g) in sheet.iter().zip(&self.score_cap).zip(&self.grad) {
             if f > cap {
                 total -= g * (f - cap);
             }
         }
         if let Some(d) = &self.derived {
-            let values = d.values(&fiche);
+            let values = d.values(&sheet);
             total += d.score(&values, &values);
         }
-        Some((total, fiche))
+        Some((total, sheet))
     }
 
     fn leaf(&self, st: &mut State, pass: &Pass) {
@@ -1559,17 +1559,17 @@ impl Problem {
             }
             out.map(|(t, f, _)| (t, f))
         };
-        let Some((total, fiche)) = chosen else {
+        let Some((total, sheet)) = chosen else {
             return;
         };
-        if self.lo.iter().any(|&(i, v)| fiche[i] < v - EPS)
-            || self.hi.iter().any(|&(i, v)| fiche[i] > v + EPS)
+        if self.lo.iter().any(|&(i, v)| sheet[i] < v - EPS)
+            || self.hi.iter().any(|&(i, v)| sheet[i] > v + EPS)
         {
             return;
         }
         // Minimums dérivés, sur la fiche du set retenu.
         if let Some(d) = self.derived.as_ref().filter(|d| !d.lo.is_empty()) {
-            let values = d.values(&fiche);
+            let values = d.values(&sheet);
             if d.lo.iter().any(|&(i, v)| values[i] < v - EPS) {
                 return;
             }
