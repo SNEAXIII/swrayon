@@ -2,7 +2,7 @@ use swrayon::derived::{DamageSkill, Derived};
 use swrayon::export::{self, Effect, Monster, Rune, Stat, Sub};
 use swrayon::search::{self, Criteria, SearchOutcome};
 use swrayon::skills::Skills;
-use swrayon::stats::{self, Fiche, Stats};
+use swrayon::stats::{self, Sheet, Stats};
 
 fn monster() -> Monster {
     Monster {
@@ -73,11 +73,11 @@ fn fixture(seed: u64) -> Vec<Rune> {
 }
 
 /// Stat de fiche ; pour `SPD`, la vitesse de combat arrondie.
-fn value(m: &Monster, fiche: &Stats, c: &Criteria, f: Fiche) -> f64 {
-    if f == Fiche::Spd {
-        stats::ceil_speed(fiche[f] + m.base[Fiche::Spd] * c.spd_bonus_pct / 100.0)
+fn value(m: &Monster, sheet: &Stats, c: &Criteria, f: Sheet) -> f64 {
+    if f == Sheet::Spd {
+        stats::ceil_speed(sheet[f] + m.base[Sheet::Spd] * c.spd_bonus_pct / 100.0)
     } else {
-        fiche[f]
+        sheet[f]
     }
 }
 
@@ -85,13 +85,13 @@ fn value(m: &Monster, fiche: &Stats, c: &Criteria, f: Fiche) -> f64 {
 #[derive(Clone, Copy)]
 enum Goal {
     Score,
-    Stat(Fiche),
+    Stat(Sheet),
     Derived(Derived),
 }
 
 /// Vitesse de combat et stats dérivées d'une fiche.
-fn derived_values(m: &Monster, fiche: &Stats, c: &Criteria) -> [f64; 3] {
-    c.derived.values(m, fiche, value(m, fiche, c, Fiche::Spd))
+fn derived_values(m: &Monster, sheet: &Stats, c: &Criteria) -> [f64; 3] {
+    c.derived.values(m, sheet, value(m, sheet, c, Sheet::Spd))
 }
 
 /// Choix de l'Intangible : comme la recherche, sur le score ou sur la stat relancée.
@@ -101,15 +101,15 @@ fn joker(m: &Monster, build: &[&Rune], c: &Criteria, obj: Goal) -> Option<u8> {
         Goal::Stat(f) => stats::best_joker(m, build, &c.sets, |s| s[f]),
         Goal::Derived(d) => {
             // Fiche sans bonus de set, plus ceux du choix.
-            let mut bare = stats::fiche_stats(m, &[], None);
+            let mut bare = stats::sheet_stats(m, &[], None);
             for r in build {
                 for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
                     *b += x;
                 }
             }
             stats::best_joker(m, build, &c.sets, |s| {
-                let fiche: Stats = std::array::from_fn(|i| bare[i] + s[i]);
-                derived_values(m, &fiche, c)[d as usize]
+                let sheet: Stats = std::array::from_fn(|i| bare[i] + s[i]);
+                derived_values(m, &sheet, c)[d as usize]
             })
         }
     }
@@ -144,17 +144,17 @@ fn valid(m: &Monster, build: &[&Rune], c: &Criteria, with_min: bool, obj: Goal) 
     if !c.sets.is_empty() && !c.sets.iter().any(combo_ok) {
         return false;
     }
-    let fiche = stats::fiche_stats(m, build, joker);
+    let sheet = stats::sheet_stats(m, build, joker);
     // `DMG` sans skill : minimum ignoré.
-    let derived = derived_values(m, &fiche, c);
+    let derived = derived_values(m, &sheet, c);
     let derived_ok = Derived::ALL.into_iter().all(|d| {
         let i = d as usize;
         (d == Derived::Dmg && c.derived.skill.is_none())
             || c.derived.min[i].is_none_or(|lo| derived[i] >= lo - 1e-9)
     });
     (!with_min || derived_ok)
-        && Fiche::ALL.into_iter().all(|f| {
-            let v = value(m, &fiche, c, f);
+        && Sheet::ALL.into_iter().all(|f| {
+            let v = value(m, &sheet, c, f);
             (!with_min || c.min[f].is_none_or(|lo| v >= lo - 1e-9))
                 && c.max[f].is_none_or(|hi| v <= hi + 1e-9)
         })
@@ -179,7 +179,7 @@ fn brute(
         if valid(m, &build, c, with_min, obj) {
             f(
                 &build,
-                stats::fiche_stats(m, &build, joker(m, &build, c, obj)),
+                stats::sheet_stats(m, &build, joker(m, &build, c, obj)),
             );
         }
         let mut k = 0;
@@ -201,32 +201,32 @@ fn criteria_cases() -> Vec<Criteria> {
     let w =
         stats::stats_from_names([("SPD", 3.0), ("CR", 1.0), ("CD", 1.0), ("ATK", 1.0)]).unwrap();
     let mut min_cr = [None; 8];
-    min_cr[Fiche::Cr] = Some(60.0);
+    min_cr[Sheet::Cr] = Some(60.0);
     let mut min_spd_hp = [None; 8];
-    min_spd_hp[Fiche::Spd] = Some(175.0);
-    min_spd_hp[Fiche::Hp] = Some(14000.0);
+    min_spd_hp[Sheet::Spd] = Some(175.0);
+    min_spd_hp[Sheet::Hp] = Some(14000.0);
     let mut max_spd = [None; 8];
-    max_spd[Fiche::Spd] = Some(200.0);
+    max_spd[Sheet::Spd] = Some(200.0);
     let mut min_spd_cd = [None; 8];
-    min_spd_cd[Fiche::Spd] = Some(150.0);
-    min_spd_cd[Fiche::Cd] = Some(110.0);
+    min_spd_cd[Sheet::Spd] = Some(150.0);
+    min_spd_cd[Sheet::Cd] = Some(110.0);
     // Bornes fractionnaires (min/max de fiche plus un lead), avec 24,5 % de bonus : les vitesses
     // tombent sur x,5. Max 200,6 : 200,5 ne passe pas (201). Min 155,6 sans poids SPD, pour qu'il
     // morde : 155,5 passe (156).
     let mut crossed = [None; 8];
-    crossed[Fiche::Spd] = Some(210.0);
+    crossed[Sheet::Spd] = Some(210.0);
     let mut max_frac = [None; 8];
-    max_frac[Fiche::Spd] = Some(200.6);
+    max_frac[Sheet::Spd] = Some(200.6);
     let mut min_frac = [None; 8];
-    min_frac[Fiche::Spd] = Some(155.6);
+    min_frac[Sheet::Spd] = Some(155.6);
     // Plafonds de score : CR au-delà de 40 ne rapporte plus (sans minimum, puis cap comme
     // `cap_crit` : minimum et plafond égaux), RES au-delà de 30.
     let mut cap_cr = [None; 8];
-    cap_cr[Fiche::Cr] = Some(40.0);
+    cap_cr[Sheet::Cr] = Some(40.0);
     let mut cap_cr60 = [None; 8];
-    cap_cr60[Fiche::Cr] = Some(60.0);
+    cap_cr60[Sheet::Cr] = Some(60.0);
     let mut cap_res = [None; 8];
-    cap_res[Fiche::Res] = Some(30.0);
+    cap_res[Sheet::Res] = Some(30.0);
     vec![
         Criteria {
             weights: w,
@@ -315,8 +315,8 @@ fn matches_brute_force() {
         let pool: Vec<&Rune> = runes.iter().collect();
         for c in criteria_cases() {
             let mut best: Option<f64> = None;
-            brute(&runes, &m, &c, true, Goal::Score, |_, fiche| {
-                let s = search::objective(&m, &fiche, &c);
+            brute(&runes, &m, &c, true, Goal::Score, |_, sheet| {
+                let s = search::objective(&m, &sheet, &c);
                 best = Some(best.map_or(s, |x: f64| x.max(s)));
             });
             match (search::best_build(&m, &pool, &c), best) {
@@ -341,11 +341,11 @@ fn matches_brute_force() {
                 (SearchOutcome::Impossible { blocking }, None) => {
                     impossible += 1;
                     for (name, requested, max) in blocking {
-                        let f = Fiche::from_name(name).unwrap();
+                        let f = Sheet::from_name(name).unwrap();
                         assert_eq!(c.min[f], Some(requested));
                         let mut expected = f64::MIN;
-                        brute(&runes, &m, &c, false, Goal::Stat(f), |_, fiche| {
-                            expected = expected.max(value(&m, &fiche, &c, f));
+                        brute(&runes, &m, &c, false, Goal::Stat(f), |_, sheet| {
+                            expected = expected.max(value(&m, &sheet, &c, f));
                         });
                         assert!(
                             (max - expected).abs() < 1e-9,
@@ -392,7 +392,7 @@ fn builds_enumerates_every_valid_build_by_score() {
                     .iter()
                     .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                     .collect();
-                let s = search::objective(&m, &search::fiche(&m, &build, &c), &c);
+                let s = search::objective(&m, &search::sheet(&m, &build, &c), &c);
                 assert!(s <= last + 1e-9, "seed {seed}: {s} après {last}");
                 last = s;
                 let mut sorted = ids.to_vec();
@@ -430,11 +430,11 @@ fn respects_sets_and_reports_max_speed() {
     );
 
     let mut max_spd = f64::MIN;
-    brute(&runes, &m, &c, false, Goal::Stat(Fiche::Spd), |_, fiche| {
-        max_spd = max_spd.max(fiche[Fiche::Spd]);
+    brute(&runes, &m, &c, false, Goal::Stat(Sheet::Spd), |_, sheet| {
+        max_spd = max_spd.max(sheet[Sheet::Spd]);
     });
-    c.min[Fiche::Spd] = Some(max_spd + 1.0);
-    c.min[Fiche::Cd] = Some(0.0);
+    c.min[Sheet::Spd] = Some(max_spd + 1.0);
+    c.min[Sheet::Cd] = Some(0.0);
     assert_eq!(
         search::best_build(&m, &pool, &c),
         SearchOutcome::Impossible {
@@ -483,7 +483,7 @@ fn real_export_benchmark() {
             .unwrap(),
         ..Default::default()
     };
-    c.min[Fiche::Cr] = Some(70.0);
+    c.min[Sheet::Cr] = Some(70.0);
     let start = std::time::Instant::now();
     let outcome = search::best_build(m, &pool, &c);
     let elapsed = start.elapsed();
@@ -497,13 +497,13 @@ fn real_export_benchmark() {
             .iter()
             .map(|id| pool.iter().copied().find(|r| r.id == *id).unwrap())
             .collect();
-        let fiche = search::fiche(m, &build, &c);
+        let sheet = search::sheet(m, &build, &c);
         println!(
             "fiche : SPD {:.0}, CR {:.0}, CD {:.0}, ATK {:.0}",
-            fiche[Fiche::Spd],
-            fiche[Fiche::Cr],
-            fiche[Fiche::Cd],
-            fiche[Fiche::Atk]
+            sheet[Sheet::Spd],
+            sheet[Sheet::Cr],
+            sheet[Sheet::Cd],
+            sheet[Sheet::Atk]
         );
     }
     assert!(elapsed.as_secs_f64() < 5.0, "trop lent : {elapsed:?}");
@@ -526,7 +526,7 @@ fn real_export_benchmark() {
 fn ties_resolve_to_the_first_build_in_order() {
     let m = monster();
     let mut max_spd = [None; 8];
-    max_spd[Fiche::Spd] = Some(150.0);
+    max_spd[Sheet::Spd] = Some(150.0);
     let c = Criteria {
         weights: stats::stats_from_names([("SPD", 1.0)]).unwrap(),
         max: max_spd,
@@ -545,8 +545,8 @@ fn ties_resolve_to_the_first_build_in_order() {
         };
         let mut best: Option<(f64, Vec<usize>, Vec<u64>)> = None;
         let mut count = 0;
-        brute(&runes, &m, &c, true, Goal::Score, |build, fiche| {
-            let s = search::objective(&m, &fiche, &c);
+        brute(&runes, &m, &c, true, Goal::Score, |build, sheet| {
+            let s = search::objective(&m, &sheet, &c);
             let key: Vec<usize> = build.iter().map(|r| rank(r)).collect();
             let ids = build.iter().map(|r| r.id).collect();
             match &best {
@@ -585,8 +585,8 @@ fn ties_resolve_to_the_first_build_in_order() {
 fn check_against_brute(runes: &[Rune], m: &Monster, c: &Criteria, label: &str) -> &'static str {
     let pool: Vec<&Rune> = runes.iter().collect();
     let mut best: Option<(f64, Vec<Vec<u64>>)> = None;
-    brute(runes, m, c, true, Goal::Score, |build, fiche| {
-        let s = search::objective(m, &fiche, c);
+    brute(runes, m, c, true, Goal::Score, |build, sheet| {
+        let s = search::objective(m, &sheet, c);
         let mut ids: Vec<u64> = build.iter().map(|r| r.id).collect();
         ids.sort();
         match &mut best {
@@ -611,16 +611,16 @@ fn check_against_brute(runes: &[Rune], m: &Monster, c: &Criteria, label: &str) -
                 let (goal, asked) = match Derived::from_name(name) {
                     Some(d) => (Goal::Derived(d), c.derived.min[d as usize]),
                     None => {
-                        let f = Fiche::from_name(name).unwrap();
+                        let f = Sheet::from_name(name).unwrap();
                         (Goal::Stat(f), c.min[f])
                     }
                 };
                 assert_eq!(asked, Some(requested), "{label}");
                 let mut expected = f64::MIN;
-                brute(runes, m, c, false, goal, |_, fiche| {
+                brute(runes, m, c, false, goal, |_, sheet| {
                     let v = match goal {
-                        Goal::Derived(d) => derived_values(m, &fiche, c)[d as usize],
-                        Goal::Stat(f) => value(m, &fiche, c, f),
+                        Goal::Derived(d) => derived_values(m, &sheet, c)[d as usize],
+                        Goal::Stat(f) => value(m, &sheet, c, f),
                         Goal::Score => unreachable!(),
                     };
                     expected = expected.max(v);
@@ -679,10 +679,10 @@ fn derived_stats_match_brute_force() {
             &probe,
             false,
             Goal::Derived(Derived::Ehp),
-            |_, fiche| ehp_max = ehp_max.max(derived_values(&m, &fiche, &probe)[1]),
+            |_, sheet| ehp_max = ehp_max.max(derived_values(&m, &sheet, &probe)[1]),
         );
         let mut max_spd = make([0.0, 0.0, -1.0], [None; 3], speed);
-        max_spd.max[Fiche::Spd] = Some(200.0);
+        max_spd.max[Sheet::Spd] = Some(200.0);
         let mut mains = make([1.0, 0.0, 0.0], [None, Some(0.97 * ehp_max), None], none);
         mains.slot2 = vec![Stat::Spd, Stat::AtkPct];
         let cases = [

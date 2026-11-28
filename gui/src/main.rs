@@ -105,13 +105,13 @@ impl App {
     /// Icône d'un monstre des critères, par son nom (ou son `unit_id` s'il est écrit).
     pub fn entry_icon(
         &self,
-        nom: &str,
+        name: &str,
         unit_id: Option<u64>,
         size: f32,
     ) -> Option<egui::Image<'static>> {
         match unit_id {
             Some(id) => self.unit_icon(id, size),
-            None => self.monster_icon(*self.bestiary.as_ref()?.find(nom.trim()).first()?, size),
+            None => self.monster_icon(*self.bestiary.as_ref()?.find(name.trim()).first()?, size),
         }
     }
 
@@ -168,7 +168,7 @@ impl App {
             Ok(mut c) => {
                 // L'ordre de la liste est celui des priorités (sans priorité : à la fin, dans
                 // l'ordre du fichier), comme `assign` les traite.
-                c.monstre.sort_by_key(|m| m.priorite.unwrap_or(i64::MAX));
+                c.monsters.sort_by_key(|m| m.priority.unwrap_or(i64::MAX));
                 self.criteria = c;
                 self.criteria_path = Some(path);
                 self.report = None;
@@ -197,8 +197,8 @@ impl App {
                 }
             }
         };
-        for (i, m) in self.criteria.monstre.iter_mut().enumerate() {
-            m.priorite = Some(i as i64 + 1);
+        for (i, m) in self.criteria.monsters.iter_mut().enumerate() {
+            m.priority = Some(i as i64 + 1);
         }
         match config::write(&path, &self.criteria) {
             Ok(()) => {
@@ -323,15 +323,15 @@ impl App {
             egui::ComboBox::from_id_salt("mode")
                 .selected_text(mode_text(self.criteria.mode))
                 .show_ui(ui, |ui| {
-                    for m in [Mode::Priorite, Mode::Equilibre] {
+                    for m in [Mode::Priority, Mode::Balanced] {
                         ui.selectable_value(&mut self.criteria.mode, m, mode_text(m));
                     }
                 });
             ui.label("Seuil d'amélioration :");
-            ui.add(egui::DragValue::new(&mut self.criteria.seuil_amelioration).range(0..=15));
+            ui.add(egui::DragValue::new(&mut self.criteria.min_upgrade).range(0..=15));
             ui.label("Bonus de vitesse :");
             ui.add(
-                egui::DragValue::new(&mut self.criteria.bonus_vitesse)
+                egui::DragValue::new(&mut self.criteria.speed_bonus)
                     .range(0.0..=100.0)
                     .suffix(" %"),
             );
@@ -343,13 +343,13 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label("Exclusions :");
             let mut removed = None;
-            for (i, name) in self.criteria.exclus.iter().enumerate() {
+            for (i, name) in self.criteria.excluded.iter().enumerate() {
                 if ui.small_button(format!("{name} ×")).clicked() {
                     removed = Some(i);
                 }
             }
             if let Some(i) = removed {
-                self.criteria.exclus.remove(i);
+                self.criteria.excluded.remove(i);
             }
             // Un nom exclut tous ses exemplaires : l'`unit_id` ne sert pas.
             if let Some((name, _)) = monsters::picker_menu(
@@ -358,9 +358,9 @@ impl App {
                 self.account.as_ref(),
                 self.bestiary.as_ref(),
                 &mut self.exclusion_filter,
-            ) && !self.criteria.exclus.contains(&name)
+            ) && !self.criteria.excluded.contains(&name)
             {
-                self.criteria.exclus.push(name);
+                self.criteria.excluded.push(name);
             }
         });
         ui.horizontal(|ui| {
@@ -421,7 +421,7 @@ fn path_text(path: Option<&Path>) -> String {
 
 fn mode_text(mode: Mode) -> &'static str {
     match mode {
-        Mode::Priorite => "priorité",
-        Mode::Equilibre => "équilibré",
+        Mode::Priority => "priorité",
+        Mode::Balanced => "équilibré",
     }
 }

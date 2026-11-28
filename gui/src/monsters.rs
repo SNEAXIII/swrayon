@@ -4,11 +4,11 @@ use std::str::FromStr;
 
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
-use swrayon::config::{self, MonsterEntry, Phenotype, Runage};
+use swrayon::config::{self, MonsterEntry, Phenotype, RuneMode};
 use swrayon::derived::Derived;
 use swrayon::export::{Account, Monster, Stat};
 use swrayon::skills::{Skill, Skills};
-use swrayon::stats::{self, Fiche};
+use swrayon::stats::{self, Sheet};
 
 use crate::App;
 
@@ -102,11 +102,11 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     egui::Panel::left("liste_monstres")
         .resizable(true)
         .show(ui, |ui| list(ui, app));
-    let len = app.criteria.monstre.len();
+    let len = app.criteria.monsters.len();
     match app.selected.filter(|&i| i < len) {
         Some(i) => {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                let entry = &mut app.criteria.monstre[i];
+                let entry = &mut app.criteria.monsters[i];
                 let monster = match (&app.account, &app.bestiary) {
                     (Some(a), Some(b)) => export_monster(entry, a, b),
                     _ => None,
@@ -129,28 +129,28 @@ enum Action {
 fn list(ui: &mut egui::Ui, app: &mut App) {
     ui.heading("Monstres");
     ui.label("Dans l'ordre de priorité.");
-    if let Some((nom, unit_id)) = picker_menu(
+    if let Some((name, unit_id)) = picker_menu(
         ui,
         "Ajouter",
         app.account.as_ref(),
         app.bestiary.as_ref(),
         &mut app.monster_filter,
     ) {
-        app.criteria.monstre.push(MonsterEntry {
-            nom,
+        app.criteria.monsters.push(MonsterEntry {
+            name,
             unit_id,
             ..MonsterEntry::default()
         });
-        app.selected = Some(app.criteria.monstre.len() - 1);
+        app.selected = Some(app.criteria.monsters.len() - 1);
     }
     ui.separator();
     let icons: Vec<_> = app
         .criteria
-        .monstre
+        .monsters
         .iter()
-        .map(|m| app.entry_icon(&m.nom, m.unit_id, 24.0))
+        .map(|m| app.entry_icon(&m.name, m.unit_id, 24.0))
         .collect();
-    let monsters = &app.criteria.monstre;
+    let monsters = &app.criteria.monsters;
     let mut action = None;
     let mut selected = app.selected;
     egui::ScrollArea::vertical().show(ui, |ui| {
@@ -177,8 +177,8 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
                     ui.add(img);
                 }
                 let text = match m.unit_id {
-                    Some(id) => format!("{}. {} ({id})", i + 1, m.nom),
-                    None => format!("{}. {}", i + 1, m.nom),
+                    Some(id) => format!("{}. {} ({id})", i + 1, m.name),
+                    None => format!("{}. {}", i + 1, m.name),
                 };
                 if ui.selectable_label(selected == Some(i), text).clicked() {
                     selected = Some(i);
@@ -187,7 +187,7 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
         }
     });
     app.selected = selected;
-    let monsters = &mut app.criteria.monstre;
+    let monsters = &mut app.criteria.monsters;
     // La sélection suit le monstre déplacé.
     let follow = |s: usize, a: usize, b: usize| {
         if s == a {
@@ -225,7 +225,7 @@ fn export_monster<'a>(
     match entry.unit_id {
         Some(id) => account.monsters.iter().find(|m| m.unit_id == id),
         None => {
-            let ids = bestiary.find(entry.nom.trim());
+            let ids = bestiary.find(entry.name.trim());
             account.monsters.iter().find(|m| ids.contains(&m.master_id))
         }
     }
@@ -294,7 +294,7 @@ fn editor(
 ) {
     egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
         ui.label("Nom :");
-        ui.text_edit_singleline(&mut m.nom);
+        ui.text_edit_singleline(&mut m.name);
         ui.end_row();
         ui.label("unit_id :");
         optional_field(ui, ui.make_persistent_id("unit_id"), &mut m.unit_id, 160.0);
@@ -319,15 +319,15 @@ fn editor(
         ui.end_row();
         ui.label("Runage :");
         egui::ComboBox::from_id_salt("runage")
-            .selected_text(runage_text(m.runage))
+            .selected_text(rune_mode_text(m.rune_mode))
             .show_ui(ui, |ui| {
                 for r in [
                     None,
-                    Some(Runage::Optimiser),
-                    Some(Runage::Garder),
-                    Some(Runage::Negliger),
+                    Some(RuneMode::Optimize),
+                    Some(RuneMode::Keep),
+                    Some(RuneMode::Neglect),
                 ] {
-                    ui.selectable_value(&mut m.runage, r, runage_text(r));
+                    ui.selectable_value(&mut m.rune_mode, r, rune_mode_text(r));
                 }
             });
         ui.end_row();
@@ -463,12 +463,12 @@ fn editor(
         ui.label("poids");
         ui.end_row();
         let base = ui.scope_id();
-        for f in Fiche::ALL {
+        for f in Sheet::ALL {
             ui.label(f.name());
             for (col, map) in [
                 ("min", &mut m.min),
                 ("max", &mut m.max),
-                ("poids", &mut m.poids),
+                ("poids", &mut m.weights),
             ] {
                 map_cell(ui, base.with((col, f.name())), map, f.name());
             }
@@ -479,7 +479,7 @@ fn editor(
             ui.label(d.name());
             map_cell(ui, base.with(("min", d.name())), &mut m.min, d.name());
             ui.weak("—");
-            map_cell(ui, base.with(("poids", d.name())), &mut m.poids, d.name());
+            map_cell(ui, base.with(("poids", d.name())), &mut m.weights, d.name());
             ui.end_row();
         }
     });
@@ -500,7 +500,7 @@ fn editor(
         m.speed_tune.remove(k);
     }
     if ui.small_button("+").clicked() {
-        m.speed_tune.push(format!("{} >= ", m.nom.trim()));
+        m.speed_tune.push(format!("{} >= ", m.name.trim()));
     }
 }
 
@@ -554,12 +554,12 @@ fn parse<T: FromStr>(text: &str) -> Option<Option<T>> {
     }
 }
 
-fn runage_text(r: Option<Runage>) -> &'static str {
+fn rune_mode_text(r: Option<RuneMode>) -> &'static str {
     match r {
         None => "(du phénotype, sinon optimiser)",
-        Some(Runage::Optimiser) => "optimiser",
-        Some(Runage::Garder) => "garder",
-        Some(Runage::Negliger) => "négliger",
+        Some(RuneMode::Optimize) => "optimiser",
+        Some(RuneMode::Keep) => "garder",
+        Some(RuneMode::Neglect) => "négliger",
     }
 }
 

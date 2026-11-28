@@ -3,7 +3,7 @@ use swrayon::bestiary::{Bestiary, Entry, Lead};
 use swrayon::config::{self, Config};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::search::{self, SearchOutcome};
-use swrayon::stats::{self, Fiche};
+use swrayon::stats::{self, Sheet};
 
 fn monster(unit_id: u64, master_id: u32, element: u8, spd: f64) -> Monster {
     Monster {
@@ -163,7 +163,7 @@ fn speed_tune_holds_on_combat_speed_with_lead() {
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
     // 100 × 1,39 + 142 de runes.
     assert_eq!(rica_speed, 281.0);
-    assert_eq!(pyro.criteria.min[Fiche::Spd], Some(284.0));
+    assert_eq!(pyro.criteria.min[Sheet::Spd], Some(284.0));
     assert!(
         pyro_speed >= rica_speed + 3.0,
         "{pyro_speed} < {rica_speed} + 3"
@@ -245,7 +245,7 @@ speed_tune = ["Rica >= Pyro + 3"]
     let rica_speed = speed(&account, rica, &account.monsters[0]);
     let pyro_speed = speed(&account, pyro, &account.monsters[1]);
     assert_eq!(rica_speed, 281.0);
-    assert_eq!(pyro.criteria.max[Fiche::Spd], Some(rica_speed - 3.0));
+    assert_eq!(pyro.criteria.max[Sheet::Spd], Some(rica_speed - 3.0));
     assert!(
         rica_speed >= pyro_speed + 3.0,
         "{rica_speed} < {pyro_speed} + 3"
@@ -286,7 +286,7 @@ membres = [\"Pyro\"]
         assert!(config.speed_tunes.is_empty());
         let result = assign::greedy(&account, &config);
         let pyro = get(&result, 2);
-        assert_eq!(pyro.criteria.min[Fiche::Spd], Some(178.0), "{toml}");
+        assert_eq!(pyro.criteria.min[Sheet::Spd], Some(178.0), "{toml}");
         assert_eq!(speed(&account, pyro, &account.monsters[1]), 178.0, "{toml}");
         assert!(
             !pyro.runes.iter().any(|id| [12, 22, 52].contains(id)),
@@ -391,7 +391,7 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
             };
             stats::score(
                 &t.monster,
-                &search::fiche(&t.monster, &runes_of(account, a), &t.criteria),
+                &search::sheet(&t.monster, &runes_of(account, a), &t.criteria),
                 &t.criteria.weights,
             ) / solo
         })
@@ -451,7 +451,7 @@ fn balance_raises_second_monster_without_breaking_criteria() {
     // Rica garde juste assez de runes PV pour son minimum, et prend la Violent libre.
     let rica = get(&balanced, 1);
     assert!(
-        stats::fiche_stats(&account.monsters[0], &runes_of(&account, rica), None)[Fiche::Hp]
+        stats::sheet_stats(&account.monsters[0], &runes_of(&account, rica), None)[Sheet::Hp]
             >= 18500.0
     );
     assert!(rica.runes.contains(&31), "{rica:?}");
@@ -776,7 +776,7 @@ fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
         "{lushen:?}"
     );
     let runes = runes_of(&account, lushen);
-    assert!(stats::fiche_stats(&account.monsters[2], &runes, None)[Fiche::Hp] >= 30000.0);
+    assert!(stats::sheet_stats(&account.monsters[2], &runes, None)[Sheet::Hp] >= 30000.0);
     let tanks: Vec<u64> = lushen
         .runes
         .iter()
@@ -788,7 +788,7 @@ fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
 
 #[test]
 fn phenotype_sets_main_stats_and_runage() {
-    use swrayon::config::{Mode, Runage};
+    use swrayon::config::{Mode, RuneMode};
     let toml = r#"
 [[monstre]]
 nom = "Rica"
@@ -805,26 +805,26 @@ runage = "optimiser"
 priorite = 3
 "#;
     let config = config::parse(toml, &account(), &bestiary()).unwrap();
-    assert_eq!(config.mode, Mode::Priorite);
+    assert_eq!(config.mode, Mode::Priority);
     let [rica, pyro, lushen] = &config.targets[..] else {
         panic!("3 monstres attendus");
     };
     let c = &rica.criteria;
     assert_eq!(
-        (&c.slot2[..], &c.slot4[..], &c.slot6[..], rica.runage),
+        (&c.slot2[..], &c.slot4[..], &c.slot6[..], rica.rune_mode),
         (
             &[Stat::AtkPct][..],
             &[Stat::Cr][..],
             &[Stat::AtkPct][..],
-            Runage::Optimiser
+            RuneMode::Optimize
         )
     );
     let c = &pyro.criteria;
     assert_eq!(
-        (&c.slot2[..], c.slot4.len(), c.slot6.len(), pyro.runage),
-        (&[Stat::Spd][..], 0, 0, Runage::Negliger)
+        (&c.slot2[..], c.slot4.len(), c.slot6.len(), pyro.rune_mode),
+        (&[Stat::Spd][..], 0, 0, RuneMode::Neglect)
     );
-    assert_eq!(lushen.runage, Runage::Optimiser);
+    assert_eq!(lushen.rune_mode, RuneMode::Optimize);
     assert!(lushen.criteria.slot2.is_empty());
 
     let err = config::parse(
@@ -840,5 +840,5 @@ priorite = 3
         &bestiary(),
     )
     .unwrap();
-    assert_eq!(config.mode, Mode::Priorite);
+    assert_eq!(config.mode, Mode::Priority);
 }

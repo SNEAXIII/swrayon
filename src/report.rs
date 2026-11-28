@@ -11,7 +11,7 @@ use crate::config::Team;
 use crate::derived::Derived;
 use crate::export::{Account, Rune, Stat};
 use crate::search::{self, SearchOutcome};
-use crate::stats::{self, Fiche, Stats};
+use crate::stats::{self, Sheet, Stats};
 use crate::turns::{self, TurnOrder};
 
 #[derive(Debug, Serialize)]
@@ -138,7 +138,7 @@ pub fn removal_cost(rune: &Rune) -> u64 {
 
 /// Score d'un seul effet pour ce monstre.
 fn gain(m: &crate::export::Monster, weights: &Stats, stat: Stat, value: f64) -> f64 {
-    let (f, v) = stats::fiche(m, stat, value);
+    let (f, v) = stats::sheet(m, stat, value);
     let mut delta = [0.0; 8];
     delta[f] = v;
     stats::score_gain(m, &delta, weights)
@@ -248,7 +248,7 @@ pub fn build(
             .collect();
 
         let joker = search::joker(m, &worn, &a.criteria);
-        let fiche = stats::fiche_stats(m, &worn, joker);
+        let sheet = stats::sheet_stats(m, &worn, joker);
         let speed = assign::combat_speed(m, &worn, &a.criteria);
         let active = stats::active_sets(&worn, joker);
         let mut sets: Vec<String> = active
@@ -259,7 +259,7 @@ pub fn build(
             sets[i].push_str(" (Intangible)");
         }
         let d = &a.criteria.derived;
-        let values = d.values(m, &fiche, speed);
+        let values = d.values(m, &sheet, speed);
         let derived = Derived::ALL
             .into_iter()
             // Un poids DMG est devenu des poids de fiche : DMG s'affiche dès qu'il a un skill.
@@ -275,7 +275,7 @@ pub fn build(
         let accuracy = d.boss_res.map(|res| Accuracy {
             boss_res: res,
             capped_at: (res - 15.0).max(0.0),
-            acc: fiche[Fiche::Acc],
+            acc: sheet[Sheet::Acc],
         });
         monsters.push(MonsterReport {
             unit_id: a.unit_id,
@@ -289,10 +289,10 @@ pub fn build(
             },
             runes,
             sets,
-            stats: Fiche::ALL.map(|f| (f.name(), fiche[f])),
+            stats: Sheet::ALL.map(|f| (f.name(), sheet[f])),
             combat_speed: speed,
             ticks: stats::ticks(speed),
-            score: search::objective(m, &fiche, &a.criteria),
+            score: search::objective(m, &sheet, &a.criteria),
             efficiency: stats::efficiency(m, &worn, weights),
             removal_cost: cost,
             before: None,

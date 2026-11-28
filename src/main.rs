@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use swrayon::assign::Assignment;
 use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
-use swrayon::stats::{self, Fiche};
+use swrayon::stats::{self, Sheet};
 
 const USAGE: &str = "Usage : swrayon bestiaire | swrayon run <criteres.toml> [--export <fichier>] \
                      [--debug] | swrayon actuel <criteres.toml> [--export <fichier>] [--debug]";
@@ -13,7 +13,7 @@ const BESTIARY: &str = "data/bestiary.json";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
-        Some("bestiaire") => bestiaire(),
+        Some("bestiaire") => bestiary_command(),
         Some("run") => run(&args[1..], false),
         Some("actuel") => run(&args[1..], true),
         _ => Err(USAGE.to_string()),
@@ -24,7 +24,7 @@ fn main() {
     }
 }
 
-fn bestiaire() -> Result<(), String> {
+fn bestiary_command() -> Result<(), String> {
     let (bestiary, skills, dungeons) = swrayon::download_caches("data")?;
     println!(
         "{} monstres, {} skills et {} étages de donjon écrits dans data/",
@@ -125,7 +125,7 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
             }
         }
         let bounds = |side: &str, b: &[Option<f64>; 8]| -> Vec<String> {
-            Fiche::ALL
+            Sheet::ALL
                 .into_iter()
                 .filter_map(|f| b[f].map(|v| format!("{side} {} {v}", f.name())))
                 .collect()
@@ -144,7 +144,7 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
         if !a.trace.speed_bounds.is_empty() {
             let _ = writeln!(out, "  SPD : {}", a.trace.speed_bounds.join(", "));
         }
-        let weights: Vec<String> = Fiche::ALL
+        let weights: Vec<String> = Sheet::ALL
             .into_iter()
             .filter(|&f| c.weights[f] != 0.0)
             .map(|f| format!("{} {}", f.name(), c.weights[f]))

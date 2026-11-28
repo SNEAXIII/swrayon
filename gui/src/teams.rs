@@ -1,5 +1,5 @@
 use eframe::egui;
-use swrayon::config::{self, Cible, Content, TeamEntry};
+use swrayon::config::{self, DamageTarget, Content, TeamEntry};
 use swrayon::dungeons::Dungeons;
 
 use crate::App;
@@ -13,16 +13,16 @@ const DEFAULT_SPEED: u32 = 100;
 
 pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     if ui.button("Ajouter une équipe").clicked() {
-        let nom = format!("équipe {}", app.criteria.equipe.len() + 1);
-        app.criteria.equipe.push(TeamEntry {
-            nom,
+        let name = format!("équipe {}", app.criteria.teams.len() + 1);
+        app.criteria.teams.push(TeamEntry {
+            name,
             ..TeamEntry::default()
         });
     }
     // Les `[[monstre]]` déclarés, un nom par doublon.
     let mut declared: Vec<String> = Vec::new();
-    for m in &app.criteria.monstre {
-        let name = m.nom.trim();
+    for m in &app.criteria.monsters {
+        let name = m.name.trim();
         if !name.is_empty() && !declared.iter().any(|d| d.eq_ignore_ascii_case(name)) {
             declared.push(name.to_string());
         }
@@ -30,23 +30,23 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     // (index de l'équipe, membre, nom de l'équipe), pour griser les membres d'une autre équipe.
     let taken: Vec<(usize, String, String)> = app
         .criteria
-        .equipe
+        .teams
         .iter()
         .enumerate()
         .flat_map(|(ti, t)| {
-            t.membres
+            t.members
                 .iter()
-                .map(move |m| (ti, m.trim().to_string(), t.nom.clone()))
+                .map(move |m| (ti, m.trim().to_string(), t.name.clone()))
         })
         .collect();
     let dungeons = app.dungeons.as_ref();
     let mut removed = None;
     egui::ScrollArea::vertical().show(ui, |ui| {
-        for (ti, team) in app.criteria.equipe.iter_mut().enumerate() {
-            let title = if team.nom.trim().is_empty() {
+        for (ti, team) in app.criteria.teams.iter_mut().enumerate() {
+            let title = if team.name.trim().is_empty() {
                 "(sans nom)".to_string()
             } else {
-                team.nom.clone()
+                team.name.clone()
             };
             ui.push_id(ti, |ui| {
                 egui::CollapsingHeader::new(title)
@@ -68,7 +68,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
         }
     });
     if let Some(ti) = removed {
-        app.criteria.equipe.remove(ti);
+        app.criteria.teams.remove(ti);
     }
 }
 
@@ -81,11 +81,11 @@ fn editor<'a>(
 ) {
     egui::Grid::new("identite").num_columns(2).show(ui, |ui| {
         ui.label("Nom :");
-        ui.text_edit_singleline(&mut t.nom);
+        ui.text_edit_singleline(&mut t.name);
         ui.end_row();
         ui.label("Contenu :");
         egui::ComboBox::from_id_salt("contenu")
-            .selected_text(content_text(t.contenu))
+            .selected_text(content_text(t.content))
             .show_ui(ui, |ui| {
                 for c in [
                     Content::Dungeon,
@@ -93,7 +93,7 @@ fn editor<'a>(
                     Content::Guild,
                     Content::General,
                 ] {
-                    ui.selectable_value(&mut t.contenu, c, content_text(c));
+                    ui.selectable_value(&mut t.content, c, content_text(c));
                 }
             });
         ui.end_row();
@@ -102,7 +102,7 @@ fn editor<'a>(
             .selected_text(t.lead.as_deref().unwrap_or("aucun"))
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut t.lead, None, "aucun");
-                for m in &t.membres {
+                for m in &t.members {
                     ui.selectable_value(&mut t.lead, Some(m.clone()), m);
                 }
             });
@@ -111,12 +111,12 @@ fn editor<'a>(
         match dungeons {
             Some(d) => {
                 egui::ComboBox::from_id_salt("donjon")
-                    .selected_text(t.donjon.as_deref().unwrap_or("aucun"))
+                    .selected_text(t.dungeon.as_deref().unwrap_or("aucun"))
                     .height(400.0)
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut t.donjon, None, "aucun");
+                        ui.selectable_value(&mut t.dungeon, None, "aucun");
                         for f in &d.0 {
-                            ui.selectable_value(&mut t.donjon, Some(f.name.clone()), &f.name);
+                            ui.selectable_value(&mut t.dungeon, Some(f.name.clone()), &f.name);
                         }
                     });
             }
@@ -127,23 +127,23 @@ fn editor<'a>(
         ui.end_row();
         ui.label("Cible (PV, DEF) :");
         ui.horizontal(|ui| {
-            let mut pv = t.cible.as_ref().map(|c| c.pv);
-            let mut def = t.cible.as_ref().and_then(|c| c.def);
-            optional_field(ui, ui.make_persistent_id("cible_pv"), &mut pv, 90.0);
+            let mut hp = t.target.as_ref().map(|c| c.hp);
+            let mut def = t.target.as_ref().and_then(|c| c.def);
+            optional_field(ui, ui.make_persistent_id("cible_pv"), &mut hp, 90.0);
             optional_field(ui, ui.make_persistent_id("cible_def"), &mut def, 60.0);
-            let cible = (pv.is_some() || def.is_some()).then(|| Cible {
-                pv: pv.unwrap_or(0.0),
+            let target = (hp.is_some() || def.is_some()).then(|| DamageTarget {
+                hp: hp.unwrap_or(0.0),
                 def,
             });
-            if cible != t.cible {
-                t.cible = cible;
+            if target != t.target {
+                t.target = target;
             }
             ui.weak("vide : le boss du donjon");
         });
         ui.end_row();
     });
     if let Some(s) = t
-        .donjon
+        .dungeon
         .as_deref()
         .and_then(|n| dungeons?.floor(n))
         .and_then(|f| f.summary())
@@ -171,7 +171,7 @@ fn editor<'a>(
         let mut toggled = None;
         for name in declared {
             let mut on = t
-                .membres
+                .members
                 .iter()
                 .any(|m| m.trim().eq_ignore_ascii_case(name));
             let other = elsewhere(name);
@@ -186,7 +186,7 @@ fn editor<'a>(
             }
         }
         match toggled {
-            Some((name, true)) => t.membres.push(name.clone()),
+            Some((name, true)) => t.members.push(name.clone()),
             Some((name, false)) => t.remove_member(name),
             None => {}
         }
@@ -195,7 +195,7 @@ fn editor<'a>(
         ui.label("De gauche à droite :");
         let mut moved = None;
         let mut dropped = None;
-        for (i, m) in t.membres.iter().enumerate() {
+        for (i, m) in t.members.iter().enumerate() {
             if i > 0
                 && ui
                     .small_button("◀")
@@ -215,7 +215,7 @@ fn editor<'a>(
             }
         }
         if let Some(i) = moved {
-            t.membres.swap(i, i - 1);
+            t.members.swap(i, i - 1);
         }
         if let Some(m) = dropped {
             t.remove_member(&m);
@@ -227,18 +227,18 @@ fn editor<'a>(
         ui.strong("Ennemis");
         ui.label("(vitesses de combat) :");
         let mut removed = None;
-        for (k, v) in t.ennemis.iter_mut().enumerate() {
+        for (k, v) in t.enemies.iter_mut().enumerate() {
             ui.add(egui::DragValue::new(v));
             if ui.small_button("−").on_hover_text("Retirer").clicked() {
                 removed = Some(k);
             }
         }
         if let Some(k) = removed {
-            t.ennemis.remove(k);
+            t.enemies.remove(k);
         }
         if ui.small_button("+").on_hover_text("Ajouter").clicked() {
-            t.ennemis
-                .push(t.ennemis.last().copied().unwrap_or(DEFAULT_SPEED));
+            t.enemies
+                .push(t.enemies.last().copied().unwrap_or(DEFAULT_SPEED));
         }
     });
 
@@ -252,10 +252,10 @@ fn editor<'a>(
                     Some((a, b)) => {
                         let before = (a.trim().to_string(), b.trim().to_string());
                         let (mut a, mut b) = before.clone();
-                        choice(ui, "booster", &mut a, t.membres.iter().map(String::as_str));
+                        choice(ui, "booster", &mut a, t.members.iter().map(String::as_str));
                         ui.label("→");
                         let targets =
-                            std::iter::once("tous").chain(t.membres.iter().map(String::as_str));
+                            std::iter::once("tous").chain(t.members.iter().map(String::as_str));
                         choice(ui, "cible", &mut b, targets);
                         if (&a, &b) != (&before.0, &before.1) {
                             *text = format!("{a} -> {b}");
@@ -272,7 +272,7 @@ fn editor<'a>(
     if let Some(k) = removed {
         t.boosts.remove(k);
     }
-    if let Some(first) = t.membres.first()
+    if let Some(first) = t.members.first()
         && ui
             .small_button("+")
             .on_hover_text("Ajouter un boost")
@@ -293,7 +293,7 @@ fn editor<'a>(
                 match parsed {
                     Some(before) => {
                         let (mut a, mut b, mut gap) = before.clone();
-                        choice(ui, "a", &mut a, t.membres.iter().map(String::as_str));
+                        choice(ui, "a", &mut a, t.members.iter().map(String::as_str));
                         ui.label("≥");
                         let fixed = b.parse::<u32>().ok();
                         let mut right = if fixed.is_some() {
@@ -301,7 +301,7 @@ fn editor<'a>(
                         } else {
                             b.clone()
                         };
-                        let options = t.membres.iter().map(String::as_str).chain([FIXED]);
+                        let options = t.members.iter().map(String::as_str).chain([FIXED]);
                         choice(ui, "b", &mut right, options);
                         if right == FIXED {
                             let mut speed = fixed.unwrap_or(DEFAULT_SPEED);
@@ -333,14 +333,14 @@ fn editor<'a>(
     if let Some(k) = removed {
         t.speed_tune.remove(k);
     }
-    if let Some(first) = t.membres.first()
+    if let Some(first) = t.members.first()
         && ui
             .small_button("+")
             .on_hover_text("Ajouter un speed tune")
             .clicked()
     {
         let right = t
-            .membres
+            .members
             .get(1)
             .cloned()
             .unwrap_or_else(|| DEFAULT_SPEED.to_string());

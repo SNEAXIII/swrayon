@@ -4,7 +4,7 @@ use swrayon::derived::DamageSkill;
 use swrayon::dungeons::Dungeons;
 use swrayon::export::{Account, Monster};
 use swrayon::skills::Skills;
-use swrayon::stats::Fiche;
+use swrayon::stats::Sheet;
 
 const FIXTURE: &str = "tests/fixtures/criteres.toml";
 
@@ -49,7 +49,7 @@ fn bestiary() -> Bestiary {
 #[test]
 fn read_write_read_round_trips_and_resolves_like_parse() {
     let original = config::read(FIXTURE).unwrap();
-    assert_eq!(original.monstre.len(), 3);
+    assert_eq!(original.monsters.len(), 3);
 
     let dir = std::env::temp_dir().join(format!("swrayon-config-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -69,9 +69,9 @@ fn read_write_read_round_trips_and_resolves_like_parse() {
 #[test]
 fn write_omits_empty_fields() {
     let file = config::CriteriaFile {
-        monstre: vec![config::MonsterEntry {
-            nom: "Rica".into(),
-            priorite: Some(1),
+        monsters: vec![config::MonsterEntry {
+            name: "Rica".into(),
+            priority: Some(1),
             ..Default::default()
         }],
         ..Default::default()
@@ -101,8 +101,8 @@ fn write_omits_empty_fields() {
 fn removing_a_monster_drops_its_references() {
     let mut file = config::read(FIXTURE).unwrap();
     file.remove_monster(1); // Rica : membre, lead, speed tune
-    let team = &file.equipe[0];
-    assert_eq!(team.membres, ["Pyro"]);
+    let team = &file.teams[0];
+    assert_eq!(team.members, ["Pyro"]);
     assert_eq!(team.lead, None);
     assert!(team.speed_tune.is_empty());
     config::resolve(&file, &account(), &bestiary(), None, None).unwrap();
@@ -111,9 +111,9 @@ fn removing_a_monster_drops_its_references() {
 #[test]
 fn removing_a_team_member_drops_its_references() {
     let mut team = config::TeamEntry {
-        nom: "giants".into(),
+        name: "giants".into(),
         lead: Some("Jamire".into()),
-        membres: vec!["Belladeon".into(), "Jamire".into(), "Lushen".into()],
+        members: vec!["Belladeon".into(), "Jamire".into(), "Lushen".into()],
         speed_tune: vec![
             "Belladeon >= Jamire + 3".into(),
             "Belladeon >= Lushen".into(),
@@ -128,7 +128,7 @@ fn removing_a_team_member_drops_its_references() {
         ..config::TeamEntry::default()
     };
     team.remove_member(" jamire ");
-    assert_eq!(team.membres, ["Belladeon", "Lushen"]);
+    assert_eq!(team.members, ["Belladeon", "Lushen"]);
     assert_eq!(team.lead, None);
     assert_eq!(team.speed_tune, ["Belladeon >= Lushen", "illisible"]);
     assert_eq!(team.boosts, ["Belladeon -> Lushen"]);
@@ -212,8 +212,8 @@ fn shamann_defaults_to_s2_and_warns_without_target() {
     // comptent 0 : l'ATK prend le poids entier, le CD un peu moins, les PV rien.
     assert_eq!(d.weights, [0.0; 3]);
     let w = &config.targets[0].criteria.weights;
-    assert_eq!((w[Fiche::Atk], w[Fiche::Hp]), (1.0, 0.0));
-    assert!(w[Fiche::Cd] > 0.5 && w[Fiche::Cd] < 1.0, "{w:?}");
+    assert_eq!((w[Sheet::Atk], w[Sheet::Hp]), (1.0, 0.0));
+    assert!(w[Sheet::Cd] > 0.5 && w[Sheet::Cd] < 1.0, "{w:?}");
     assert_eq!((d.target_hp, d.target_def), (0.0, 800.0));
     // Tours et guilde ; ATK +21 % pour l'élément.
     assert_eq!(d.combat_pct, [25.0, 46.0, 25.0]);
@@ -252,8 +252,8 @@ donjon = \"Giant's Keep B12\"
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     // Contre le boss de GB12, les PV de la cible dominent le S2 : le CD prend le poids entier.
     let w = &config.targets[0].criteria.weights;
-    assert_eq!(w[Fiche::Cd], 1.0);
-    assert!(w[Fiche::Atk] < 0.5, "{w:?}");
+    assert_eq!(w[Sheet::Cd], 1.0);
+    assert!(w[Sheet::Atk] < 0.5, "{w:?}");
 
     // Un `ennemis` et une `cible` écrits l'emportent.
     let config = resolve_derived(&format!(
@@ -302,15 +302,15 @@ membres = [\"Shamann\"]
     // Fixture sans éléments : pas de bonus d'avantage, CR 100 ; RES max 70 (Golems) → ACC 55.
     let config = resolve(&dungeons);
     let c = &config.targets[0].criteria;
-    assert_eq!(c.min[Fiche::Acc], Some(55.0));
-    assert_eq!(c.min[Fiche::Cr], Some(100.0));
+    assert_eq!(c.min[Sheet::Acc], Some(55.0));
+    assert_eq!(c.min[Sheet::Cr], Some(100.0));
     // Poids gardés, plafonnés au cap : au-delà, ACC et CR ne rapportent plus rien.
-    assert_eq!((c.weights[Fiche::Acc], c.weights[Fiche::Cr]), (2.0, 1.0));
+    assert_eq!((c.weights[Sheet::Acc], c.weights[Sheet::Cr]), (2.0, 1.0));
     assert_eq!(
-        (c.score_cap[Fiche::Acc], c.score_cap[Fiche::Cr]),
+        (c.score_cap[Sheet::Acc], c.score_cap[Sheet::Cr]),
         (Some(55.0), Some(100.0))
     );
-    assert_eq!(c.weights[Fiche::Atk], 1.0);
+    assert_eq!(c.weights[Sheet::Atk], 1.0);
     assert_eq!(c.derived.boss_res, Some(70.0));
 
     // Shamann est Feu : avantage sur un donjon tout Vent (+15) ; un seul ennemi Eau l'annule.
@@ -322,18 +322,18 @@ membres = [\"Shamann\"]
         e.element = "Wind".into();
     }
     assert_eq!(
-        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        resolve(&dungeons).targets[0].criteria.min[Sheet::Cr],
         Some(85.0)
     );
     // Les cristaux Pure ne comptent pas ; un ennemi Eau, si.
     dungeons.0[0].waves[0][0].element = "Pure".into();
     assert_eq!(
-        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        resolve(&dungeons).targets[0].criteria.min[Sheet::Cr],
         Some(85.0)
     );
     dungeons.0[0].waves[0][1].element = "Water".into();
     assert_eq!(
-        resolve(&dungeons).targets[0].criteria.min[Fiche::Cr],
+        resolve(&dungeons).targets[0].criteria.min[Sheet::Cr],
         Some(100.0)
     );
 
@@ -354,12 +354,12 @@ membres = [\"Shamann\"]
     .targets
     .remove(0)
     .criteria;
-    assert_eq!(c.min[Fiche::Acc], Some(54.0));
-    assert_eq!(c.min[Fiche::Cr], Some(85.0));
+    assert_eq!(c.min[Sheet::Acc], Some(54.0));
+    assert_eq!(c.min[Sheet::Cr], Some(85.0));
 
     // Sans donjon d'équipe : avertissement, aucun minimum posé.
     let config = resolve_derived(monster).unwrap();
-    assert_eq!(config.targets[0].criteria.min[Fiche::Acc], None);
+    assert_eq!(config.targets[0].criteria.min[Sheet::Acc], None);
     assert!(
         config.warnings.iter().any(|w| w.contains("cap_acc")),
         "{:?}",
@@ -429,11 +429,11 @@ membres = [\"Shamann\"]
 cible = { pv = 1000, def = 500 }
 ";
     let original: config::CriteriaFile = toml::from_str(text).unwrap();
-    assert_eq!(original.monstre[0].skill, Some(2));
+    assert_eq!(original.monsters[0].skill, Some(2));
     assert_eq!(
-        original.equipe[0].cible,
-        Some(config::Cible {
-            pv: 1000.0,
+        original.teams[0].target,
+        Some(config::DamageTarget {
+            hp: 1000.0,
             def: Some(500.0)
         })
     );

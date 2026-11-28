@@ -14,7 +14,7 @@ pub type Stats = [f64; 8];
 /// Stat de fiche, index dans `Stats` (et dans les `[Option<f64>; 8]` des critères).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(usize)]
-pub enum Fiche {
+pub enum Sheet {
     Hp,
     Atk,
     Def,
@@ -25,9 +25,9 @@ pub enum Fiche {
     Acc,
 }
 
-impl Fiche {
-    pub const ALL: [Fiche; 8] = {
-        use Fiche::*;
+impl Sheet {
+    pub const ALL: [Sheet; 8] = {
+        use Sheet::*;
         [Hp, Atk, Def, Spd, Cr, Cd, Res, Acc]
     };
 
@@ -36,28 +36,28 @@ impl Fiche {
         ["HP", "ATK", "DEF", "SPD", "CR", "CD", "RES", "ACC"][self as usize]
     }
 
-    pub fn from_name(name: &str) -> Option<Fiche> {
-        Fiche::ALL.into_iter().find(|f| f.name() == name)
+    pub fn from_name(name: &str) -> Option<Sheet> {
+        Sheet::ALL.into_iter().find(|f| f.name() == name)
     }
 
     /// « stat inconnue : … (attendu : HP, ATK, …) ».
     pub fn unknown(name: &str) -> String {
         format!(
             "stat inconnue : {name} (attendu : {})",
-            Fiche::ALL.map(Fiche::name).join(", ")
+            Sheet::ALL.map(Sheet::name).join(", ")
         )
     }
 }
 
-impl<T> Index<Fiche> for [T; 8] {
+impl<T> Index<Sheet> for [T; 8] {
     type Output = T;
-    fn index(&self, f: Fiche) -> &T {
+    fn index(&self, f: Sheet) -> &T {
         &self[f as usize]
     }
 }
 
-impl<T> IndexMut<Fiche> for [T; 8] {
-    fn index_mut(&mut self, f: Fiche) -> &mut T {
+impl<T> IndexMut<Sheet> for [T; 8] {
+    fn index_mut(&mut self, f: Sheet) -> &mut T {
         &mut self[f as usize]
     }
 }
@@ -71,26 +71,26 @@ pub fn stats_from_names<'a>(
 ) -> Result<Stats, String> {
     let mut out = [0.0; 8];
     for (name, value) in pairs {
-        out[Fiche::from_name(name).ok_or_else(|| Fiche::unknown(name))?] = value;
+        out[Sheet::from_name(name).ok_or_else(|| Sheet::unknown(name))?] = value;
     }
     Ok(out)
 }
 
 /// Stat de fiche touchée par un effet, et l'apport en points de fiche.
-pub fn fiche(m: &Monster, stat: Stat, value: f64) -> (Fiche, f64) {
-    let pct = |f: Fiche| (f, m.base[f] * value / 100.0);
+pub fn sheet(m: &Monster, stat: Stat, value: f64) -> (Sheet, f64) {
+    let pct = |f: Sheet| (f, m.base[f] * value / 100.0);
     match stat {
-        Stat::Hp => (Fiche::Hp, value),
-        Stat::HpPct => pct(Fiche::Hp),
-        Stat::Atk => (Fiche::Atk, value),
-        Stat::AtkPct => pct(Fiche::Atk),
-        Stat::Def => (Fiche::Def, value),
-        Stat::DefPct => pct(Fiche::Def),
-        Stat::Spd => (Fiche::Spd, value),
-        Stat::Cr => (Fiche::Cr, value),
-        Stat::Cd => (Fiche::Cd, value),
-        Stat::Res => (Fiche::Res, value),
-        Stat::Acc => (Fiche::Acc, value),
+        Stat::Hp => (Sheet::Hp, value),
+        Stat::HpPct => pct(Sheet::Hp),
+        Stat::Atk => (Sheet::Atk, value),
+        Stat::AtkPct => pct(Sheet::Atk),
+        Stat::Def => (Sheet::Def, value),
+        Stat::DefPct => pct(Sheet::Def),
+        Stat::Spd => (Sheet::Spd, value),
+        Stat::Cr => (Sheet::Cr, value),
+        Stat::Cd => (Sheet::Cd, value),
+        Stat::Res => (Sheet::Res, value),
+        Stat::Acc => (Sheet::Acc, value),
     }
 }
 
@@ -125,7 +125,7 @@ pub fn rune_stats(m: &Monster, rune: &Rune) -> Stats {
         .chain(rune.innate.map(|e| (e.stat, e.value)))
         .chain(rune.subs.iter().map(|s| (s.stat, s.value)));
     for (stat, value) in effects {
-        let (i, v) = fiche(m, stat, value);
+        let (i, v) = sheet(m, stat, value);
         out[i] += v;
     }
     out
@@ -243,14 +243,14 @@ pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
     let mut out = [0.0; 8];
     for id in active {
         match id {
-            1 => out[Fiche::Hp] += m.base[Fiche::Hp] * 0.15,
-            2 => out[Fiche::Def] += m.base[Fiche::Def] * 0.15,
-            3 => out[Fiche::Spd] += m.base[Fiche::Spd] * 0.25,
-            4 => out[Fiche::Cr] += 12.0,
-            5 => out[Fiche::Cd] += 40.0,
-            6 => out[Fiche::Acc] += 20.0,
-            7 => out[Fiche::Res] += 20.0,
-            8 => out[Fiche::Atk] += m.base[Fiche::Atk] * 0.35,
+            1 => out[Sheet::Hp] += m.base[Sheet::Hp] * 0.15,
+            2 => out[Sheet::Def] += m.base[Sheet::Def] * 0.15,
+            3 => out[Sheet::Spd] += m.base[Sheet::Spd] * 0.25,
+            4 => out[Sheet::Cr] += 12.0,
+            5 => out[Sheet::Cd] += 40.0,
+            6 => out[Sheet::Acc] += 20.0,
+            7 => out[Sheet::Res] += 20.0,
+            8 => out[Sheet::Atk] += m.base[Sheet::Atk] * 0.35,
             _ => {}
         }
     }
@@ -259,7 +259,7 @@ pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
 
 /// Stats de fiche : base + artefacts + runes projetées + bonus de set, l'Intangible comptant pour
 /// `joker`. `fiche_stats(m, &[], None)` donne la base avec artefacts.
-pub fn fiche_stats(m: &Monster, runes: &[&Rune], joker: Option<u8>) -> Stats {
+pub fn sheet_stats(m: &Monster, runes: &[&Rune], joker: Option<u8>) -> Stats {
     let mut out = m.base;
     let parts = std::iter::once(m.artifact)
         .chain(runes.iter().map(|r| rune_stats(m, r)))
@@ -276,7 +276,7 @@ pub fn fiche_stats(m: &Monster, runes: &[&Rune], joker: Option<u8>) -> Stats {
 pub fn score_gain(m: &Monster, delta: &Stats, weights: &Stats) -> f64 {
     (0..8)
         .map(|i| {
-            let points = if i <= Fiche::Def as usize {
+            let points = if i <= Sheet::Def as usize {
                 delta[i] / m.base[i] * 100.0
             } else {
                 delta[i]
@@ -287,8 +287,8 @@ pub fn score_gain(m: &Monster, delta: &Stats, weights: &Stats) -> f64 {
 }
 
 /// Score d'une fiche : `score_gain` de (fiche − base).
-pub fn score(m: &Monster, fiche: &Stats, weights: &Stats) -> f64 {
-    let delta: Stats = std::array::from_fn(|i| fiche[i] - m.base[i]);
+pub fn score(m: &Monster, sheet: &Stats, weights: &Stats) -> f64 {
+    let delta: Stats = std::array::from_fn(|i| sheet[i] - m.base[i]);
     score_gain(m, &delta, weights)
 }
 
@@ -299,12 +299,12 @@ pub fn efficiency(m: &Monster, runes: &[&Rune], weights: &Stats) -> f64 {
     for r in runes {
         let mut subs = [0.0; 8];
         for s in &r.subs {
-            let (i, v) = fiche(m, s.stat, s.value);
+            let (i, v) = sheet(m, s.stat, s.value);
             subs[i] += v;
         }
         got += score_gain(m, &subs, weights);
-        let main = fiche(m, r.main.stat, 0.0).0;
-        let mut w: Vec<f64> = Fiche::ALL
+        let main = sheet(m, r.main.stat, 0.0).0;
+        let mut w: Vec<f64> = Sheet::ALL
             .into_iter()
             .filter(|&f| f != main)
             .map(|f| weights[f])

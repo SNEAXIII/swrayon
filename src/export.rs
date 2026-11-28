@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::stats::{Fiche, Stats};
+use crate::stats::{Sheet, Stats};
 
 /// Stat d'une rune, avec l'id d'effet de l'export comme discriminant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -227,9 +227,9 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
         let mut artifact = [0.0; 8];
         for a in &unit.artifacts {
             match a.pri_effect[..] {
-                [100, v, ..] => artifact[Fiche::Hp] += v as f64,
-                [101, v, ..] => artifact[Fiche::Atk] += v as f64,
-                [102, v, ..] => artifact[Fiche::Def] += v as f64,
+                [100, v, ..] => artifact[Sheet::Hp] += v as f64,
+                [101, v, ..] => artifact[Sheet::Atk] += v as f64,
+                [102, v, ..] => artifact[Sheet::Def] += v as f64,
                 _ => {}
             }
         }
