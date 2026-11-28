@@ -49,8 +49,10 @@ priorite = 1                 # 1 se sert en premier (obligatoire en runage "opti
 #   "swift_nuker"  SPD      CD       ATK%     optimiser
 #   "trash"        toutes   toutes   toutes   negliger
 #   "trash_speed"  SPD      toutes   toutes   negliger
-#   "debuffeur"    SPD      toutes   toutes   optimiser   + min ACC = RES du boss − 15
-#                  (le donjon de son équipe est obligatoire : 54 en Giant's Keep B12)
+# Caps du donjon de son équipe (à combiner avec un phénotype) :
+# cap_acc = true             # min ACC = RES max des ennemis − 15 (55 en GB12), poids ACC ignoré
+# cap_crit = true            # min CR pour 100 % : 100 − lead CR − 15 si avantage sur tous les
+#                            #   ennemis (le désavantage n'est pas compté), poids CR ignoré
 # Combinaisons de sets acceptées (une seule suffit). Vide ou absent = sets libres.
 sets = [["Violent", "Will"], ["Swift", "Will"]]
 slot2 = ["SPD"]              # absent = toutes les main stats

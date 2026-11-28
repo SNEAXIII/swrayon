@@ -45,8 +45,6 @@ pub enum Phenotype {
     SwiftNuker,
     Trash,
     TrashSpeed,
-    /// Pose aussi `min ACC = RES du boss − 15` d'après le donjon de son équipe.
-    Debuffeur,
 }
 
 impl Phenotype {
@@ -58,7 +56,6 @@ impl Phenotype {
             Phenotype::SwiftNuker => ([&[Spd], &[Cd], &[AtkPct]], Runage::Optimiser),
             Phenotype::Trash => ([&[], &[], &[]], Runage::Negliger),
             Phenotype::TrashSpeed => ([&[Spd], &[], &[]], Runage::Negliger),
-            Phenotype::Debuffeur => ([&[Spd], &[], &[]], Runage::Optimiser),
         }
     }
 }
@@ -244,6 +241,13 @@ pub struct MonsterEntry {
     /// Slot du skill de `DMG` ; absent : le plus haut qui a une formule de dégâts gérée.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skill: Option<u8>,
+    /// ACC min = RES max des ennemis du donjon de l'équipe − 15, poids ACC à 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cap_acc: bool,
+    /// CR min pour 100 % contre tous les ennemis du donjon (lead CR et avantage d'élément),
+    /// poids CR à 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cap_crit: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sets: Vec<Vec<String>>,
     /// Absent : celles du phénotype, ou toutes. `Some(vide)` (toutes) s'écrit, car il l'emporte
@@ -441,6 +445,8 @@ pub fn resolve(
 
     // Équipe de chaque `[[monstre]]`, index dans `raw.equipe`.
     let mut team_of: Vec<Option<usize>> = vec![None; targets.len()];
+    // Lead CR reçu par chaque `[[monstre]]`, pour `cap_crit`.
+    let mut lead_cr = vec![0.0; targets.len()];
     let mut speed_tunes = Vec::new();
     let mut teams = Vec::with_capacity(raw.equipe.len());
     // Le donjon de chaque équipe, résumé.
@@ -512,6 +518,7 @@ pub fn resolve(
                         *p += pct(f);
                     }
                     c.derived.cd_points += pct(Fiche::Cd);
+                    lead_cr[i] = pct(Fiche::Cr);
                 }
             }
         }
@@ -597,7 +604,8 @@ pub fn resolve(
 
         // Cible des dégâts : la `cible` de l'équipe, sinon le boss de son donjon.
         let team = team_of[i].map(|ti| (&raw.equipe[ti], summaries[ti].as_ref()));
-        let boss = team.and_then(|(_, s)| s).map(|s| &s.boss);
+        let summary = team.and_then(|(_, s)| s);
+        let boss = summary.map(|s| &s.boss);
         let cible = team.and_then(|(e, _)| e.cible.as_ref());
         let d = &mut c.derived;
         if let Some(b) = boss {
@@ -619,16 +627,31 @@ pub fn resolve(
                 r.nom
             ));
         }
-        if r.phenotype == Some(Phenotype::Debuffeur) {
-            let res = boss.map(|b| b.res).ok_or_else(|| {
-                format!(
-                    "[[monstre]] {} : un debuffeur doit être membre d'une [[equipe]] qui a un \
-                     donjon (pour la RES du boss)",
-                    r.nom
-                )
-            })?;
-            raise_min(&mut c.min[Fiche::Acc], (f64::from(res) - 15.0).max(0.0));
-            c.derived.boss_res = Some(f64::from(res));
+        match summary {
+            None if r.cap_acc || r.cap_crit => warnings.push(format!(
+                "{} : cap_acc et cap_crit demandent une [[equipe]] avec un donjon : sans effet",
+                r.nom
+            )),
+            None => {}
+            Some(s) => {
+                if r.cap_acc {
+                    let res = f64::from(s.max_res);
+                    raise_min(&mut c.min[Fiche::Acc], (res - 15.0).max(0.0));
+                    c.weights[Fiche::Acc] = 0.0;
+                    c.derived.boss_res = Some(res);
+                }
+                if r.cap_crit {
+                    // Le pire ennemi : +15 seulement avec l'avantage sur tous ; le désavantage
+                    // n'est pas compté.
+                    let advantage = !s.elements.is_empty()
+                        && s.elements
+                            .iter()
+                            .all(|e| has_advantage(t.monster.element, e));
+                    let bonus = lead_cr[i] + if advantage { 15.0 } else { 0.0 };
+                    raise_min(&mut c.min[Fiche::Cr], (100.0 - bonus).max(0.0));
+                    c.weights[Fiche::Cr] = 0.0;
+                }
+            }
         }
     }
     for (i, speed) in fixed {
@@ -904,8 +927,21 @@ pub fn element_name(id: u8) -> &'static str {
     }
 }
 
+/// Un monstre d'élément `attacker` (id de l'export) a l'avantage sur un ennemi d'élément `enemy`
+/// (nom SWARFARM) : Feu > Vent > Eau > Feu, Lumière et Ténèbres l'un sur l'autre.
+fn has_advantage(attacker: u8, enemy: &str) -> bool {
+    matches!(
+        (element_name(attacker), enemy),
+        ("Fire", "Wind")
+            | ("Wind", "Water")
+            | ("Water", "Fire")
+            | ("Light", "Dark")
+            | ("Dark", "Light")
+    )
+}
+
 /// Pourcentage de lead sur `stat` que reçoit un membre d'élément `element` (0 si le lead ne
-/// touche pas cette stat ou ne s'applique pas à ce contenu). Seuls PV, ATK, DEF, SPD et CD.
+/// touche pas cette stat ou ne s'applique pas à ce contenu). Seuls PV, ATK, DEF, SPD, CR et CD.
 pub fn lead_pct(lead: &Lead, content: Content, element: u8, stat: Fiche) -> f64 {
     let applies = match lead.area.as_str() {
         "General" => true,
@@ -920,6 +956,7 @@ pub fn lead_pct(lead: &Lead, content: Content, element: u8, stat: Fiche) -> f64 
         Fiche::Atk => "Attack Power",
         Fiche::Def => "Defense",
         Fiche::Spd => "Attack Speed",
+        Fiche::Cr => "Critical Rate",
         Fiche::Cd => "Critical DMG",
         _ => return 0.0,
     };

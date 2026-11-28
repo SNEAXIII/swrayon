@@ -77,7 +77,8 @@ pub struct DerivedCriteria {
     pub target_spd: f64,
     /// Valeurs sans runes (base et artefacts), pour la conversion en rolls : voir `set_without`.
     pub without: [f64; 3],
-    /// RES du boss pour un debuffeur : le rapport affiche son ACC capée. Hors recherche.
+    /// RES max des ennemis du donjon avec `cap_acc` : le rapport affiche l'ACC capée. Hors
+    /// recherche.
     pub boss_res: Option<f64>,
 }
 

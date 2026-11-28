@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 
 pub const URL: &str = "https://swarfarm.com/api/v2/monsters/";
 
+/// Nom et élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
+pub type Names = HashMap<u32, (String, String)>;
+
 /// Lead tel que donné par SWARFARM (`stat` vaut par exemple `"Attack Speed"`, `area`
 /// `General`, `Dungeon`, `Arena`, `Guild` ou `Element`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -53,10 +56,13 @@ impl Bestiary {
     }
 
     /// Parcourt toutes les pages de l'API SWARFARM (le lead y est déjà détaillé). Renvoie aussi
-    /// le nom de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
-    pub fn download() -> Result<(Self, HashMap<u32, String>), String> {
+    /// le nom et l'élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
+    pub fn download() -> Result<(Self, Names), String> {
         let api: Vec<ApiEntry> = fetch_all(URL)?;
-        let names = api.iter().map(|a| (a.id, a.entry.name.clone())).collect();
+        let names = api
+            .iter()
+            .map(|a| (a.id, (a.entry.name.clone(), a.entry.element.clone())))
+            .collect();
         Ok((Self(api.into_iter().map(|a| a.entry).collect()), names))
     }
 

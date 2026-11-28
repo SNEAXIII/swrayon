@@ -312,7 +312,6 @@ fn editor(
                     Some(Phenotype::SwiftNuker),
                     Some(Phenotype::Trash),
                     Some(Phenotype::TrashSpeed),
-                    Some(Phenotype::Debuffeur),
                 ] {
                     ui.selectable_value(&mut m.phenotype, p, phenotype_text(p));
                 }
@@ -339,6 +338,16 @@ fn editor(
             &mut m.ticks_max,
             60.0,
         );
+        ui.end_row();
+        ui.label("Caps du donjon :");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut m.cap_acc, "Capper l'accu").on_hover_text(
+                "ACC min = RES max des ennemis du donjon de l'équipe − 15 ; poids ACC ignoré",
+            );
+            ui.checkbox(&mut m.cap_crit, "Capper le crit").on_hover_text(
+                "CR min pour 100 % contre tous les ennemis du donjon (lead CR, +15 si avantage                  d'élément sur tous) ; poids CR ignoré",
+            );
+        });
         ui.end_row();
         ui.label("Skill pour DMG :");
         match (monster, skills) {
@@ -559,6 +568,5 @@ fn phenotype_text(p: Option<Phenotype>) -> &'static str {
         Some(Phenotype::SwiftNuker) => "swift nuker",
         Some(Phenotype::Trash) => "trash",
         Some(Phenotype::TrashSpeed) => "trash speed",
-        Some(Phenotype::Debuffeur) => "debuffeur",
     }
 }
