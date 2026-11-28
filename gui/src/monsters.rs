@@ -144,8 +144,15 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
         app.selected = Some(app.criteria.monstre.len() - 1);
     }
     ui.separator();
+    let icons: Vec<_> = app
+        .criteria
+        .monstre
+        .iter()
+        .map(|m| app.entry_icon(&m.nom, m.unit_id, 24.0))
+        .collect();
     let monsters = &app.criteria.monstre;
     let mut action = None;
+    let mut selected = app.selected;
     egui::ScrollArea::vertical().show(ui, |ui| {
         for (i, m) in monsters.iter().enumerate() {
             ui.horizontal(|ui| {
@@ -166,16 +173,20 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
                 if ui.small_button("×").on_hover_text("Supprimer").clicked() {
                     action = Some(Action::Remove(i));
                 }
+                if let Some(img) = icons[i].clone() {
+                    ui.add(img);
+                }
                 let text = match m.unit_id {
                     Some(id) => format!("{}. {} ({id})", i + 1, m.nom),
                     None => format!("{}. {}", i + 1, m.nom),
                 };
-                if ui.selectable_label(app.selected == Some(i), text).clicked() {
-                    app.selected = Some(i);
+                if ui.selectable_label(selected == Some(i), text).clicked() {
+                    selected = Some(i);
                 }
             });
         }
     });
+    app.selected = selected;
     let monsters = &mut app.criteria.monstre;
     // La sélection suit le monstre déplacé.
     let follow = |s: usize, a: usize, b: usize| {

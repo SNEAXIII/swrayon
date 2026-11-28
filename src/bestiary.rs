@@ -1,4 +1,5 @@
-//! Bestiaire SWARFARM mis en cache dans `data/bestiary.json` : nom, élément et lead par monstre.
+//! Bestiaire SWARFARM mis en cache dans `data/bestiary.json` : nom, élément, lead et icône par
+//! monstre.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,6 +28,9 @@ pub struct Entry {
     pub element: String,
     #[serde(alias = "leader_skill")]
     pub lead: Option<Lead>,
+    /// Icône SWARFARM (`unit_icon_….png`) ; vide dans un cache d'avant les icônes.
+    #[serde(default)]
+    pub image_filename: String,
 }
 
 // ponytail: recherche linéaire sur ~3 000 entrées, une HashMap si ça compte un jour.
@@ -66,6 +70,11 @@ impl Bestiary {
 
     pub fn name(&self, master_id: u32) -> Option<&str> {
         self.get(master_id).map(|e| e.name.as_str())
+    }
+
+    /// Fichier de l'icône SWARFARM, s'il est connu.
+    pub fn image(&self, master_id: u32) -> Option<&str> {
+        Some(self.get(master_id)?.image_filename.as_str()).filter(|f| !f.is_empty())
     }
 
     pub fn lead(&self, master_id: u32) -> Option<&Lead> {

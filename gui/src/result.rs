@@ -79,6 +79,9 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
                         ui.colored_label(RED, format!("{p} (garde ses runes actuelles)"));
                     }
                     ui.horizontal_top(|ui| {
+                        if let Some(img) = app.unit_icon(m.unit_id, 64.0) {
+                            ui.add(img);
+                        }
                         ui.vertical(|ui| {
                             stats_table(ui, m);
                             if let (Some(text), Some(a)) = (m.accuracy_text(), &m.accuracy) {
@@ -277,10 +280,13 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune, source: &Source) {
                 ui.vertical(|ui| {
                     ui.set_width(CARD_WIDTH);
                     ui.set_height(CARD_HEIGHT);
-                    ui.strong(format!(
-                        "Slot {} · {} {}* +{}",
-                        rr.slot, rr.set, rune.stars, rune.upgrade
-                    ));
+                    ui.horizontal(|ui| {
+                        ui.add(crate::set_icon(&rr.set, 20.0));
+                        ui.strong(format!(
+                            "Slot {} · {} {}* +{}",
+                            rr.slot, rr.set, rune.stars, rune.upgrade
+                        ));
+                    });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(main_text(rune)).strong().size(16.0));
                         if rune.upgrade < 15 {
@@ -335,10 +341,13 @@ fn fallback(ui: &mut egui::Ui, rr: &RuneReport) {
             ui.vertical(|ui| {
                 ui.set_width(CARD_WIDTH);
                 ui.set_height(CARD_HEIGHT);
-                ui.strong(format!(
-                    "Slot {} · {} {}* +{}",
-                    rr.slot, rr.set, rr.stars, rr.upgrade
-                ));
+                ui.horizontal(|ui| {
+                    ui.add(crate::set_icon(&rr.set, 20.0));
+                    ui.strong(format!(
+                        "Slot {} · {} {}* +{}",
+                        rr.slot, rr.set, rr.stars, rr.upgrade
+                    ));
+                });
                 ui.label(&rr.main);
                 ui.label(&rr.origin);
                 if let Some(g) = &rr.grind {

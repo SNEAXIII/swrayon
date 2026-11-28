@@ -36,6 +36,7 @@ fn bestiary() -> Bestiary {
         name: name.into(),
         element: "Fire".into(),
         lead: None,
+        image_filename: String::new(),
     };
     Bestiary(vec![
         entry(14105, "Rica"),
@@ -168,12 +169,14 @@ fn derived_bestiary() -> Bestiary {
                 area: "Dungeon".into(),
                 element: None,
             }),
+            image_filename: String::new(),
         },
         Entry {
             com2us_id: 90004,
             name: "Gourd".into(),
             element: "Fire".into(),
             lead: None,
+            image_filename: String::new(),
         },
     ])
 }

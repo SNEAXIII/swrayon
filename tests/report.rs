@@ -53,6 +53,7 @@ fn bestiary() -> Bestiary {
         name: name.into(),
         element: "Fire".into(),
         lead: None,
+        image_filename: String::new(),
     };
     Bestiary(vec![
         entry(1, "Alpha"),
