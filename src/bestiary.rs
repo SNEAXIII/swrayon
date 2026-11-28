@@ -93,26 +93,47 @@ impl Bestiary {
 
 #[derive(Deserialize)]
 struct Page<T> {
-    next: Option<String>,
+    count: usize,
     results: Vec<T>,
 }
 
-/// Toutes les pages d'une liste SWARFARM, l'une après l'autre, avec une courte pause entre deux
-/// requêtes : SWARFARM limite le débit.
-pub(crate) fn fetch_all<T: DeserializeOwned>(url: &str) -> Result<Vec<T>, String> {
-    let mut items = Vec::new();
-    let mut url = Some(url.to_string());
-    while let Some(u) = url {
-        let page: Page<T> = ureq::get(&u)
-            .call()
-            .and_then(|r| r.into_body().read_json())
-            .map_err(|e| format!("Échec de la requête SWARFARM {u} : {e}"))?;
-        items.extend(page.results);
-        url = page.next;
-        if url.is_some() {
-            std::thread::sleep(Duration::from_millis(200));
+/// Requêtes SWARFARM en parallèle : assez pour ne plus attendre page après page, peu pour ne
+/// pas se faire limiter.
+const PARALLEL: usize = 8;
+
+/// Une page, avec deux nouvelles tentatives espacées : SWARFARM limite le débit.
+fn page<T: DeserializeOwned>(url: &str) -> Result<Page<T>, String> {
+    let mut tries = 0;
+    loop {
+        match ureq::get(url).call().and_then(|r| r.into_body().read_json()) {
+            Ok(p) => return Ok(p),
+            Err(_) if tries < 2 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_secs(tries));
+            }
+            Err(e) => return Err(format!("Échec de la requête SWARFARM {url} : {e}")),
         }
     }
+}
+
+/// Toutes les pages d'une liste SWARFARM : la première donne le nombre de pages, les autres
+/// partent `PARALLEL` à la fois, dans l'ordre à l'arrivée.
+pub(crate) fn fetch_all<T: DeserializeOwned + Send>(url: &str) -> Result<Vec<T>, String> {
+    use rayon::prelude::*;
+    let first: Page<T> = page(url)?;
+    let pages = first.count.div_ceil(first.results.len().max(1));
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(PARALLEL)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let rest: Vec<Vec<T>> = pool.install(|| {
+        (2..=pages)
+            .into_par_iter()
+            .map(|n| page(&format!("{url}?page={n}")).map(|p| p.results))
+            .collect::<Result<_, _>>()
+    })?;
+    let mut items = first.results;
+    items.extend(rest.into_iter().flatten());
     Ok(items)
 }
 
