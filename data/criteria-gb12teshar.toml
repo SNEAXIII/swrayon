@@ -1,0 +1,72 @@
+min_upgrade = 9
+speed_bonus = 15.0
+mode = "priority"
+
+[[monster]]
+name = "Teshar"
+priority = 1
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Blade"], ["Fatal", "Blade"]]
+
+[monster.min]
+EHP = 55000.0
+
+[monster.weights]
+DMG = 3.0
+SPD = 1.0
+
+[[monster]]
+name = "Luna"
+priority = 2
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.min]
+EHP = 70000.0
+
+[monster.weights]
+DMG = 3.0
+SPD = 1.0
+
+[[monster]]
+name = "Homunculus(Attack)"
+priority = 3
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.min]
+EHP = 70000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Prilea"
+priority = 4
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"], ["Fatal"]]
+
+[monster.min]
+EHP = 50000.0
+
+[monster.weights]
+DMG = 3.0
+SPD = 1.0
+
+[[monster]]
+name = "Teon"
+priority = 5
+phenotype = "trash_speed"
+
+[[team]]
+name = "gb12"
+content = "dungeon"
+dungeon = "Giant's Keep B12"
+lead = "Teshar"
+members = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
+speed_tune = ["Prilea >= Teshar + 1", "Teshar >= Teon + 1", "Teon >= Luna + 1", "Luna >= Homunculus(Attack) + 1", "Prilea >= 174", "Teshar >= 173", "Teon >= 172", "Luna >= 171", "Homunculus(Attack) >= 170"]
+boosts = ["Teon -> Teshar", "Luna -> Luna"]

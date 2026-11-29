@@ -1,4 +1,4 @@
 data/*
-!data/criteria-r5.toml
+!data/criteria-*.toml
 target/
 resultat.json
