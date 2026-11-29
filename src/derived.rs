@@ -161,12 +161,10 @@ impl DerivedCriteria {
     }
 
     /// Remplit `without` : base et artefacts, à la vitesse de combat sans runes (`spd_bonus_pct` =
-    /// bonus du compte plus lead, comme `Criteria::spd_bonus_pct`). À rappeler après tout
+    /// bonus du compte plus lead, comme `BuildCriteria::spd_bonus_pct`). À rappeler après tout
     /// changement de `combat_pct`, `cd_points`, `skill` ou de la cible : sinon les rolls sont faux.
     pub fn set_without(&mut self, m: &Monster, spd_bonus_pct: f64) {
         let sheet = stats::sheet_stats(m, &[], None);
-        let speed =
-            stats::ceil_speed(sheet[Sheet::Spd] + m.base[Sheet::Spd] * spd_bonus_pct / 100.0);
-        self.without = self.values(m, &sheet, speed);
+        self.without = self.values(m, &sheet, stats::combat_speed(m, &sheet, spd_bonus_pct));
     }
 }

@@ -21,17 +21,27 @@ use skills::Skills;
 /// Les caches SWARFARM, dans le dossier du bestiaire.
 const CACHES: [&str; 3] = ["bestiary.json", "skills.json", "dungeons.json"];
 
+/// Ce que [`compute`] renvoie.
+pub struct Computed {
+    pub report: Report,
+    /// Les affectations brutes, pour `--debug`.
+    pub assignments: Vec<Assignment>,
+    /// Le `result.json` écrit.
+    pub path: PathBuf,
+    /// Avertissements des critères, à afficher avant le rapport.
+    pub warnings: Vec<String>,
+}
+
 /// Charge l'export, le bestiaire et les critères, calcule, puis écrit le rapport à côté du TOML :
-/// `resultat.json`, ou `resultat-actuel.json` si `current` (les runes en place, sans recherche,
-/// la commande `actuel`). Les skills et les donjons, à côté du bestiaire, ne se chargent que si
-/// les critères en ont besoin. Renvoie le rapport, les affectations (pour `--debug`), le chemin
-/// écrit et les avertissements des critères.
+/// `result.json`, ou `result-current.json` si `current` (les runes en place, sans recherche,
+/// la commande `current`). Les skills et les donjons, à côté du bestiaire, ne se chargent que si
+/// les critères en ont besoin.
 pub fn compute(
     criteria_path: impl AsRef<Path>,
     export_path: impl AsRef<Path>,
     bestiary_path: impl AsRef<Path>,
     current: bool,
-) -> Result<(Report, Vec<Assignment>, PathBuf, Vec<String>), String> {
+) -> Result<Computed, String> {
     let criteria_path = criteria_path.as_ref();
     let bestiary_path = bestiary_path.as_ref();
     let account = export::load(export_path)?;
@@ -51,24 +61,29 @@ pub fn compute(
     )
     .map_err(|e| format!("{} : {e}", criteria_path.display()))?;
     let (report, assignments) = if current {
-        let assignments = assign::current(&account, &config);
+        let assignments = assign::equipped_builds(&account, &config);
         let report = report::build(&account, &bestiary, &config.teams, &assignments);
         (report, assignments)
     } else {
-        let assignments = assign::run(&account, &config);
-        let before = assign::current(&account, &config);
+        let assignments = assign::optimize(&account, &config);
+        let before = assign::equipped_builds(&account, &config);
         let report =
             report::build_compared(&account, &bestiary, &config.teams, &before, &assignments);
         (report, assignments)
     };
-    let out = criteria_path.with_file_name(if current {
+    let path = criteria_path.with_file_name(if current {
         "result-current.json"
     } else {
         "result.json"
     });
     let json = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-    std::fs::write(&out, json).map_err(|e| format!("Cannot write {}: {e}", out.display()))?;
-    Ok((report, assignments, out, config.warnings))
+    std::fs::write(&path, json).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+    Ok(Computed {
+        report,
+        assignments,
+        path,
+        warnings: config.warnings,
+    })
 }
 
 /// Télécharge depuis SWARFARM le bestiaire et les skills, puis les écrit dans `dir` sous les noms
@@ -114,7 +129,7 @@ pub fn refresh_bundled_dungeons(path: impl AsRef<Path>) -> Result<Dungeons, Stri
     Ok(fresh)
 }
 
-/// Le seul `.json` de `data/` hors les caches SWARFARM et les `resultat*.json`.
+/// Le seul `.json` de `data/` hors les caches SWARFARM et les `result*.json`.
 pub fn default_export() -> Result<PathBuf, String> {
     let dir = std::fs::read_dir("data")
         .map_err(|e| format!("Cannot read data/ ({e}): pass --export <file>"))?;

@@ -1,10 +1,10 @@
 use swrayon::assign;
 use swrayon::export::{Effect, Monster, Rune, Stat, Sub};
-use swrayon::search::Criteria;
+use swrayon::search::BuildCriteria;
 use swrayon::stats::{self, Sheet};
 
-fn bonus(spd_bonus_pct: f64) -> Criteria {
-    Criteria {
+fn bonus(spd_bonus_pct: f64) -> BuildCriteria {
+    BuildCriteria {
         spd_bonus_pct,
         ..Default::default()
     }
@@ -186,7 +186,7 @@ fn intangible_completes_one_set() {
     let mut runes = build(3);
     runes[3].set_id = stats::INTANGIBLE;
     let refs: Vec<&Rune> = runes.iter().collect();
-    let c = Criteria {
+    let c = BuildCriteria {
         weights: stats::stats_from_names([("SPD", 1.0)]).unwrap(),
         ..bonus(24.0)
     };

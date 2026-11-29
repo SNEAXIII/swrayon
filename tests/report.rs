@@ -4,7 +4,7 @@ use swrayon::config::Team;
 use swrayon::derived::Derived;
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::report;
-use swrayon::search::{Criteria, SearchOutcome};
+use swrayon::search::{BuildCriteria, SearchOutcome};
 use swrayon::stats;
 use swrayon::turns;
 
@@ -70,7 +70,7 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
             runes: [0; 6],
             score: 0.0,
         },
-        criteria: Criteria::default(),
+        criteria: BuildCriteria::default(),
         runes,
         trace: Default::default(),
     }
@@ -102,10 +102,10 @@ fn removal_cost_with_donor_and_internal_swap() {
     assert_eq!(r.monsters[1].removal_cost, 50_000);
     assert_eq!(r.removal_cost, 135_000);
 
-    let origins: Vec<&str> = r.monsters[0]
+    let origins: Vec<String> = r.monsters[0]
         .runes
         .iter()
-        .map(|r| r.origin.as_str())
+        .map(|r| r.origin.text())
         .collect();
     assert_eq!(origins, ["taken from Bravo", "taken from Charlie", "free"]);
     assert_eq!(r.donors.len(), 1);

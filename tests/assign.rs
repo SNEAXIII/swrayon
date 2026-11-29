@@ -120,8 +120,9 @@ fn bestiary() -> Bestiary {
 
 fn run() -> (Account, Config, Vec<Assignment>) {
     let account = account();
-    let config = config::load("tests/fixtures/criteria.toml", &account, &bestiary()).unwrap();
-    let result = assign::greedy(&account, &config);
+    let toml = std::fs::read_to_string("tests/fixtures/criteria.toml").unwrap();
+    let config = config::parse(&toml, &account, &bestiary()).unwrap();
+    let result = assign::solve_priority(&account, &config);
     (account, config, result)
 }
 
@@ -233,7 +234,7 @@ speed_tune = ["Rica >= Pyro + 3"]
 "#;
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::greedy(&account, &config);
+    let result = assign::solve_priority(&account, &config);
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
     assert!(
         matches!(pyro.outcome, SearchOutcome::Found { .. }),
@@ -281,7 +282,7 @@ members = [\"Pyro\"]
     ] {
         let config = config::parse(&toml, &account, &bestiary()).unwrap();
         assert!(config.speed_tunes.is_empty());
-        let result = assign::greedy(&account, &config);
+        let result = assign::solve_priority(&account, &config);
         let pyro = get(&result, 2);
         assert_eq!(pyro.criteria.min[Sheet::Spd], Some(178.0), "{toml}");
         assert_eq!(speed(&account, pyro, &account.monsters[1]), 178.0, "{toml}");
@@ -388,7 +389,7 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
             };
             stats::score(
                 &t.monster,
-                &search::sheet(&t.monster, &runes_of(account, a), &t.criteria),
+                &search::sheet_with_intangible(&t.monster, &runes_of(account, a), &t.criteria),
                 &t.criteria.weights,
             ) / solo
         })
@@ -421,7 +422,7 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
         };
         let own = runes_of(account, a);
         // Les poids de la recherche : −1 partout pour un `negliger`.
-        let c = search::Criteria {
+        let c = search::BuildCriteria {
             weights: a.criteria.weights,
             ..t.criteria.clone()
         };
@@ -435,12 +436,12 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
 #[test]
 fn balance_raises_second_monster_without_breaking_criteria() {
     let (account, config) = balance_case("balanced");
-    let greedy = assign::greedy(&account, &config);
-    let (rel, before) = objective(&account, &config, &greedy);
+    let before = assign::solve_priority(&account, &config);
+    let (rel, before) = objective(&account, &config, &before);
     assert_eq!(rel[0], 1.0);
     assert!(rel[1] < 0.01, "{rel:?}");
 
-    let balanced = assign::run(&account, &config);
+    let balanced = assign::optimize(&account, &config);
     assert_valid(&account, &config, &balanced);
     let (rel, after) = objective(&account, &config, &balanced);
     assert!(after > before + 0.3, "{before} → {after}");
@@ -455,17 +456,10 @@ fn balance_raises_second_monster_without_breaking_criteria() {
 }
 
 #[test]
-fn glouton_alias_matches_greedy_without_conflict() {
+fn glouton_alias_is_the_priority_mode() {
     let (account, config) = balance_case("glouton");
-    let greedy = assign::greedy(&account, &config);
-    let result = assign::run(&account, &config);
-    assert_eq!(result.len(), greedy.len());
-    for (a, b) in result.iter().zip(&greedy) {
-        assert_eq!(
-            (a.unit_id, &a.runes, &a.outcome),
-            (b.unit_id, &b.runes, &b.outcome)
-        );
-    }
+    assert!(config.mode == config::Mode::Priority);
+    let result = assign::optimize(&account, &config);
     assert!(
         get(&result, 2)
             .runes
@@ -481,7 +475,7 @@ fn balance_keeps_speed_tunes() {
         .unwrap()
         .replace("\"priority\"", "\"balanced\"");
     let config = config::parse(&toml, &account, &bestiary()).unwrap();
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     assert_valid(&account, &config, &result);
     let rica_speed = speed(&account, get(&result, 1), &account.monsters[0]);
     let pyro_speed = speed(&account, get(&result, 2), &account.monsters[1]);
@@ -522,7 +516,7 @@ priority = 2
 ";
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::current(&account, &config);
+    let result = assign::equipped_builds(&account, &config);
     let veromos = get(&result, 4);
     assert_eq!(veromos.runes, [41, 42, 43, 44, 45, 46]);
     assert!(
@@ -542,7 +536,7 @@ priority = 2
         r.monsters[0]
             .runes
             .iter()
-            .all(|r| r.origin == "already equipped")
+            .all(|r| r.origin == swrayon::report::Origin::Equipped)
     );
 }
 
@@ -553,11 +547,11 @@ fn intangible_is_not_a_requested_set() {
     assert!(err.contains("Intangible is not requested"), "{err}");
 }
 
-/// Rica (n°1, poids SPD) prend en glouton la rune 52 (slot 2, SPD +25) ; Pyro (n°2) ne tient
-/// plus alors ses 270 de vitesse, qui la demandent (275 avec, 265 sans). En priorité, Rica
-/// prend une rune SPD moins bonne et Pyro passe.
+/// Seule, Rica (n°1, poids SPD) prendrait la rune 52 (slot 2, SPD +25) ; Pyro (n°2) ne
+/// tiendrait plus alors ses 270 de vitesse, qui la demandent (275 avec, 265 sans). Rica prend
+/// une rune SPD moins bonne et Pyro passe.
 #[test]
-fn priority_backtracks_where_greedy_leaves_the_second_impossible() {
+fn priority_backtracks_to_leave_the_second_a_build() {
     let toml = r#"
 excluded = ["Veromos"]
 [[monster]]
@@ -572,17 +566,16 @@ speed_tune = ["Pyro >= 270"]
 "#;
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let greedy = assign::greedy(&account, &config);
-    assert!(
-        matches!(get(&greedy, 2).outcome, SearchOutcome::Impossible { .. }),
-        "{:?}",
-        get(&greedy, 2)
-    );
-    let SearchOutcome::Found { score: alone, .. } = get(&greedy, 1).outcome else {
-        panic!("Rica without a build in priority mode");
+    let rica_t = &config.targets[0];
+    let SearchOutcome::Found { score: alone, .. } = search::best_build(
+        &rica_t.monster,
+        &assign::pool(&account, &config),
+        &rica_t.criteria,
+    ) else {
+        panic!("Rica without a build alone");
     };
 
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     assert_valid(&account, &config, &result);
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
     let SearchOutcome::Found { score, .. } = rica.outcome else {
@@ -620,7 +613,7 @@ speed_tune = ["Pyro >= 270"]
 "#;
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     assert_valid(&account, &config, &result);
     let (rica, lushen, pyro) = (get(&result, 1), get(&result, 3), get(&result, 2));
     assert!(rica.trace.rejected > 0, "{:?}", rica.trace);
@@ -645,11 +638,11 @@ speed_tune = ["Pyro >= 270"]
     );
 }
 
-/// Pyro (n°1, poids SPD) joue au tick 6, l'ennemi (200) au tick 8. En glouton, Rica (n°2, poids
-/// PV) prend les runes PV et joue après l'ennemi : cut. En priorité, elle garde assez de vitesse
+/// Pyro (n°1, poids SPD) joue au tick 6, l'ennemi (200) au tick 8. Rica (n°2, poids PV) qui
+/// prendrait toutes les runes PV jouerait après l'ennemi : cut. Elle garde assez de vitesse
 /// (200 ou plus) pour jouer avant lui.
 #[test]
-fn priority_avoids_a_cut_that_greedy_leaves() {
+fn priority_avoids_a_cut() {
     let toml = r#"
 excluded = ["Veromos"]
 [[monster]]
@@ -674,10 +667,8 @@ enemies = [200]
             .cut
             .clone()
     };
-    let greedy = assign::greedy(&account, &config);
-    assert!(cut(&greedy).is_some());
 
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     assert_valid(&account, &config, &result);
     assert_eq!(cut(&result), None);
     let rica = get(&result, 1);
@@ -727,7 +718,7 @@ speed_tune = ["Lushen >= Rica + 1"]
 "#;
     let account = lushen_account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     let lushen = get(&result, 3);
     assert_eq!(lushen.runes, [11, 12, 13, 14, 15, 16]);
     assert_eq!(speed(&account, lushen, &account.monsters[2]), 251.0);
@@ -741,7 +732,12 @@ speed_tune = ["Lushen >= Rica + 1"]
 
     let r = swrayon::report::build(&account, &bestiary(), &config.teams, &result);
     let lushen = r.monsters.iter().find(|m| m.unit_id == 3).unwrap();
-    assert!(lushen.runes.iter().all(|r| r.origin == "already equipped"));
+    assert!(
+        lushen
+            .runes
+            .iter()
+            .all(|r| r.origin == swrayon::report::Origin::Equipped)
+    );
     assert_eq!(lushen.removal_cost, 0);
 }
 
@@ -760,13 +756,13 @@ fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
         &bestiary(),
     )
     .unwrap();
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     assert_eq!(get(&result, 3).runes, [11, 12, 13, 14, 15, 16]);
 
     // 25 048 PV avec elles, 30 000 demandés : le build le plus modeste qui passe. La rune 32
     // (slot 2, PV% 63 + 30) suffit, pour moins de rolls que deux runes PV% 30 ailleurs.
     let config = config::parse(&toml("min = { HP = 30000 }"), &account, &bestiary()).unwrap();
-    let result = assign::run(&account, &config);
+    let result = assign::optimize(&account, &config);
     assert_valid(&account, &config, &result);
     let lushen = get(&result, 3);
     assert!(

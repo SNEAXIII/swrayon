@@ -40,7 +40,7 @@ fn bestiary_command() -> Result<(), String> {
     Ok(())
 }
 
-/// `run` cherche les builds ; `actuel` (`current`) évalue les runes en place, sans recherche.
+/// `run` cherche les builds ; `current` évalue les runes en place, sans recherche.
 fn run(args: &[String], current: bool) -> Result<(), String> {
     let start = Instant::now();
     let debug = args.iter().any(|a| a == "--debug");
@@ -51,21 +51,21 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         _ => return Err(USAGE.to_string()),
     };
     let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current);
-    let (report, assignments, out, warnings) = if current {
+    let done = if current {
         compute()?
     } else {
         with_progress(start, compute)?
     };
-    for w in &warnings {
+    for w in &done.warnings {
         println!("Warning: {w}");
     }
-    print!("{}", report::render(&report));
+    print!("{}", report::render(&done.report));
     if debug {
-        eprint!("{}", debug_text(&assignments, &report));
+        eprint!("{}", debug_text(&done.assignments, &done.report));
     }
     println!(
         "Result written to {} — computed in {:.2} s",
-        out.display(),
+        done.path.display(),
         start.elapsed().as_secs_f64()
     );
     Ok(())

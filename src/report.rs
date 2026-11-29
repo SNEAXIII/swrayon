@@ -1,5 +1,5 @@
 //! Rapport d'une répartition : une seule structure, affichée en texte et écrite dans
-//! `resultat.json`.
+//! `result.json`.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -46,7 +46,7 @@ pub struct MonsterReport {
     /// Sets activés, une entrée par activation ; « Rage (Intangible) » pour celui que complète
     /// l'Intangible.
     pub sets: Vec<String>,
-    /// Stats de fiche, dans l'ordre de `Fiche::ALL`.
+    /// Stats de fiche, dans l'ordre de `Sheet::ALL`.
     pub stats: [(&'static str, f64); 8],
     pub combat_speed: f64,
     pub ticks: u32,
@@ -103,9 +103,31 @@ pub struct RuneReport {
     pub stars: u8,
     pub upgrade: u8,
     pub main: String,
-    /// « déjà en place », « pris sur <nom> » ou « libre ».
-    pub origin: String,
+    pub origin: Origin,
     pub grind: Option<String>,
+}
+
+/// D'où vient une rune du build.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    /// Déjà sur le monstre.
+    Equipped,
+    /// Dans l'inventaire.
+    Free,
+    /// Prise sur un autre monstre.
+    TakenFrom { unit_id: u64, name: String },
+}
+
+impl Origin {
+    /// « already equipped », « free », « taken from Bravo ».
+    pub fn text(&self) -> String {
+        match self {
+            Origin::Equipped => "already equipped".to_string(),
+            Origin::Free => "free".to_string(),
+            Origin::TakenFrom { name, .. } => format!("taken from {name}"),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -138,7 +160,7 @@ pub fn removal_cost(rune: &Rune) -> u64 {
 
 /// Score d'un seul effet pour ce monstre.
 fn gain(m: &crate::export::Monster, weights: &Stats, stat: Stat, value: f64) -> f64 {
-    let (f, v) = stats::sheet(m, stat, value);
+    let (f, v) = stats::effect_points(m, stat, value);
     let mut delta = [0.0; 8];
     delta[f] = v;
     stats::score_gain(m, &delta, weights)
@@ -221,15 +243,18 @@ pub fn build(
             .iter()
             .map(|r| {
                 let origin = match r.owner {
-                    Some(o) if o == m.unit_id => "already equipped".to_string(),
+                    Some(o) if o == m.unit_id => Origin::Equipped,
                     Some(o) => {
                         if !group.contains(&o) {
                             cost += removal_cost(r);
                             *donors.entry(o).or_default() += 1;
                         }
-                        format!("taken from {}", name(o))
+                        Origin::TakenFrom {
+                            unit_id: o,
+                            name: name(o),
+                        }
                     }
-                    None => "free".to_string(),
+                    None => Origin::Free,
                 };
                 let main = stats::projected_main(r);
                 RuneReport {
@@ -247,7 +272,7 @@ pub fn build(
             })
             .collect();
 
-        let joker = search::joker(m, &worn, &a.criteria);
+        let joker = search::intangible_set(m, &worn, &a.criteria);
         let sheet = stats::sheet_stats(m, &worn, joker);
         let speed = assign::combat_speed(m, &worn, &a.criteria);
         let active = stats::active_sets(&worn, joker);
@@ -570,7 +595,7 @@ pub fn render(report: &Report) -> String {
         let width = m
             .runes
             .iter()
-            .map(|r| r.origin.chars().count())
+            .map(|r| r.origin.text().chars().count())
             .max()
             .unwrap_or(0);
         for r in &m.runes {
@@ -578,7 +603,13 @@ pub fn render(report: &Report) -> String {
             let _ = writeln!(
                 out,
                 "   {} {:<11} {}★+{:<2} {:<9} {:<width$}  {}",
-                r.slot, r.set, r.stars, r.upgrade, r.main, r.origin, tips
+                r.slot,
+                r.set,
+                r.stars,
+                r.upgrade,
+                r.main,
+                r.origin.text(),
+                tips
             );
         }
         out.push('\n');

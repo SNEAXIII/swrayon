@@ -29,7 +29,7 @@ fn speed(base: f64, runes: f64) -> u32 {
         subs: vec![],
         owner: None,
     };
-    let c = swrayon::search::Criteria {
+    let c = swrayon::search::BuildCriteria {
         spd_bonus_pct: 15.0,
         ..Default::default()
     };
