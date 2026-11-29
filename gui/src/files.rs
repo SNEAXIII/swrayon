@@ -1,7 +1,7 @@
 //! Chargement et écriture : export, critères, préférences eframe.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use swrayon::bestiary::Bestiary;
 use swrayon::config::{self, CriteriaFile};
@@ -29,6 +29,7 @@ impl App {
             warnings: Vec::new(),
             tab: Tab::Monsters,
             job: None,
+            started: Instant::now(),
             exclusion_filter: String::new(),
             monster_filter: String::new(),
             selected: None,

@@ -52,6 +52,7 @@ impl App {
             ctx.request_repaint();
         });
         self.job = Some(rx);
+        self.started = Instant::now();
     }
 
     pub(crate) fn poll(&mut self) {

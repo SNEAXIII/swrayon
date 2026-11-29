@@ -10,7 +10,7 @@ mod widgets;
 
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 use swrayon::bestiary::Bestiary;
@@ -63,6 +63,8 @@ pub struct App {
     tab: Tab,
     /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
     job: Option<Receiver<jobs::Outcome>>,
+    /// Début du travail en cours, pour la durée affichée dans la barre de progression.
+    started: Instant,
     /// Filtres des listes de monstres : exclusions, et ajout dans l'onglet Monstres.
     exclusion_filter: String,
     monster_filter: String,

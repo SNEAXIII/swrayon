@@ -133,6 +133,12 @@ impl Progress {
         self.best.store(0, Relaxed);
     }
 
+    /// Part faite de l'étape en cours, entre 0 et 1 ; `None` tant qu'elle n'est pas connue.
+    pub fn fraction(&self) -> Option<f32> {
+        let total = self.total.load(Relaxed);
+        (total > 0).then(|| (self.done.load(Relaxed) as f32 / total as f32).min(1.0))
+    }
+
     /// « Teshar 2/5 · 43 % · 12 s · meilleur 85.3 », ou `None` hors calcul.
     pub fn line(&self, elapsed: Duration) -> Option<String> {
         let label = self.label.lock().ok()?.clone();

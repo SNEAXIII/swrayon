@@ -1,9 +1,11 @@
 //! La barre du haut : fichiers, réglages globaux, exclusions, calcul.
 
 use std::path::Path;
+use std::time::Duration;
 
 use eframe::egui;
 use swrayon::config::Mode;
+use swrayon::search::PROGRESS;
 
 use crate::{App, picker};
 
@@ -129,9 +131,23 @@ impl App {
                 self.update_bestiary(ui.ctx());
             }
             if self.job.is_some() {
-                ui.spinner();
+                self.progress_bar(ui);
             }
         });
+    }
+
+    /// La barre de l'étape en cours (« Teshar 2/5 · 43 % · 12 s · best 85.3 ») ; animée tant que
+    /// sa taille n'est pas connue (passes préalables, téléchargement du bestiaire).
+    fn progress_bar(&self, ui: &mut egui::Ui) {
+        let line = PROGRESS.line(self.started.elapsed());
+        let fraction = PROGRESS.fraction();
+        let bar = egui::ProgressBar::new(fraction.unwrap_or(0.0))
+            .desired_width(ui.available_width().min(500.0))
+            .text(line.unwrap_or_else(|| "Working…".into()))
+            .animate(fraction.is_none());
+        ui.add(bar);
+        // Le thread de travail ne redessine qu'à la fin : la barre se rafraîchit d'elle-même.
+        ui.ctx().request_repaint_after(Duration::from_millis(200));
     }
 }
 
