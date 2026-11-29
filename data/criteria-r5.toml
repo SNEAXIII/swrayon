@@ -20,7 +20,7 @@ SPD = 142.0
 DMG = 3.0
 
 [[monster]]
-name = "Kahli"
+name = "Verdehile"
 priority = 2
 phenotype = "nuker"
 cap_crit = true
@@ -33,7 +33,7 @@ EHP = 80000.0
 DMG = 3.0
 
 [[monster]]
-name = "Verdehile"
+name = "Raoq"
 priority = 3
 phenotype = "nuker"
 cap_crit = true
@@ -46,8 +46,21 @@ EHP = 80000.0
 DMG = 3.0
 
 [[monster]]
-name = "Raoq"
+name = "Talia"
 priority = 4
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Kahli"
+priority = 5
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
@@ -60,7 +73,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Naomi"
-priority = 5
+priority = 6
 phenotype = "nuker"
 sets = [["Rage"]]
 
@@ -72,19 +85,6 @@ DMG = 3.0
 
 [[monster]]
 name = "Hwa"
-priority = 6
-phenotype = "nuker"
-cap_crit = true
-sets = [["Rage", "Will"]]
-
-[monster.min]
-EHP = 80000.0
-
-[monster.weights]
-DMG = 3.0
-
-[[monster]]
-name = "Federica"
 priority = 7
 phenotype = "nuker"
 cap_crit = true
@@ -97,33 +97,38 @@ EHP = 80000.0
 DMG = 3.0
 
 [[monster]]
-name = "Fran"
+name = "Federica"
 priority = 8
 phenotype = "nuker"
 cap_crit = true
-sets = [["Fight", "Fight", "Will"]]
+sets = [["Rage", "Will"]]
 
 [monster.min]
 EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
+
+[[monster]]
+name = "Fran"
+priority = 9
+cap_crit = true
+sets = [["Fight", "Fight", "Will"]]
+slot2 = ["ATK%", "DEF%", "SPD"]
+slot4 = ["ATK%", "DEF%"]
+slot6 = ["ATK%", "DEF%"]
+
+[monster.min]
+DEF = 1200.0
+EHP = 100000.0
+
+[monster.weights]
+ATK = 3.0
+HP = 2.0
+SPD = 1.0
 
 [[monster]]
 name = "Homunculus(Attack)"
-priority = 9
-phenotype = "nuker"
-cap_crit = true
-sets = [["Rage"]]
-
-[monster.min]
-EHP = 80000.0
-
-[monster.weights]
-DMG = 3.0
-
-[[monster]]
-name = "Talia"
 priority = 10
 phenotype = "nuker"
 cap_crit = true
@@ -222,7 +227,7 @@ name = "Icaru"
 unit_id = 11069788945
 priority = 15
 cap_acc = true
-sets = [["Guard"]]
+sets = [["Guard", "Energy"]]
 slot2 = ["DEF%"]
 slot4 = ["DEF%"]
 slot6 = ["DEF%"]
@@ -267,6 +272,7 @@ content = "raid"
 dungeon = "Rift Raid R5"
 lead = "Kahli"
 members = ["Fria", "Icaru", "Raoq", "Naomi", "Kahli", "Verdehile"]
+speed_tune = ["Kahli >= Raoq + 1", "Raoq >= Icaru + 1", "Icaru >= Naomi + 1", "Naomi >= Verdehile + 1"]
 after_boss = true
 
 [[team]]
@@ -285,4 +291,5 @@ content = "raid"
 dungeon = "Rift Raid R5"
 lead = "Hwa"
 members = ["Fran", "Homunculus(Attack)", "Sabrina", "Hwa", "Talia", "Federica"]
+speed_tune = ["Fran >= Sabrina + 1", "Sabrina >= Hwa + 1", "Hwa >= Talia + 1", "Talia >= Federica + 1", "Federica >= Homunculus(Attack) + 1"]
 after_boss = true
