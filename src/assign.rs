@@ -270,20 +270,28 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
             continue;
         }
         PROGRESS.begin(format!("{}: max speed", t.name));
+        if search::any_build(m, &s.pool(), &t.criteria).0.is_none() {
+            alone.insert(
+                m.unit_id,
+                search::best_build_stats(m, &s.pool(), &t.criteria),
+            );
+            continue;
+        }
+        // Vitesse max sans les minimums : une borne haute, rapide à trouver (prouver la vraie
+        // vitesse max sous des minimums serrés prend des minutes). Elle ne fait que borner les
+        // vitesses essayées ; chaque niveau tient ensuite ses minimums, et le retour en arrière
+        // rattrape une borne trop large.
         let mut c = t.criteria.clone();
         c.weights = [0.0; 8];
         c.weights[Sheet::Spd] = 1.0;
         c.derived.weights = [0.0; 3];
-        match search::best_build_stats(m, &s.pool(), &c) {
-            (SearchOutcome::Found { runes, .. }, _) => {
-                let floor = stats::ceil_speed(m.base[Sheet::Spd] * (1.0 + c.spd_bonus_pct / 100.0));
-                let lo = c.min[Sheet::Spd].map_or(floor, |v| stats::ceil_speed(v).max(floor));
-                let hi = s.speed(m, &runes, &c);
-                s.ranges.insert(m.unit_id, (lo as u32, hi as u32));
-            }
-            other => {
-                alone.insert(m.unit_id, other);
-            }
+        c.min = [None; 8];
+        c.derived.min = [None; 3];
+        if let SearchOutcome::Found { runes, .. } = search::best_build_stats(m, &s.pool(), &c).0 {
+            let floor = stats::ceil_speed(m.base[Sheet::Spd] * (1.0 + c.spd_bonus_pct / 100.0));
+            let lo = t.criteria.min[Sheet::Spd].map_or(floor, |v| stats::ceil_speed(v).max(floor));
+            let hi = s.speed(m, &runes, &c);
+            s.ranges.insert(m.unit_id, (lo as u32, hi as u32));
         }
     }
     for team in checked {
