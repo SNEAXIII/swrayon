@@ -148,9 +148,9 @@ pub struct CriteriaFile {
     pub speed_bonus: f64,
     #[serde(default)]
     pub mode: Mode,
-    /// `EHP` et `EHP_D` sur les stats de combat (tours, guilde, lead) au lieu de la fiche, comme
-    /// SWOP par défaut.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// `EHP` et `EHP_D` sur les stats de combat (tours, guilde, lead : par défaut) ; `false` :
+    /// sur la fiche, comme SWOP.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub ehp_combat: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "exclus")]
     pub excluded: Vec<String>,
@@ -177,7 +177,7 @@ impl Default for CriteriaFile {
             min_upgrade: default_threshold(),
             speed_bonus: default_speed_bonus(),
             mode: Mode::default(),
-            ehp_combat: false,
+            ehp_combat: true,
             excluded: Vec::new(),
             monsters: Vec::new(),
             teams: Vec::new(),
@@ -230,6 +230,14 @@ impl TeamEntry {
         self.boosts
             .retain(|s| s.split_once(" -> ").is_none_or(|(a, b)| !is(a) && !is(b)));
     }
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(b: &bool) -> bool {
+    *b
 }
 
 fn default_threshold() -> u8 {
@@ -319,6 +327,9 @@ pub struct TeamEntry {
     /// Buff « Hausse ATK » sur l'équipe : +50 % de l'ATK totale de combat, pour `DMG`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub atk_buff: bool,
+    /// Tous les membres jouent après le boss du donjon : vitesse de combat au plus SPD du boss − 1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_boss: bool,
 }
 
 /// Cible des dégâts d'une équipe. Sa SPD (`TARGET_SPEED`) reste celle du boss du donjon, ou 0.
@@ -639,6 +650,8 @@ pub fn resolve(
         }
         // Un `ennemis` écrit l'emporte sur le donjon.
         let enemies = match &summary {
+            // En raid, pas de cut : le boss rejoue entre les tours de l'équipe, c'est normal.
+            Some(_) if r.content == Content::Raid => Vec::new(),
             // Une vitesse 0 (boss de raid sans vitesse connue) ne joue jamais : rien à simuler.
             Some(s) if r.enemies.is_empty() => [
                 s.fastest_trash,
@@ -677,6 +690,11 @@ pub fn resolve(
         let summary = team.and_then(|(_, s)| s);
         let boss = summary.map(|s| &s.boss);
         let target = team.and_then(|(e, _)| e.target.as_ref());
+        if let (Some(b), Some((e, _))) = (boss, team)
+            && e.after_boss
+        {
+            tighten_max(c, f64::from(b.spd) - 1.0);
+        }
         let d = &mut c.derived;
         if let Some(b) = boss {
             (d.target_hp, d.target_def, d.target_spd) =

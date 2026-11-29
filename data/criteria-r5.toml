@@ -1,61 +1,198 @@
-# Rift Raid R5, les trois decks de l'export "v10.5 r5 with federica" (Federica à la place de Ken).
-# Tout le monde garde ses sets d'origine. Trash : pas de stats. Nukers : dégâts du skill (DMG) à 3,
-# cible par défaut (DEF 800). Supports : main stats de l'époque, optimisés.
-# Cap crit pour tous (cap_crit) : en raid, les leads s'appliquent aux trois équipes. Hwa +19 % à
-# tous, Kahli +23 % aux feu seulement : le cap vise 58 pour le feu, 81 pour les autres. Boss neutre :
-# pas d'avantage d'élément. Trash : aucune stat.
-# Lancer : cargo opt data/criteria-r5.toml
+min_upgrade = 12
+speed_bonus = 15.0
 mode = "priority"
 
-# ---------- Gauche : lead Kahli (Tx Critiq. +23 % feu) ----------
-
 [[monster]]
-name = "Fria"
-phenotype = "trash"
-sets = [["Fight", "Fight", "Will"]]
-
-[[monster]]
-name = "Icaru"
-unit_id = 11069788945
-priority = 15
-sets = [["Guard"]]
-cap_crit = true
-slot2 = ["DEF%"]
-slot4 = ["DEF%"]
-slot6 = ["DEF%"]
-min = { DEF = 3117 }     # palier 3 301 en combat : fiche + 736 de base × 25 % (tour 20, guilde 5)
-weights = { DEF = 2, HP = 1, SPD = 1 }
-
-[[monster]]
-name = "Raoq"
-priority = 4
+name = "Baleygr"
+priority = 1
 phenotype = "nuker"
-sets = [["Rage"]]
 cap_crit = true
-weights = { DMG = 3 }
+sets = [["Rage", "Will"]]
 
-[[monster]]
-name = "Naomi"
-priority = 5
-phenotype = "nuker"
-sets = [["Rage"]]          # pas de crit : son passif s'en charge
-weights = { DMG = 3 }
+[monster.weights]
+DMG = 3.0
 
 [[monster]]
 name = "Kahli"
 priority = 2
 phenotype = "nuker"
-sets = [["Rage"]]
 cap_crit = true
-weights = { DMG = 3 }
+sets = [["Rage"]]
+
+[monster.weights]
+DMG = 3.0
 
 [[monster]]
 name = "Verdehile"
 priority = 3
 phenotype = "nuker"
-sets = [["Rage", "Blade"]]
 cap_crit = true
-weights = { DMG = 3 }
+sets = [["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Raoq"
+priority = 4
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Naomi"
+priority = 5
+phenotype = "nuker"
+sets = [["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Hwa"
+priority = 6
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Federica"
+priority = 7
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Fran"
+priority = 8
+phenotype = "nuker"
+cap_crit = true
+sets = [["Fight", "Fight", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Homunculus(Attack)"
+priority = 9
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Talia"
+priority = 10
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Sabrina"
+unit_id = 11006398237
+priority = 11
+phenotype = "nuker"
+cap_acc = true
+cap_crit = true
+sets = [["Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Colleen"
+priority = 12
+cap_crit = true
+sets = [["Fight", "Fight", "Will"]]
+slot2 = ["SPD"]
+slot4 = ["DEF%"]
+slot6 = ["DEF%"]
+
+[monster.weights]
+DEF = 1.0
+HP = 1.0
+SPD = 2.0
+
+[[monster]]
+name = "Janssen"
+priority = 13
+cap_crit = true
+sets = [["Fight", "Fight", "Fight"]]
+slot2 = ["DEF%"]
+slot4 = ["DEF%"]
+slot6 = ["DEF%"]
+
+[monster.weights]
+DEF = 2.0
+HP = 1.0
+SPD = 1.0
+
+[[monster]]
+name = "Loren"
+unit_id = 14326542204
+priority = 14
+cap_acc = true
+sets = [["Fight", "Fight", "Will"]]
+slot2 = ["HP%"]
+slot4 = ["CR", "CD"]
+slot6 = ["DEF%"]
+
+[monster.weights]
+DEF = 1.0
+DMG = 2.0
+HP = 1.0
+SPD = 1.0
+
+[[monster]]
+name = "Icaru"
+unit_id = 11069788945
+priority = 15
+cap_acc = true
+sets = [["Guard"]]
+slot2 = ["DEF%"]
+slot4 = ["DEF%"]
+slot6 = ["DEF%"]
+
+[monster.min]
+DEF = 3117.0
+
+[monster.weights]
+DEF = 2.0
+HP = 1.0
+SPD = 1.0
+
+[[monster]]
+name = "Fria"
+priority = 16
+phenotype = "trash"
+sets = [["Fight", "Fight", "Will"]]
+
+[[monster]]
+name = "Dagora"
+priority = 17
+phenotype = "trash"
+sets = [["Fight", "Fight", "Will"]]
+
+[[monster]]
+name = "Ifrit"
+unit_id = 21463821504
+priority = 18
+phenotype = "trash"
+sets = [["Fight"]]
 
 [[team]]
 name = "gauche"
@@ -64,115 +201,12 @@ dungeon = "Rift Raid R5"
 lead = "Kahli"
 members = ["Fria", "Icaru", "Raoq", "Naomi", "Kahli", "Verdehile"]
 
-# ---------- Milieu : lead Dagora (PV +15 %) ----------
-
-[[monster]]
-name = "Colleen"
-priority = 12
-sets = [["Fight", "Fight", "Will"]]
-cap_crit = true
-slot2 = ["SPD"]
-slot4 = ["DEF%"]
-slot6 = ["DEF%"]
-weights = { SPD = 2, HP = 1, DEF = 1 }
-
-[[monster]]
-name = "Dagora"
-phenotype = "trash"
-sets = [["Fight", "Fight", "Will"]]
-
-[[monster]]
-name = "Janssen"
-priority = 13
-sets = [["Fight", "Fight", "Fight"]]
-cap_crit = true
-slot2 = ["DEF%"]
-slot4 = ["DEF%"]
-slot6 = ["DEF%"]
-weights = { DEF = 2, HP = 1, SPD = 1 }
-
-[[monster]]
-name = "Ifrit"
-unit_id = 21463821504    # l'Ifrit Light niveau 1
-phenotype = "trash"
-sets = [["Fight"]]
-
-[[monster]]
-name = "Loren"
-unit_id = 14326542204
-priority = 14
-sets = [["Fight", "Fight", "Will"]]
-cap_crit = true
-slot2 = ["HP%"]
-slot4 = ["CR"]
-slot6 = ["DEF%"]
-weights = { HP = 1, DEF = 1, SPD = 1 }
-
-[[monster]]
-name = "Baleygr"
-priority = 1
-phenotype = "nuker"
-sets = [["Rage", "Will"]]
-cap_crit = true
-weights = { DMG = 3 }
-
 [[team]]
 name = "milieu"
 content = "raid"
 dungeon = "Rift Raid R5"
 lead = "Dagora"
 members = ["Colleen", "Dagora", "Janssen", "Ifrit", "Loren", "Baleygr"]
-
-# ---------- Droite : lead Hwa (Tx Critiq. +19 %) ----------
-
-[[monster]]
-name = "Fran"
-priority = 8
-phenotype = "nuker"
-sets = [["Fight", "Fight", "Will"]]
-cap_crit = true
-weights = { DMG = 3 }
-
-[[monster]]
-name = "Homunculus(Attack)"
-priority = 9
-phenotype = "nuker"
-sets = [["Rage"]]                 # export v10
-cap_crit = true
-weights = { DMG = 3 }
-
-[[monster]]
-name = "Sabrina"
-unit_id = 11006398237
-priority = 11
-phenotype = "nuker"
-sets = [["Will"]]                 # export v10 (Despair 2 pièces : pas de set)
-cap_crit = true
-weights = { DMG = 3 }
-
-[[monster]]
-name = "Hwa"
-priority = 6
-phenotype = "nuker"
-sets = [["Rage", "Will"]]
-cap_crit = true
-weights = { DMG = 3 }
-
-[[monster]]
-name = "Talia"
-priority = 10
-phenotype = "nuker"
-sets = [["Rage", "Will"]]         # export v5
-cap_crit = true
-weights = { DMG = 3 }
-
-[[monster]]
-name = "Federica"
-priority = 7
-phenotype = "nuker"
-sets = [["Rage", "Will"]]
-cap_crit = true
-weights = { DMG = 3 }
 
 [[team]]
 name = "droite"

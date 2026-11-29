@@ -1303,9 +1303,9 @@
    [
     {
      "name": "Rift Raid boss",
-     "hp": 0,
-     "def": 800,
-     "spd": 0,
+     "hp": 832185,
+     "def": 2670,
+     "spd": 192,
      "res": 30,
      "element": "Pure"
     }

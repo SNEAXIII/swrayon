@@ -70,7 +70,16 @@ fn missing_cache_says_what_to_run() {
 fn bundled_floors() {
     let d = Dungeons::bundled();
     let r5 = d.floor("Rift Raid R5").unwrap().summary().unwrap();
-    assert_eq!((r5.boss.res, r5.max_res, r5.boss.spd), (30, 30, 0));
+    assert_eq!(
+        (
+            r5.boss.hp,
+            r5.boss.def,
+            r5.boss.spd,
+            r5.boss.res,
+            r5.max_res
+        ),
+        (832_185, 2_670, 192, 30, 30)
+    );
     let s = d.floor("Giant's Keep B12").unwrap().summary().unwrap();
     assert_eq!(s.max_res, 70);
     assert_eq!(s.fastest_trash, Some(169));

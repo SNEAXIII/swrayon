@@ -620,3 +620,27 @@ members = [\"Shamann\", \"Gourd\"]
     ));
     assert_eq!(one, [none[0] + 8.0, none[1] + 8.0]);
 }
+
+/// `after_boss` : vitesse de combat au plus SPD du boss − 1 ; en raid, pas d'ennemi simulé (pas de
+/// cut à éviter).
+#[test]
+fn after_boss_caps_speed_and_raid_simulates_no_enemy() {
+    let text = |content: &str| {
+        format!(
+            "{SHAMANN_DMG}[[team]]
+name = \"gb\"
+content = \"{content}\"
+members = [\"Shamann\"]
+dungeon = \"Giant's Keep B12\"
+after_boss = true
+"
+        )
+    };
+    let dungeon = resolve_derived(&text("dungeon")).unwrap();
+    // Boss GB12 à 90 : au plus 89 en vitesse de combat.
+    assert_eq!(dungeon.targets[0].criteria.max[Sheet::Spd], Some(89.0));
+    assert_eq!(dungeon.teams[0].enemies, [169, 164, 90]);
+    let raid = resolve_derived(&text("raid")).unwrap();
+    assert_eq!(raid.targets[0].criteria.max[Sheet::Spd], Some(89.0));
+    assert!(raid.teams[0].enemies.is_empty());
+}

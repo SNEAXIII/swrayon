@@ -143,8 +143,12 @@ fn editor<'a>(
         });
         ui.end_row();
         ui.label("Buffs:");
-        ui.checkbox(&mut t.atk_buff, "ATK buff")
-            .on_hover_text("+50 % of the total combat ATK for every member: counted in DMG");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut t.atk_buff, "ATK buff")
+                .on_hover_text("+50 % of the total combat ATK for every member: counted in DMG");
+            ui.checkbox(&mut t.after_boss, "Play after the boss")
+                .on_hover_text("Every member's combat speed stays below the dungeon boss's");
+        });
         ui.end_row();
     });
     if let Some(s) = t
