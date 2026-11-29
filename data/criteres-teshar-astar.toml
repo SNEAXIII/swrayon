@@ -24,7 +24,7 @@ cap_crit = true
 sets = [["Vampire"]]
 
 [monster.min]
-EHP = 80000.0
+EHP = 10000.0
 
 [monster.weights]
 DMG = 3.0
@@ -79,7 +79,7 @@ cap_crit = true
 sets = [["Rage"]]
 
 [monster.min]
-EHP = 75000.0
+EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
