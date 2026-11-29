@@ -235,12 +235,40 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
         fixed.insert(t.monster.unit_id, a);
     }
 
+    // Les équipes à vérifier : celles qui ont un speed tune, un boost ou des ennemis simulés.
+    // Les autres (un raid, par exemple) n'ont aucune contrainte de vitesse d'équipe.
+    let checked: Vec<&Team> = config
+        .teams
+        .iter()
+        .filter(|team| {
+            let inside = |u: u64| team.members.contains(&u);
+            !team.enemies.is_empty()
+                || !team.boosts.is_empty()
+                || config
+                    .speed_tunes
+                    .iter()
+                    .any(|st| inside(st.faster) && inside(st.slower))
+        })
+        .collect();
+    let in_checked = |u: u64| checked.iter().any(|team| team.members.contains(&u));
+
     // Vitesse max de chacun, seul : `best_build` sur la vitesse, aux mêmes critères. Sans build,
     // il est `Impossible` quoi qu'il arrive : il garde ses runes libres, et son équipe n'est
-    // pas simulée.
+    // pas simulée. Hors équipe vérifiée, la vitesse max ne sert à rien : un build quelconque
+    // suffit à prouver qu'il n'est pas `Impossible` (bien plus rapide sous un maximum de SPD).
     let mut alone: HashMap<u64, (SearchOutcome, SearchStats)> = HashMap::new();
     for t in order.iter().filter(|t| t.rune_mode != RuneMode::Keep) {
         let m = &t.monster;
+        if !in_checked(m.unit_id) {
+            PROGRESS.begin(format!("{}: any build", t.name));
+            if search::any_build(m, &s.pool(), &t.criteria).0.is_none() {
+                alone.insert(
+                    m.unit_id,
+                    search::best_build_stats(m, &s.pool(), &t.criteria),
+                );
+            }
+            continue;
+        }
         PROGRESS.begin(format!("{}: max speed", t.name));
         let mut c = t.criteria.clone();
         c.weights = [0.0; 8];
@@ -258,7 +286,7 @@ pub fn priority(account: &Account, config: &Config) -> Vec<Assignment> {
             }
         }
     }
-    for team in &config.teams {
+    for team in checked {
         let at = |u: u64| team.members.iter().position(|&m| m == u);
         let tunes = config
             .speed_tunes
