@@ -40,6 +40,7 @@ les PV, la DEF ou la SPD du monstre.
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
 | Stats utilisées | ★ `DMG` : stats de combat (fiche + tours + compétence de guilde + lead de l'équipe), comme pour la vitesse. `EHP` et `EHP_D` : la fiche, comme SWOP (stats de combat avec `ehp_combat = true`, case « EHP en combat » de la GUI, environ +27 %). Les min/max des 8 stats de fiche restent sans bonus ni lead |
+| Sets Fight | ★ +8 % de l'ATK de base à chaque membre de l'équipe, par set Fight **imposé** par les `sets` d'un membre (la combinaison qui en a le moins) ; l'équipe courante seulement, même en raid. Un Fight porté sans être demandé n'est pas compté |
 | Buff ATK | ★ option d'équipe `atk_buff` (case « ATK buff ») : +50 % de l'**ATK totale** de combat (runes, tours et lead compris : ATK × 1,5), d'après deux fils du forum Com2uS de 2015, sans source officielle. Compté dans `DMG` et donc dans le partage ATK/CD de son poids |
 | Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
 | Compétences de guilde | ★ toujours PV/ATK/DEF +5 %, quel que soit le contenu : chaque contenu (Cairos, raid, Labyrinthe, Rift) a la sienne, et toutes valent +5 % |

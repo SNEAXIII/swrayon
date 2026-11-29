@@ -339,6 +339,8 @@ const TOWER_PCT: f64 = 20.0;
 const ELEMENT_ATK_PCT: f64 = 21.0;
 const GUILD_PCT: f64 = 5.0;
 const TOWER_CD: f64 = 25.0;
+/// Set Fight : +8 % de l'ATK de base de chaque allié de l'équipe, par set porté.
+const FIGHT_PCT: f64 = 8.0;
 
 const MISSING_SKILLS: &str = "SWARFARM skills missing: run `swrayon bestiary`";
 const MISSING_DUNGEONS: &str = "SWARFARM dungeons missing: run `swrayon bestiary`";
@@ -540,10 +542,23 @@ pub fn resolve(
             }
         };
 
-        if r.atk_buff {
-            for &i in &members {
-                targets[i].criteria.derived.atk_buff = true;
-            }
+        // Sets Fight imposés par les critères des membres (la combinaison qui en a le moins) :
+        // +8 % de l'ATK de base à chaque membre de l'équipe, par set. Un Fight porté sans être
+        // demandé n'est pas compté.
+        let fights: usize = members
+            .iter()
+            .map(|&i| {
+                let sets = &targets[i].criteria.sets;
+                sets.iter()
+                    .map(|combo| combo.iter().filter(|&&s| s == stats::FIGHT).count())
+                    .min()
+                    .unwrap_or(0)
+            })
+            .sum();
+        for &i in &members {
+            let d = &mut targets[i].criteria.derived;
+            d.combat_pct[1] += FIGHT_PCT * fights as f64;
+            d.atk_buff |= r.atk_buff;
         }
         let lead = r.lead.as_deref().map(in_team).transpose()?;
         if let Some(l) = lead {

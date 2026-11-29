@@ -580,3 +580,43 @@ dungeon = \"Giant's Keep B12\"
         b.weights
     );
 }
+
+/// Les sets Fight imposés aux membres donnent +8 % d'ATK de base par set à toute l'équipe (pas aux
+/// autres équipes, même en raid) ; avec plusieurs combinaisons, celle qui en a le moins.
+#[test]
+fn required_fight_sets_boost_the_team_atk() {
+    let text = |gourd_sets: &str, content: &str| {
+        format!(
+            "[[monster]]
+name = \"Shamann\"
+priority = 1
+weights = {{ ATK = 1 }}
+[[monster]]
+name = \"Gourd\"
+priority = 2
+sets = {gourd_sets}
+weights = {{ SPD = 1 }}
+[[team]]
+name = \"a\"
+content = \"{content}\"
+members = [\"Shamann\", \"Gourd\"]
+"
+        )
+    };
+    let atk_pct = |toml: String| {
+        let c = resolve_derived(&toml).unwrap();
+        c.targets
+            .iter()
+            .map(|t| t.criteria.derived.combat_pct[1])
+            .collect::<Vec<_>>()
+    };
+    let none = atk_pct(text("[]", "dungeon"));
+    let two = atk_pct(text("[[\"Fight\", \"Fight\", \"Will\"]]", "dungeon"));
+    assert_eq!(two, [none[0] + 16.0, none[1] + 16.0]);
+    // Deux combinaisons : la moins riche en Fight (1).
+    let one = atk_pct(text(
+        "[[\"Fight\", \"Fight\", \"Will\"], [\"Fight\", \"Rage\"]]",
+        "dungeon",
+    ));
+    assert_eq!(one, [none[0] + 8.0, none[1] + 8.0]);
+}
