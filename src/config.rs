@@ -680,7 +680,9 @@ pub fn resolve(
         let c = &mut t.criteria;
         let bonus = t.monster.base[Sheet::Spd] * c.spd_bonus_pct / 100.0;
         c.min[Sheet::Spd] = c.min[Sheet::Spd].map(|v| v + bonus);
-        c.max[Sheet::Spd] = c.max[Sheet::Spd].map(|v| v + bonus);
+        // Une fiche à v joue à ceil(v + bonus) : le maximum se lit en vitesse de combat arrondie
+        // vers le haut, sinon min = max (une vitesse exacte) se croiserait (158,3 → 158 < 159).
+        c.max[Sheet::Spd] = c.max[Sheet::Spd].map(|v| stats::ceil_speed(v + bonus));
         if let Some(n) = r.ticks_max {
             tighten_min(c, stats::min_speed_for_ticks(n) as f64);
         }

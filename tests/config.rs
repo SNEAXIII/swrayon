@@ -644,3 +644,23 @@ after_boss = true
     assert_eq!(raid.targets[0].criteria.max[Sheet::Spd], Some(89.0));
     assert!(raid.teams[0].enemies.is_empty());
 }
+
+/// Une SPD de fiche exacte (min = max) reste atteignable : le bonus fractionnaire (15,5 sur une
+/// base 100) arrondit le maximum vers le haut, comme la vitesse de combat.
+#[test]
+fn exact_sheet_speed_does_not_cross() {
+    let text = "speed_bonus = 15.5
+[[monster]]
+name = \"Shamann\"
+priority = 1
+min = { SPD = 121 }
+max = { SPD = 121 }
+";
+    let config = resolve_derived(text).unwrap();
+    let c = &config.targets[0].criteria;
+    // Fiche 121 → 136,5 → vitesse de combat 137.
+    assert_eq!(
+        (c.min[Sheet::Spd], c.max[Sheet::Spd]),
+        (Some(136.5), Some(137.0))
+    );
+}

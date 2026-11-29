@@ -9,6 +9,10 @@ phenotype = "nuker"
 cap_crit = true
 sets = [["Rage", "Will"]]
 
+[monster.min]
+EHP = 80000.0
+SPD = 129.0
+
 [monster.weights]
 DMG = 3.0
 
@@ -18,6 +22,9 @@ priority = 2
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
@@ -29,6 +36,9 @@ phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
 
+[monster.min]
+EHP = 80000.0
+
 [monster.weights]
 DMG = 3.0
 
@@ -39,6 +49,9 @@ phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
 
+[monster.min]
+EHP = 80000.0
+
 [monster.weights]
 DMG = 3.0
 
@@ -47,6 +60,9 @@ name = "Naomi"
 priority = 5
 phenotype = "nuker"
 sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
@@ -58,6 +74,9 @@ phenotype = "nuker"
 cap_crit = true
 sets = [["Rage", "Will"]]
 
+[monster.min]
+EHP = 80000.0
+
 [monster.weights]
 DMG = 3.0
 
@@ -67,6 +86,9 @@ priority = 7
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
@@ -78,6 +100,9 @@ phenotype = "nuker"
 cap_crit = true
 sets = [["Fight", "Fight", "Will"]]
 
+[monster.min]
+EHP = 80000.0
+
 [monster.weights]
 DMG = 3.0
 
@@ -87,6 +112,9 @@ priority = 9
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
@@ -98,6 +126,9 @@ phenotype = "nuker"
 cap_crit = true
 sets = [["Rage", "Will"]]
 
+[monster.min]
+EHP = 80000.0
+
 [monster.weights]
 DMG = 3.0
 
@@ -108,7 +139,10 @@ priority = 11
 phenotype = "nuker"
 cap_acc = true
 cap_crit = true
-sets = [["Will"]]
+sets = [["Rage", "Will"], ["Fatal", "Will"]]
+
+[monster.min]
+EHP = 80000.0
 
 [monster.weights]
 DMG = 3.0
@@ -119,8 +153,15 @@ priority = 12
 cap_crit = true
 sets = [["Fight", "Fight", "Will"]]
 slot2 = ["SPD"]
-slot4 = ["DEF%"]
-slot6 = ["DEF%"]
+
+[monster.min]
+DEF = 800.0
+HP = 13000.0
+SPD = 143.0
+
+[monster.max]
+DEF = 900.0
+HP = 15000.0
 
 [monster.weights]
 DEF = 1.0
@@ -136,6 +177,11 @@ slot2 = ["DEF%"]
 slot4 = ["DEF%"]
 slot6 = ["DEF%"]
 
+[monster.min]
+EHP = 100000.0
+DEF = 1200.0
+SPD = 114.0
+
 [monster.weights]
 DEF = 2.0
 HP = 1.0
@@ -150,6 +196,10 @@ sets = [["Fight", "Fight", "Will"]]
 slot2 = ["HP%"]
 slot4 = ["CR", "CD"]
 slot6 = ["DEF%"]
+
+[monster.min]
+EHP = 80000.0
+SPD = 133.0
 
 [monster.weights]
 DEF = 1.0
@@ -169,10 +219,11 @@ slot6 = ["DEF%"]
 
 [monster.min]
 DEF = 3117.0
+EHP = 100000.0
 
 [monster.weights]
-DEF = 2.0
-HP = 1.0
+DEF = 3.0
+HP = 2.0
 SPD = 1.0
 
 [[monster]]
@@ -192,7 +243,7 @@ name = "Ifrit"
 unit_id = 21463821504
 priority = 18
 phenotype = "trash"
-sets = [["Fight"]]
+sets = [["Fight", "Fight", "Fight"]]
 
 [[team]]
 name = "gauche"
@@ -209,6 +260,13 @@ dungeon = "Rift Raid R5"
 after_boss = true
 lead = "Dagora"
 members = ["Colleen", "Dagora", "Janssen", "Ifrit", "Loren", "Baleygr"]
+speed_tune = [
+    "Colleen >= Loren",
+    "Loren >= Baleygr",
+    "Baleygr >= Dagora",
+    "Dagora >= Janssen",
+]
+boosts = ["Janssen -> all"]
 
 [[team]]
 name = "droite"
