@@ -77,6 +77,11 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune) {
                     ui.set_height(CARD_HEIGHT);
                     ui.horizontal(|ui| {
                         ui.add(set_icon(&rr.set, 20.0));
+                        // Old render
+                        // ui.strong(format!(
+                        //     "Slot {} · {} {}* +{}",
+                        //     rr.slot, rr.set, rune.stars, rune.upgrade
+                        // ));
                         ui.strong(format!(
                             "Slot {} · {} {}* +{}",
                             rr.slot, rr.set, rune.stars, rune.upgrade
