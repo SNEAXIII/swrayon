@@ -4,7 +4,7 @@
 //! Tout repose sur l'additivité de `stats` : chaque rune apporte des `Stats` fixes et un score
 //! fixe, les bonus de set s'ajoutent sur les feuilles. Les bornes hautes ajoutent le meilleur
 //! bonus de set encore possible, donc l'élagage reste exact. Une rune Intangible (au plus une
-//! par build) complète le set choisi par `stats::best_joker`, décidé sur la feuille.
+//! par build) complète le seul set cassé du build, comme en jeu (`stats::intangible_set`).
 //!
 //! Avant chaque recherche, un filtre de dominance retire, dans un même slot et un même set
 //! (Intangible à part), toute rune qu'une rune placée avant elle vaut au moins sur l'objectif,
@@ -157,26 +157,6 @@ const EPS: f64 = 1e-9;
 const NO_BUILD: &str = "no build meets the sets, the main stats and the maximums";
 const J: usize = INTANGIBLE as usize;
 
-/// Le set que complète l'Intangible d'un build, comme la recherche le choisit : meilleur
-/// objectif parmi les sets qui respectent les combinaisons demandées.
-pub fn intangible_set(m: &Monster, runes: &[&Rune], c: &BuildCriteria) -> Option<u8> {
-    if c.derived.is_empty() && c.score_cap.iter().all(Option::is_none) {
-        return stats::best_joker(m, runes, &c.sets, |s| stats::score_gain(m, s, &c.weights));
-    }
-    // Terme dérivé et plafonds dépendent de toute la fiche : runes sans bonus de set, plus ceux
-    // du choix.
-    let mut bare = stats::sheet_stats(m, &[], None);
-    for r in runes {
-        for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
-            *b += x;
-        }
-    }
-    stats::best_joker(m, runes, &c.sets, |s| {
-        let sheet: Stats = std::array::from_fn(|i| bare[i] + s[i]);
-        stats::score_gain(m, s, &c.weights) - over_cap(m, &sheet, c) + derived_score(m, &sheet, c)
-    })
-}
-
 /// Ce que les plafonds de score retirent à une fiche : poids positif × dépassement, en rolls.
 fn over_cap(m: &Monster, sheet: &Stats, c: &BuildCriteria) -> f64 {
     let excess: Stats =
@@ -198,11 +178,6 @@ pub fn objective(m: &Monster, sheet: &Stats, c: &BuildCriteria) -> f64 {
 fn derived_score(m: &Monster, sheet: &Stats, c: &BuildCriteria) -> f64 {
     let speed = stats::combat_speed(m, sheet, c.spd_bonus_pct);
     c.derived.score(&c.derived.values(m, sheet, speed))
-}
-
-/// Stats de fiche d'un build, Intangible compris (`intangible_set`).
-pub fn sheet_with_intangible(m: &Monster, runes: &[&Rune], c: &BuildCriteria) -> Stats {
-    stats::sheet_stats(m, runes, intangible_set(m, runes, c))
 }
 
 pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &BuildCriteria) -> SearchOutcome {
@@ -450,7 +425,7 @@ fn find_best(
         Ok(Some((_, idx))) => {
             let mut runes: Vec<&Rune> = idx.iter().map(|&i| pool[i]).collect();
             runes.sort_by_key(|r| r.slot);
-            let score = objective(m, &sheet_with_intangible(m, &runes, criteria), criteria);
+            let score = objective(m, &stats::sheet_with_intangible(m, &runes), criteria);
             return SearchOutcome::Found {
                 runes: std::array::from_fn(|k| runes[k].id),
                 score,
@@ -971,10 +946,6 @@ impl Problem {
         order.sort_by_key(|&k| by_slot[k].len());
         // Les stats d'un terme dérivé comptent comme si elles avaient un minimum (ou un plafond,
         // sous un poids négatif) : le terme croît avec chacune.
-        // ponytail: avec un terme dérivé, le set de l'Intangible dépend des stats des runes ; une
-        // rune dominante peut faire changer ce choix vers un set qui casse un minimum ou un
-        // maximum, et le build de la rune dominée est alors perdu. Égalité exigée sur ces stats
-        // si un build Intangible manque.
         let (up, down) = match &derived {
             None => (lo.clone(), hi.clone()),
             Some(d) => {
@@ -1604,24 +1575,20 @@ impl Problem {
         let chosen = if st.counts[J] == 0 {
             self.with_sets(st, &st.counts)
         } else {
-            // L'Intangible complète le set qui donne le meilleur objectif, comme
-            // `stats::best_joker` (à égalité, le plus petit id).
+            // Comme en jeu (`stats::intangible_set`) : l'Intangible complète le seul set cassé,
+            // et ne compte pour aucun s'il y en a plusieurs.
             let mut counts = st.counts;
             counts[J] = 0;
-            let mut out: Option<(f64, Stats, u8)> = None;
-            for (k, &s) in st.sets.iter().enumerate() {
-                if s == INTANGIBLE || st.sets[..k].contains(&s) {
-                    continue;
-                }
+            let broken = |s: &u8| {
+                *s != INTANGIBLE && !counts[*s as usize].is_multiple_of(self.pieces[*s as usize])
+            };
+            let mut sets = st.sets.iter().filter(|s| broken(s));
+            if let Some(&s) = sets.next()
+                && sets.all(|&x| x == s)
+            {
                 counts[s as usize] += 1;
-                if let Some((t, f)) = self.with_sets(st, &counts)
-                    && out.is_none_or(|o| t > o.0 + EPS || (t >= o.0 - EPS && s < o.2))
-                {
-                    out = Some((t, f, s));
-                }
-                counts[s as usize] -= 1;
             }
-            out.map(|(t, f, _)| (t, f))
+            self.with_sets(st, &counts)
         };
         let Some((total, sheet)) = chosen else {
             return;
@@ -1688,8 +1655,8 @@ const SPLIT: usize = 1 << 14;
 /// Les candidats (triés par objectif décroissant) qu'aucun candidat placé avant eux, du même
 /// set, ne domine : objectif au moins égal (hors stats plafonnées, `capped`), au moins autant sur
 /// chaque stat de `lo`, au plus autant sur chaque stat de `hi`. Un build qui utilise un candidat dominé marche aussi bien
-/// avec son dominant : même set (Intangible à part, donc), même Intangible choisi (sans terme
-/// dérivé ; voir le ponytail de `Problem::new`), objectif et contraintes au moins aussi bons, et
+/// avec son dominant : même set (Intangible à part, donc), même Intangible choisi (il ne
+/// dépend que des sets), objectif et contraintes au moins aussi bons, et
 /// il passe avant dans l'ordre d'exploration.
 fn undominated(
     cands: Vec<Cand>,

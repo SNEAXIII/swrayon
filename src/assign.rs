@@ -40,11 +40,7 @@ pub struct Trace {
 /// Vitesse de combat d'un build (runes projetées, sets, Intangible compris) : voir
 /// `stats::combat_speed`.
 pub fn combat_speed(m: &Monster, runes: &[&Rune], c: &BuildCriteria) -> f64 {
-    stats::combat_speed(
-        m,
-        &search::sheet_with_intangible(m, runes, c),
-        c.spd_bonus_pct,
-    )
+    stats::combat_speed(m, &stats::sheet_with_intangible(m, runes), c.spd_bonus_pct)
 }
 
 /// Runes `upgrade >= seuil`, hors runes des monstres exclus.
@@ -80,11 +76,7 @@ fn equipped_build(account: &Account, t: &ResolvedMonster) -> Assignment {
     let outcome = match <[&Rune; 6]>::try_from(&equipped[..]) {
         Ok(build) => SearchOutcome::Found {
             runes: build.map(|r| r.id),
-            score: search::objective(
-                m,
-                &search::sheet_with_intangible(m, &equipped, &t.criteria),
-                &t.criteria,
-            ),
+            score: search::objective(m, &stats::sheet_with_intangible(m, &equipped), &t.criteria),
         },
         Err(_) => SearchOutcome::NoBuild {
             reason: format!("{} of 6 runes equipped", equipped.len()),
@@ -753,7 +745,7 @@ impl<'a> Solver<'a> {
             tried += 1;
             self.traces[k].tried += 1;
             let worn = runes.map(|id| self.by_id[&id]);
-            let score = search::objective(m, &search::sheet_with_intangible(m, &worn, &c), &c);
+            let score = search::objective(m, &stats::sheet_with_intangible(m, &worn), &c);
             let found = SearchOutcome::Found { runes, score };
             self.place(k, found, runes.to_vec(), c.clone(), &allowed);
             if !self.followers_feasible(k) {

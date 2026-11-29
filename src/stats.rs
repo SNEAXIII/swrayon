@@ -194,7 +194,7 @@ fn set_counts(runes: &[&Rune], joker: Option<u8>) -> [usize; 256] {
 }
 
 /// Les sets activés, un id par activation (deux paires d'Energy → `[1, 1]`), triés par id.
-/// `joker` : le set que complète la rune Intangible (`best_joker`), s'il y en a une.
+/// `joker` : le set que complète la rune Intangible (`intangible_set`), s'il y en a une.
 pub fn active_sets(runes: &[&Rune], joker: Option<u8>) -> Vec<u8> {
     let counts = set_counts(runes, joker);
     let mut out = Vec::new();
@@ -204,38 +204,24 @@ pub fn active_sets(runes: &[&Rune], joker: Option<u8>) -> Vec<u8> {
     out
 }
 
-/// Le set que complète la rune Intangible d'un build : parmi les sets du build, celui qui donne
-/// le meilleur `obj` (sur les bonus de set), en respectant une des combinaisons `combos` (ids
-/// comme `BuildCriteria::sets` ; vide = toutes). Sans combinaison respectée, le meilleur `obj` seul.
-/// À égalité, le plus petit id. `None` sans rune Intangible.
-// ponytail: le choix ignore les minimums et maximums ; un build qui ne les tiendrait qu'avec un
-// autre choix est écarté. Les relances d'`Impossible` choisissent sur la stat relancée : le « max
-// atteignable » affiché peut venir d'un choix que la recherche principale ne ferait pas.
-pub fn best_joker(
-    m: &Monster,
-    runes: &[&Rune],
-    combos: &[Vec<u8>],
-    obj: impl Fn(&Stats) -> f64,
-) -> Option<u8> {
+/// Le set que complète la rune Intangible d'un build, comme en jeu : le seul set cassé (des
+/// pièces en trop, Intangible à part). Avec deux sets cassés ou plus, l'Intangible ne compte pour
+/// aucun : `None`, comme sans rune Intangible.
+pub fn intangible_set(runes: &[&Rune]) -> Option<u8> {
     if !runes.iter().any(|r| r.set_id == INTANGIBLE) {
         return None;
     }
-    // (combinaison respectée, objectif, set) ; ids croissants, donc `>` garde le plus petit.
-    let mut best: Option<(bool, f64, u8)> = None;
-    for s in (0..=u8::MAX).filter(|&s| s != INTANGIBLE && runes.iter().any(|r| r.set_id == s)) {
-        let counts = set_counts(runes, Some(s));
-        let ok = combos.is_empty()
-            || combos.iter().any(|c| {
-                c.iter().all(|&x| {
-                    counts[x as usize] >= set_pieces(x) * c.iter().filter(|&&y| y == x).count()
-                })
-            });
-        let value = obj(&set_bonus(m, &active_sets(runes, Some(s))));
-        if best.is_none_or(|b| if ok == b.0 { value > b.1 + 1e-9 } else { ok }) {
-            best = Some((ok, value, s));
-        }
+    let counts = set_counts(runes, None);
+    let mut broken = (0..=u8::MAX).filter(|&s| !counts[s as usize].is_multiple_of(set_pieces(s)));
+    match (broken.next(), broken.next()) {
+        (Some(s), None) => Some(s),
+        _ => None,
     }
-    best.map(|b| b.2)
+}
+
+/// Stats de fiche d'un build, Intangible compris (`intangible_set`).
+pub fn sheet_with_intangible(m: &Monster, runes: &[&Rune]) -> Stats {
+    sheet_stats(m, runes, intangible_set(runes))
 }
 
 /// Bonus de fiche des sets activés (sortie de `active_sets`).

@@ -389,7 +389,7 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
             };
             stats::score(
                 &t.monster,
-                &search::sheet_with_intangible(&t.monster, &runes_of(account, a), &t.criteria),
+                &stats::sheet_with_intangible(&t.monster, &runes_of(account, a)),
                 &t.criteria.weights,
             ) / solo
         })

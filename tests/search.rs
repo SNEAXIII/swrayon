@@ -81,10 +81,9 @@ fn value(m: &Monster, sheet: &Stats, c: &BuildCriteria, f: Sheet) -> f64 {
     }
 }
 
-/// Ce que choisit l'Intangible : l'objectif de la recherche, ou la stat d'une relance par minimum.
+/// La stat d'une relance par minimum.
 #[derive(Clone, Copy)]
 enum Goal {
-    Score,
     Stat(Sheet),
     Derived(Derived),
 }
@@ -94,29 +93,8 @@ fn derived_values(m: &Monster, sheet: &Stats, c: &BuildCriteria) -> [f64; 3] {
     c.derived.values(m, sheet, value(m, sheet, c, Sheet::Spd))
 }
 
-/// Choix de l'Intangible : comme la recherche, sur le score ou sur la stat relancée.
-fn joker(m: &Monster, build: &[&Rune], c: &BuildCriteria, obj: Goal) -> Option<u8> {
-    match obj {
-        Goal::Score => search::intangible_set(m, build, c),
-        Goal::Stat(f) => stats::best_joker(m, build, &c.sets, |s| s[f]),
-        Goal::Derived(d) => {
-            // Fiche sans bonus de set, plus ceux du choix.
-            let mut bare = stats::sheet_stats(m, &[], None);
-            for r in build {
-                for (b, x) in bare.iter_mut().zip(stats::rune_stats(m, r)) {
-                    *b += x;
-                }
-            }
-            stats::best_joker(m, build, &c.sets, |s| {
-                let sheet: Stats = std::array::from_fn(|i| bare[i] + s[i]);
-                derived_values(m, &sheet, c)[d as usize]
-            })
-        }
-    }
-}
-
 /// Le build respecte-t-il les critères ? `with_min = false` ignore les minimums.
-fn valid(m: &Monster, build: &[&Rune], c: &BuildCriteria, with_min: bool, obj: Goal) -> bool {
+fn valid(m: &Monster, build: &[&Rune], c: &BuildCriteria, with_min: bool) -> bool {
     if build
         .iter()
         .filter(|r| r.set_id == stats::INTANGIBLE)
@@ -125,7 +103,7 @@ fn valid(m: &Monster, build: &[&Rune], c: &BuildCriteria, with_min: bool, obj: G
     {
         return false;
     }
-    let joker = joker(m, build, c, obj);
+    let joker = stats::intangible_set(build);
     let mains = [(2, &c.slot2), (4, &c.slot4), (6, &c.slot6)];
     if build.iter().any(|r| {
         mains
@@ -161,13 +139,12 @@ fn valid(m: &Monster, build: &[&Rune], c: &BuildCriteria, with_min: bool, obj: G
 }
 
 /// Recherche exhaustive naïve : appelle `f` sur chaque build valide (minimums selon `with_min`)
-/// et sa fiche, l'Intangible choisi selon `obj` (voir `joker`).
+/// et sa fiche, Intangible compris.
 fn brute(
     runes: &[Rune],
     m: &Monster,
     c: &BuildCriteria,
     with_min: bool,
-    obj: Goal,
     mut f: impl FnMut(&[&Rune], Stats),
 ) {
     let by_slot: Vec<Vec<&Rune>> = (1..=6)
@@ -176,11 +153,8 @@ fn brute(
     let mut idx = [0usize; 6];
     loop {
         let build: Vec<&Rune> = (0..6).map(|k| by_slot[k][idx[k]]).collect();
-        if valid(m, &build, c, with_min, obj) {
-            f(
-                &build,
-                stats::sheet_stats(m, &build, joker(m, &build, c, obj)),
-            );
+        if valid(m, &build, c, with_min) {
+            f(&build, stats::sheet_with_intangible(m, &build));
         }
         let mut k = 0;
         while k < 6 {
@@ -315,7 +289,7 @@ fn matches_brute_force() {
         let pool: Vec<&Rune> = runes.iter().collect();
         for c in criteria_cases() {
             let mut best: Option<f64> = None;
-            brute(&runes, &m, &c, true, Goal::Score, |_, sheet| {
+            brute(&runes, &m, &c, true, |_, sheet| {
                 let s = search::objective(&m, &sheet, &c);
                 best = Some(best.map_or(s, |x: f64| x.max(s)));
             });
@@ -330,11 +304,8 @@ fn matches_brute_force() {
                         .iter()
                         .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                         .collect();
-                    assert!(
-                        valid(&m, &build, &c, true, Goal::Score),
-                        "seed {seed}: build invalide"
-                    );
-                    if search::intangible_set(&m, &build, &c).is_some() {
+                    assert!(valid(&m, &build, &c, true), "seed {seed}: build invalide");
+                    if stats::intangible_set(&build).is_some() {
                         jokers += 1;
                     }
                 }
@@ -344,7 +315,7 @@ fn matches_brute_force() {
                         let f = Sheet::from_name(name).unwrap();
                         assert_eq!(c.min[f], Some(requested));
                         let mut expected = f64::MIN;
-                        brute(&runes, &m, &c, false, Goal::Stat(f), |_, sheet| {
+                        brute(&runes, &m, &c, false, |_, sheet| {
                             expected = expected.max(value(&m, &sheet, &c, f));
                         });
                         assert!(
@@ -355,7 +326,7 @@ fn matches_brute_force() {
                 }
                 (SearchOutcome::NoBuild { .. }, None) => {
                     let mut any = false;
-                    brute(&runes, &m, &c, false, Goal::Score, |_, _| any = true);
+                    brute(&runes, &m, &c, false, |_, _| any = true);
                     assert!(!any, "seed {seed}: NoBuild although a build exists");
                 }
                 (got, expected) => panic!("seed {seed}: {got:?} vs {expected:?}"),
@@ -380,7 +351,7 @@ fn builds_enumerates_every_valid_build_by_score() {
         let pool: Vec<&Rune> = runes.iter().collect();
         for c in criteria_cases() {
             let mut expected = std::collections::HashSet::new();
-            brute(&runes, &m, &c, true, Goal::Score, |b, _| {
+            brute(&runes, &m, &c, true, |b, _| {
                 let mut ids: Vec<u64> = b.iter().map(|r| r.id).collect();
                 ids.sort();
                 expected.insert(ids);
@@ -392,7 +363,7 @@ fn builds_enumerates_every_valid_build_by_score() {
                     .iter()
                     .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
                     .collect();
-                let s = search::objective(&m, &search::sheet_with_intangible(&m, &build, &c), &c);
+                let s = search::objective(&m, &stats::sheet_with_intangible(&m, &build), &c);
                 assert!(s <= last + 1e-9, "seed {seed}: {s} after {last}");
                 last = s;
                 let mut sorted = ids.to_vec();
@@ -425,12 +396,12 @@ fn respects_sets_and_reports_max_speed() {
         .map(|id| runes.iter().find(|r| r.id == *id).unwrap())
         .collect();
     assert_eq!(
-        stats::active_sets(&build, search::intangible_set(&m, &build, &c)),
+        stats::active_sets(&build, stats::intangible_set(&build)),
         vec![13, 15]
     );
 
     let mut max_spd = f64::MIN;
-    brute(&runes, &m, &c, false, Goal::Stat(Sheet::Spd), |_, sheet| {
+    brute(&runes, &m, &c, false, |_, sheet| {
         max_spd = max_spd.max(sheet[Sheet::Spd]);
     });
     c.min[Sheet::Spd] = Some(max_spd + 1.0);
@@ -497,7 +468,7 @@ fn real_export_benchmark() {
             .iter()
             .map(|id| pool.iter().copied().find(|r| r.id == *id).unwrap())
             .collect();
-        let sheet = search::sheet_with_intangible(m, &build, &c);
+        let sheet = stats::sheet_with_intangible(m, &build);
         println!(
             "fiche : SPD {:.0}, CR {:.0}, CD {:.0}, ATK {:.0}",
             sheet[Sheet::Spd],
@@ -545,7 +516,7 @@ fn ties_resolve_to_the_first_build_in_order() {
         };
         let mut best: Option<(f64, Vec<usize>, Vec<u64>)> = None;
         let mut count = 0;
-        brute(&runes, &m, &c, true, Goal::Score, |build, sheet| {
+        brute(&runes, &m, &c, true, |build, sheet| {
             let s = search::objective(&m, &sheet, &c);
             let key: Vec<usize> = build.iter().map(|r| rank(r)).collect();
             let ids = build.iter().map(|r| r.id).collect();
@@ -590,7 +561,7 @@ fn check_against_brute(
 ) -> &'static str {
     let pool: Vec<&Rune> = runes.iter().collect();
     let mut best: Option<(f64, Vec<Vec<u64>>)> = None;
-    brute(runes, m, c, true, Goal::Score, |build, sheet| {
+    brute(runes, m, c, true, |build, sheet| {
         let s = search::objective(m, &sheet, c);
         let mut ids: Vec<u64> = build.iter().map(|r| r.id).collect();
         ids.sort();
@@ -622,11 +593,10 @@ fn check_against_brute(
                 };
                 assert_eq!(asked, Some(requested), "{label}");
                 let mut expected = f64::MIN;
-                brute(runes, m, c, false, goal, |_, sheet| {
+                brute(runes, m, c, false, |_, sheet| {
                     let v = match goal {
                         Goal::Derived(d) => derived_values(m, &sheet, c)[d as usize],
                         Goal::Stat(f) => value(m, &sheet, c, f),
-                        Goal::Score => unreachable!(),
                     };
                     expected = expected.max(v);
                 });
@@ -639,7 +609,7 @@ fn check_against_brute(
         }
         (SearchOutcome::NoBuild { .. }, None) => {
             let mut any = false;
-            brute(runes, m, c, false, Goal::Score, |_, _| any = true);
+            brute(runes, m, c, false, |_, _| any = true);
             assert!(!any, "{label}: NoBuild although a build exists");
             "NoBuild"
         }
@@ -675,17 +645,12 @@ fn derived_stats_match_brute_force() {
     // L'énumération dérivée est lente sans optimisation : peu de tirages.
     for seed in 0..12 {
         let runes = fixture(seed);
-        // EHP max atteignable, l'Intangible choisi sur l'EHP comme dans une relance.
+        // EHP max atteignable.
         let probe = make([0.0; 3], [None; 3], none);
         let mut ehp_max = f64::MIN;
-        brute(
-            &runes,
-            &m,
-            &probe,
-            false,
-            Goal::Derived(Derived::Ehp),
-            |_, sheet| ehp_max = ehp_max.max(derived_values(&m, &sheet, &probe)[1]),
-        );
+        brute(&runes, &m, &probe, false, |_, sheet| {
+            ehp_max = ehp_max.max(derived_values(&m, &sheet, &probe)[1])
+        });
         let mut max_spd = make([0.0, 0.0, -1.0], [None; 3], speed);
         max_spd.max[Sheet::Spd] = Some(200.0);
         let mut mains = make([1.0, 0.0, 0.0], [None, Some(0.97 * ehp_max), None], none);
