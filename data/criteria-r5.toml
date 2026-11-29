@@ -198,6 +198,7 @@ sets = [["Fight"]]
 name = "gauche"
 content = "raid"
 dungeon = "Rift Raid R5"
+after_boss = true
 lead = "Kahli"
 members = ["Fria", "Icaru", "Raoq", "Naomi", "Kahli", "Verdehile"]
 
@@ -205,6 +206,7 @@ members = ["Fria", "Icaru", "Raoq", "Naomi", "Kahli", "Verdehile"]
 name = "milieu"
 content = "raid"
 dungeon = "Rift Raid R5"
+after_boss = true
 lead = "Dagora"
 members = ["Colleen", "Dagora", "Janssen", "Ifrit", "Loren", "Baleygr"]
 
@@ -212,5 +214,6 @@ members = ["Colleen", "Dagora", "Janssen", "Ifrit", "Loren", "Baleygr"]
 name = "droite"
 content = "raid"
 dungeon = "Rift Raid R5"
+after_boss = true
 lead = "Hwa"
 members = ["Fran", "Homunculus(Attack)", "Sabrina", "Hwa", "Talia", "Federica"]
