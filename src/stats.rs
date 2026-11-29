@@ -1,6 +1,6 @@
 //! Stats de fiche, score et vitesse de combat : fonctions pures sur les types de l'export.
 //!
-//! Tout est additif pour la recherche : fiche = `fiche_stats(m, &[], None)` (base et artefacts),
+//! Tout est additif pour la recherche : fiche = `sheet_stats(m, &[], None)` (base et artefacts),
 //! plus Σ `rune_stats`, plus `set_bonus`. Le score l'est aussi : score d'un build = Σ
 //! `score_gain` des runes, plus celui des bonus de set, plus celui des artefacts.
 
@@ -8,7 +8,7 @@ use std::ops::{Index, IndexMut};
 
 use crate::export::{Effect, Monster, Rune, Stat};
 
-/// Une valeur par stat de fiche, dans l'ordre de `Fiche::ALL`.
+/// Une valeur par stat de fiche, dans l'ordre de `Sheet::ALL`.
 pub type Stats = [f64; 8];
 
 /// Stat de fiche, index dans `Stats` (et dans les `[Option<f64>; 8]` des critères).
@@ -77,7 +77,7 @@ pub fn stats_from_names<'a>(
 }
 
 /// Stat de fiche touchée par un effet, et l'apport en points de fiche.
-pub fn sheet(m: &Monster, stat: Stat, value: f64) -> (Sheet, f64) {
+pub fn effect_points(m: &Monster, stat: Stat, value: f64) -> (Sheet, f64) {
     let pct = |f: Sheet| (f, m.base[f] * value / 100.0);
     match stat {
         Stat::Hp => (Sheet::Hp, value),
@@ -125,15 +125,15 @@ pub fn rune_stats(m: &Monster, rune: &Rune) -> Stats {
         .chain(rune.innate.map(|e| (e.stat, e.value)))
         .chain(rune.subs.iter().map(|s| (s.stat, s.value)));
     for (stat, value) in effects {
-        let (i, v) = sheet(m, stat, value);
+        let (i, v) = effect_points(m, stat, value);
         out[i] += v;
     }
     out
 }
 
 /// (id, nom, pièces).
-// ponytail: les bonus d'équipe de Fight, Determination, Enhance, Accuracy et Tolerance sont
-// ignorés.
+// ponytail: les bonus d'équipe de Determination, Enhance, Accuracy et Tolerance sont ignorés ;
+// Fight compte pour l'ATK de combat de l'équipe (`config`), d'après les sets imposés.
 pub const SETS: &[(u8, &str, usize)] = &[
     (1, "Energy", 2),
     (2, "Guard", 2),
@@ -194,7 +194,7 @@ fn set_counts(runes: &[&Rune], joker: Option<u8>) -> [usize; 256] {
 }
 
 /// Les sets activés, un id par activation (deux paires d'Energy → `[1, 1]`), triés par id.
-/// `joker` : le set que complète la rune Intangible (`best_joker`), s'il y en a une.
+/// `joker` : le set que complète la rune Intangible (`intangible_set`), s'il y en a une.
 pub fn active_sets(runes: &[&Rune], joker: Option<u8>) -> Vec<u8> {
     let counts = set_counts(runes, joker);
     let mut out = Vec::new();
@@ -204,41 +204,30 @@ pub fn active_sets(runes: &[&Rune], joker: Option<u8>) -> Vec<u8> {
     out
 }
 
-/// Le set que complète la rune Intangible d'un build : parmi les sets du build, celui qui donne
-/// le meilleur `obj` (sur les bonus de set), en respectant une des combinaisons `combos` (ids
-/// comme `Criteria::sets` ; vide = toutes). Sans combinaison respectée, le meilleur `obj` seul.
-/// À égalité, le plus petit id. `None` sans rune Intangible.
-// ponytail: le choix ignore les minimums et maximums ; un build qui ne les tiendrait qu'avec un
-// autre choix est écarté. Les relances d'`Impossible` choisissent sur la stat relancée : le « max
-// atteignable » affiché peut venir d'un choix que la recherche principale ne ferait pas.
-pub fn best_joker(
-    m: &Monster,
-    runes: &[&Rune],
-    combos: &[Vec<u8>],
-    obj: impl Fn(&Stats) -> f64,
-) -> Option<u8> {
+/// Le set que complète la rune Intangible d'un build, comme en jeu : le seul set cassé (des
+/// pièces en trop, Intangible à part). Avec deux sets cassés ou plus, l'Intangible ne compte pour
+/// aucun : `None`, comme sans rune Intangible.
+pub fn intangible_set(runes: &[&Rune]) -> Option<u8> {
     if !runes.iter().any(|r| r.set_id == INTANGIBLE) {
         return None;
     }
-    // (combinaison respectée, objectif, set) ; ids croissants, donc `>` garde le plus petit.
-    let mut best: Option<(bool, f64, u8)> = None;
-    for s in (0..=u8::MAX).filter(|&s| s != INTANGIBLE && runes.iter().any(|r| r.set_id == s)) {
-        let counts = set_counts(runes, Some(s));
-        let ok = combos.is_empty()
-            || combos.iter().any(|c| {
-                c.iter().all(|&x| {
-                    counts[x as usize] >= set_pieces(x) * c.iter().filter(|&&y| y == x).count()
-                })
-            });
-        let value = obj(&set_bonus(m, &active_sets(runes, Some(s))));
-        if best.is_none_or(|b| if ok == b.0 { value > b.1 + 1e-9 } else { ok }) {
-            best = Some((ok, value, s));
-        }
+    let counts = set_counts(runes, None);
+    let mut broken = (0..=u8::MAX).filter(|&s| !counts[s as usize].is_multiple_of(set_pieces(s)));
+    match (broken.next(), broken.next()) {
+        (Some(s), None) => Some(s),
+        _ => None,
     }
-    best.map(|b| b.2)
+}
+
+/// Stats de fiche d'un build, Intangible compris (`intangible_set`).
+pub fn sheet_with_intangible(m: &Monster, runes: &[&Rune]) -> Stats {
+    sheet_stats(m, runes, intangible_set(runes))
 }
 
 /// Bonus de fiche des sets activés (sortie de `active_sets`).
+/// Id du set Fight (+8 % d'ATK de base à toute l'équipe).
+pub const FIGHT: u8 = 19;
+
 pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
     let mut out = [0.0; 8];
     for id in active {
@@ -258,7 +247,7 @@ pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
 }
 
 /// Stats de fiche : base + artefacts + runes projetées + bonus de set, l'Intangible comptant pour
-/// `joker`. `fiche_stats(m, &[], None)` donne la base avec artefacts.
+/// `joker`. `sheet_stats(m, &[], None)` donne la base avec artefacts.
 pub fn sheet_stats(m: &Monster, runes: &[&Rune], joker: Option<u8>) -> Stats {
     let mut out = m.base;
     let parts = std::iter::once(m.artifact)
@@ -299,11 +288,11 @@ pub fn efficiency(m: &Monster, runes: &[&Rune], weights: &Stats) -> f64 {
     for r in runes {
         let mut subs = [0.0; 8];
         for s in &r.subs {
-            let (i, v) = sheet(m, s.stat, s.value);
+            let (i, v) = effect_points(m, s.stat, s.value);
             subs[i] += v;
         }
         got += score_gain(m, &subs, weights);
-        let main = sheet(m, r.main.stat, 0.0).0;
+        let main = effect_points(m, r.main.stat, 0.0).0;
         let mut w: Vec<f64> = Sheet::ALL
             .into_iter()
             .filter(|&f| f != main)
@@ -319,6 +308,12 @@ pub fn efficiency(m: &Monster, runes: &[&Rune], weights: &Stats) -> f64 {
 /// reste 170.
 pub fn ceil_speed(x: f64) -> f64 {
     (x - 1e-9).ceil()
+}
+
+/// Vitesse de combat d'une fiche : `ceil(SPD de fiche + base × bonus / 100)`, où `bonus_pct` est
+/// le bonus du compte plus le lead.
+pub fn combat_speed(m: &Monster, sheet: &Stats, bonus_pct: f64) -> f64 {
+    ceil_speed(sheet[Sheet::Spd] + m.base[Sheet::Spd] * bonus_pct / 100.0)
 }
 
 /// Ticks pour remplir la barre, sur une vitesse de combat (déjà arrondie).

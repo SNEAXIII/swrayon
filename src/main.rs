@@ -14,6 +14,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("bestiary" | "bestiaire") => bestiary_command(),
+        Some("dungeons") => swrayon::refresh_bundled_dungeons("assets/dungeons.json").map(|d| {
+            println!(
+                "{} dungeon floors written to assets/dungeons.json",
+                d.0.len()
+            );
+        }),
         Some("run") => run(&args[1..], false),
         Some("current" | "actuel") => run(&args[1..], true),
         _ => Err(USAGE.to_string()),
@@ -25,17 +31,16 @@ fn main() {
 }
 
 fn bestiary_command() -> Result<(), String> {
-    let (bestiary, skills, dungeons) = swrayon::download_caches("data")?;
+    let (bestiary, skills) = swrayon::download_caches("data")?;
     println!(
-        "{} monsters, {} skills and {} dungeon floors written to data/",
+        "{} monsters and {} skills written to data/",
         bestiary.0.len(),
-        skills.0.len(),
-        dungeons.0.len()
+        skills.0.len()
     );
     Ok(())
 }
 
-/// `run` cherche les builds ; `actuel` (`current`) évalue les runes en place, sans recherche.
+/// `run` cherche les builds ; `current` évalue les runes en place, sans recherche.
 fn run(args: &[String], current: bool) -> Result<(), String> {
     let start = Instant::now();
     let debug = args.iter().any(|a| a == "--debug");
@@ -46,21 +51,21 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
         _ => return Err(USAGE.to_string()),
     };
     let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current);
-    let (report, assignments, out, warnings) = if current {
+    let done = if current {
         compute()?
     } else {
         with_progress(start, compute)?
     };
-    for w in &warnings {
+    for w in &done.warnings {
         println!("Warning: {w}");
     }
-    print!("{}", report::render(&report));
+    print!("{}", report::render(&done.report));
     if debug {
-        eprint!("{}", debug_text(&assignments, &report));
+        eprint!("{}", debug_text(&done.assignments, &done.report));
     }
     println!(
         "Result written to {} — computed in {:.2} s",
-        out.display(),
+        done.path.display(),
         start.elapsed().as_secs_f64()
     );
     Ok(())

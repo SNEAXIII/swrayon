@@ -65,12 +65,23 @@ fn missing_cache_says_what_to_run() {
     assert!(err.contains("swrayon bestiary"), "{err}");
 }
 
-/// Sur le cache réel `data/donjons.json`, après `swrayon bestiaire`.
+/// Les étages figés dans le code : Cairos d'après SWARFARM, et le Rift Raid R5 écrit à la main.
 #[test]
-#[ignore]
-fn real_cache_gb12() {
-    let d = Dungeons::load("data/donjons.json").unwrap();
+fn bundled_floors() {
+    let d = Dungeons::bundled();
+    let r5 = d.floor("Rift Raid R5").unwrap().summary().unwrap();
+    assert_eq!(
+        (
+            r5.boss.hp,
+            r5.boss.def,
+            r5.boss.spd,
+            r5.boss.res,
+            r5.max_res
+        ),
+        (832_185, 2_670, 192, 30, 30)
+    );
     let s = d.floor("Giant's Keep B12").unwrap().summary().unwrap();
+    assert_eq!(s.max_res, 70);
     assert_eq!(s.fastest_trash, Some(169));
     assert_eq!(s.mini_boss.unwrap().name, "Kuhn");
     assert_eq!(

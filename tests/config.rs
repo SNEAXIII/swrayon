@@ -490,3 +490,177 @@ target = { hp = 1000 }
     let b: config::CriteriaFile = toml::from_str(english).unwrap();
     assert_eq!(a, b);
 }
+
+/// En raid, les leads de toutes les équipes `raid` s'appliquent à tous leurs membres ; sans
+/// donjon, `cap_crit` vise 100 % moins le lead CR (cible neutre).
+#[test]
+fn raid_leads_apply_to_every_raid_team() {
+    let lead = |amount: f64, area: &str, element: Option<&str>| Lead {
+        stat: "Critical Rate".into(),
+        amount,
+        area: area.into(),
+        element: element.map(Into::into),
+    };
+    let bestiary = Bestiary(vec![
+        Entry {
+            com2us_id: 90003,
+            name: "Shamann".into(),
+            element: "Fire".into(),
+            lead: Some(lead(19.0, "General", None)),
+            image_filename: String::new(),
+        },
+        Entry {
+            com2us_id: 90004,
+            name: "Gourd".into(),
+            element: "Fire".into(),
+            lead: Some(lead(23.0, "Element", Some("Fire"))),
+            image_filename: String::new(),
+        },
+    ]);
+    let cr = |content: &str| {
+        let text = format!(
+            "[[monster]]
+name = \"Shamann\"
+priority = 1
+cap_crit = true
+[[monster]]
+name = \"Gourd\"
+priority = 2
+cap_crit = true
+[[team]]
+name = \"a\"
+content = \"{content}\"
+lead = \"Shamann\"
+members = [\"Shamann\"]
+[[team]]
+name = \"b\"
+content = \"{content}\"
+lead = \"Gourd\"
+members = [\"Gourd\"]
+"
+        );
+        let raw: config::CriteriaFile = toml::from_str(&text).unwrap();
+        let config = config::resolve(&raw, &derived_account(), &bestiary, None, None).unwrap();
+        config
+            .targets
+            .iter()
+            .map(|t| t.criteria.min[Sheet::Cr])
+            .collect::<Vec<_>>()
+    };
+    // Raid : 19 + 23 (les deux sont Feu) pour chacun.
+    assert_eq!(cr("raid"), [Some(58.0), Some(58.0)]);
+    // Hors raid : chacun son lead.
+    assert_eq!(cr("general"), [Some(81.0), Some(77.0)]);
+}
+
+/// `atk_buff` multiplie l'ATK totale de combat des membres par 1,5 : la part ATK du S2 de Shamann
+/// grossit face aux PV du boss, donc le poids DMG penche un peu plus vers ATK.
+#[test]
+fn atk_buff_adds_half_base_atk_in_combat() {
+    let team = |buff: &str| {
+        format!(
+            "{SHAMANN_DMG}[[team]]
+name = \"gb\"
+content = \"dungeon\"
+members = [\"Shamann\"]
+dungeon = \"Giant's Keep B12\"
+{buff}"
+        )
+    };
+    let plain = resolve_derived(&team("")).unwrap();
+    let buffed = resolve_derived(&team("atk_buff = true\n")).unwrap();
+    let (p, b) = (&plain.targets[0].criteria, &buffed.targets[0].criteria);
+    assert!(b.derived.atk_buff && !p.derived.atk_buff);
+    assert_eq!(b.derived.combat_pct, p.derived.combat_pct);
+    assert!(b.derived.without[0] > p.derived.without[0]);
+    assert!(
+        b.weights[Sheet::Atk] > p.weights[Sheet::Atk],
+        "{:?} {:?}",
+        p.weights,
+        b.weights
+    );
+}
+
+/// Les sets Fight imposés aux membres donnent +8 % d'ATK de base par set à toute l'équipe (pas aux
+/// autres équipes, même en raid) ; avec plusieurs combinaisons, celle qui en a le moins.
+#[test]
+fn required_fight_sets_boost_the_team_atk() {
+    let text = |gourd_sets: &str, content: &str| {
+        format!(
+            "[[monster]]
+name = \"Shamann\"
+priority = 1
+weights = {{ ATK = 1 }}
+[[monster]]
+name = \"Gourd\"
+priority = 2
+sets = {gourd_sets}
+weights = {{ SPD = 1 }}
+[[team]]
+name = \"a\"
+content = \"{content}\"
+members = [\"Shamann\", \"Gourd\"]
+"
+        )
+    };
+    let atk_pct = |toml: String| {
+        let c = resolve_derived(&toml).unwrap();
+        c.targets
+            .iter()
+            .map(|t| t.criteria.derived.combat_pct[1])
+            .collect::<Vec<_>>()
+    };
+    let none = atk_pct(text("[]", "dungeon"));
+    let two = atk_pct(text("[[\"Fight\", \"Fight\", \"Will\"]]", "dungeon"));
+    assert_eq!(two, [none[0] + 16.0, none[1] + 16.0]);
+    // Deux combinaisons : la moins riche en Fight (1).
+    let one = atk_pct(text(
+        "[[\"Fight\", \"Fight\", \"Will\"], [\"Fight\", \"Rage\"]]",
+        "dungeon",
+    ));
+    assert_eq!(one, [none[0] + 8.0, none[1] + 8.0]);
+}
+
+/// `after_boss` : vitesse de combat au plus SPD du boss − 1 ; en raid, pas d'ennemi simulé (pas de
+/// cut à éviter).
+#[test]
+fn after_boss_caps_speed_and_raid_simulates_no_enemy() {
+    let text = |content: &str| {
+        format!(
+            "{SHAMANN_DMG}[[team]]
+name = \"gb\"
+content = \"{content}\"
+members = [\"Shamann\"]
+dungeon = \"Giant's Keep B12\"
+after_boss = true
+"
+        )
+    };
+    let dungeon = resolve_derived(&text("dungeon")).unwrap();
+    // Boss GB12 à 90 : au plus 89 en vitesse de combat.
+    assert_eq!(dungeon.targets[0].criteria.max[Sheet::Spd], Some(89.0));
+    assert_eq!(dungeon.teams[0].enemies, [169, 164, 90]);
+    let raid = resolve_derived(&text("raid")).unwrap();
+    assert_eq!(raid.targets[0].criteria.max[Sheet::Spd], Some(89.0));
+    assert!(raid.teams[0].enemies.is_empty());
+}
+
+/// Une SPD de fiche exacte (min = max) reste atteignable : le bonus fractionnaire (15,5 sur une
+/// base 100) arrondit le maximum vers le haut, comme la vitesse de combat.
+#[test]
+fn exact_sheet_speed_does_not_cross() {
+    let text = "speed_bonus = 15.5
+[[monster]]
+name = \"Shamann\"
+priority = 1
+min = { SPD = 121 }
+max = { SPD = 121 }
+";
+    let config = resolve_derived(text).unwrap();
+    let c = &config.targets[0].criteria;
+    // Fiche 121 → 136,5 → vitesse de combat 137.
+    assert_eq!(
+        (c.min[Sheet::Spd], c.max[Sheet::Spd]),
+        (Some(136.5), Some(137.0))
+    );
+}

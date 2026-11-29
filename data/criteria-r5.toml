@@ -1,0 +1,295 @@
+min_upgrade = 0
+speed_bonus = 15.0
+mode = "priority"
+
+[[monster]]
+name = "Baleygr"
+priority = 1
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+SPD = 133.0
+
+[monster.max]
+SPD = 142.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Verdehile"
+priority = 2
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Raoq"
+priority = 3
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Talia"
+priority = 4
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Kahli"
+priority = 5
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Naomi"
+priority = 6
+phenotype = "nuker"
+sets = [["Rage"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Hwa"
+priority = 7
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Federica"
+priority = 8
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Fran"
+priority = 9
+cap_crit = true
+sets = [["Fight", "Fight", "Will"]]
+slot2 = ["ATK%", "DEF%", "SPD"]
+slot4 = ["ATK%", "DEF%"]
+slot6 = ["ATK%", "DEF%"]
+
+[monster.min]
+DEF = 1200.0
+EHP = 100000.0
+
+[monster.weights]
+ATK = 3.0
+HP = 2.0
+SPD = 1.0
+
+[[monster]]
+name = "Homunculus(Attack)"
+priority = 10
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Sabrina"
+unit_id = 11006398237
+priority = 11
+phenotype = "nuker"
+cap_acc = true
+cap_crit = true
+sets = [["Rage", "Will"], ["Fatal", "Will"]]
+
+[monster.min]
+EHP = 80000.0
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Colleen"
+priority = 12
+cap_crit = true
+sets = [["Fight", "Fight", "Will"]]
+slot2 = ["SPD"]
+
+[monster.min]
+DEF = 800.0
+HP = 13000.0
+SPD = 155.0
+
+[monster.max]
+DEF = 900.0
+HP = 15000.0
+SPD = 175.0
+
+[monster.weights]
+DEF = 1.0
+HP = 1.0
+SPD = 2.0
+
+[[monster]]
+name = "Janssen"
+priority = 13
+cap_crit = true
+sets = [["Fight", "Fight", "Fight"]]
+slot2 = ["DEF%"]
+slot4 = ["DEF%"]
+slot6 = ["DEF%"]
+
+[monster.min]
+DEF = 1200.0
+EHP = 100000.0
+SPD = 119.0
+
+[monster.max]
+SPD = 119.0
+
+[monster.weights]
+DEF = 2.0
+HP = 1.0
+SPD = 1.0
+
+[[monster]]
+name = "Loren"
+unit_id = 14326542204
+priority = 14
+cap_acc = true
+sets = [["Fight", "Fight", "Will"]]
+slot2 = ["HP%"]
+slot4 = ["CR", "CD"]
+slot6 = ["DEF%"]
+
+[monster.min]
+EHP = 80000.0
+SPD = 143.0
+
+[monster.max]
+SPD = 143.0
+
+[monster.weights]
+DEF = 1.0
+DMG = 2.0
+HP = 1.0
+SPD = 1.0
+
+[[monster]]
+name = "Icaru"
+unit_id = 11069788945
+priority = 15
+cap_acc = true
+sets = [["Guard", "Energy"]]
+slot2 = ["DEF%"]
+slot4 = ["DEF%"]
+slot6 = ["DEF%"]
+
+[monster.min]
+DEF = 3117.0
+EHP = 100000.0
+
+[monster.weights]
+DEF = 3.0
+HP = 2.0
+SPD = 1.0
+
+[[monster]]
+name = "Fria"
+priority = 16
+phenotype = "trash"
+sets = [["Fight", "Fight", "Will"]]
+
+[[monster]]
+name = "Dagora"
+priority = 17
+phenotype = "trash"
+sets = [["Fight", "Fight", "Will"]]
+
+[monster.min]
+SPD = 129.0
+
+[monster.max]
+SPD = 129.0
+
+[[monster]]
+name = "Ifrit"
+unit_id = 21463821504
+priority = 18
+phenotype = "trash"
+sets = [["Fight", "Fight", "Fight"]]
+
+[[team]]
+name = "gauche"
+content = "raid"
+dungeon = "Rift Raid R5"
+lead = "Kahli"
+members = ["Fria", "Icaru", "Raoq", "Naomi", "Kahli", "Verdehile"]
+speed_tune = ["Kahli >= Raoq + 1", "Raoq >= Icaru + 1", "Icaru >= Naomi + 1", "Naomi >= Verdehile + 1"]
+after_boss = true
+
+[[team]]
+name = "milieu"
+content = "raid"
+dungeon = "Rift Raid R5"
+lead = "Dagora"
+members = ["Colleen", "Dagora", "Janssen", "Ifrit", "Loren", "Baleygr"]
+speed_tune = ["Colleen >= Loren", "Loren >= Baleygr", "Baleygr >= Dagora", "Dagora >= Janssen"]
+boosts = ["Janssen -> all"]
+after_boss = true
+
+[[team]]
+name = "droite"
+content = "raid"
+dungeon = "Rift Raid R5"
+lead = "Hwa"
+members = ["Fran", "Homunculus(Attack)", "Sabrina", "Hwa", "Talia", "Federica"]
+speed_tune = ["Fran >= Sabrina + 1", "Sabrina >= Hwa + 1", "Hwa >= Talia + 1", "Talia >= Federica + 1", "Federica >= Homunculus(Attack) + 1"]
+after_boss = true

@@ -1,10 +1,10 @@
 use swrayon::assign;
 use swrayon::export::{Effect, Monster, Rune, Stat, Sub};
-use swrayon::search::Criteria;
+use swrayon::search::BuildCriteria;
 use swrayon::stats::{self, Sheet};
 
-fn bonus(spd_bonus_pct: f64) -> Criteria {
-    Criteria {
+fn bonus(spd_bonus_pct: f64) -> BuildCriteria {
+    BuildCriteria {
         spd_bonus_pct,
         ..Default::default()
     }
@@ -159,23 +159,22 @@ fn score_and_efficiency() {
 #[test]
 fn intangible_completes_one_set() {
     let m = monster();
-    let cd = stats::stats_from_names([("CD", 1.0)]).unwrap();
-    let score = |s: &stats::Stats| stats::score_gain(&m, s, &cd);
-    // 3 Rage + 1 Intangible + 2 Will : l'Intangible complète le Rage 4.
+    // 3 Rage + 1 Intangible + 2 Will : Rage est le seul set cassé, l'Intangible le complète.
     let mut runes = build(5);
     runes[3].set_id = stats::INTANGIBLE;
     let refs: Vec<&Rune> = runes.iter().collect();
-    let joker = stats::best_joker(&m, &refs, &[], score);
+    let joker = stats::intangible_set(&refs);
     assert_eq!(joker, Some(5));
     assert_eq!(stats::active_sets(&refs, joker), vec![5, 15]);
     assert_eq!(stats::sheet_stats(&m, &refs, joker)[Sheet::Cd], 50.0 + 40.0);
-    // Une combinaison demandée l'emporte sur le score : avec 1 Will et 1 Energy, l'Intangible
-    // complète le Will si les critères le veulent.
+    // Comme en jeu : 3 Rage + 1 Intangible + 1 Energy + 1 Blade, trois sets cassés, l'Intangible
+    // ne compte pour aucun. Plus de Rage, plus de paire.
     let mut mixed = runes.clone();
-    mixed[5].set_id = 1;
+    mixed[4].set_id = 1;
+    mixed[5].set_id = 4;
     let mixed: Vec<&Rune> = mixed.iter().collect();
-    assert_eq!(stats::best_joker(&m, &mixed, &[], score), Some(5));
-    assert_eq!(stats::best_joker(&m, &mixed, &[vec![15]], score), Some(15));
+    assert_eq!(stats::intangible_set(&mixed), None);
+    assert!(stats::active_sets(&mixed, None).is_empty());
 
     // Un deuxième Intangible ne compte pas : 2 Rage + 2 Intangible ne font pas un Rage 4.
     runes[2].set_id = stats::INTANGIBLE;
@@ -186,7 +185,7 @@ fn intangible_completes_one_set() {
     let mut runes = build(3);
     runes[3].set_id = stats::INTANGIBLE;
     let refs: Vec<&Rune> = runes.iter().collect();
-    let c = Criteria {
+    let c = BuildCriteria {
         weights: stats::stats_from_names([("SPD", 1.0)]).unwrap(),
         ..bonus(24.0)
     };

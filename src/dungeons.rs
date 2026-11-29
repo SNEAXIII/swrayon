@@ -110,6 +110,14 @@ struct ApiEnemy {
 }
 
 impl Dungeons {
+    /// Les étages figés dans `assets/dungeons.json`, versionnés avec le code : les donjons de
+    /// Cairos tirés de SWARFARM (`swrayon dungeons` les régénère) et les étages écrits à la main
+    /// que SWARFARM n'a pas (Rift Raid R5 : RES du boss 30).
+    pub fn bundled() -> Self {
+        serde_json::from_str(include_str!("../assets/dungeons.json"))
+            .expect("assets/dungeons.json est valide")
+    }
+
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
         load_json(path, "Dungeon cache")
     }

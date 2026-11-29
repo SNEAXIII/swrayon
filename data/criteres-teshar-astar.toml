@@ -1,140 +1,140 @@
-seuil_amelioration = 9
-bonus_vitesse = 15.0
-mode = "priorite"
+min_upgrade = 9
+speed_bonus = 15.0
+mode = "priority"
 
-[[monstre]]
-nom = "Teshar"
-priorite = 1
+[[monster]]
+name = "Teshar"
+priority = 1
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage", "Blade"], ["Fatal", "Blade"]]
 
-[monstre.min]
+[monster.min]
 EHP = 55000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 SPD = 1.0
 
-[[monstre]]
-nom = "Astar"
-priorite = 2
+[[monster]]
+name = "Astar"
+priority = 2
 phenotype = "nuker"
 cap_crit = true
 sets = [["Vampire"]]
 
-[monstre.min]
-EHP = 80000.0
+[monster.min]
+EHP = 10000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 
-[[monstre]]
-nom = "Luna"
-priorite = 3
+[[monster]]
+name = "Luna"
+priority = 3
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
 
-[monstre.min]
+[monster.min]
 EHP = 70000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 SPD = 1.0
 
-[[monstre]]
-nom = "Abigail"
-priorite = 4
+[[monster]]
+name = "Abigail"
+priority = 4
 phenotype = "swift_nuker"
 cap_acc = true
 cap_crit = true
 sets = [["Violent"]]
 
-[monstre.min]
+[monster.min]
 EHP = 75000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 SPD = 1.0
 
-[[monstre]]
-nom = "Homunculus(Attack)"
-priorite = 5
+[[monster]]
+name = "Homunculus(Attack)"
+priority = 5
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
 
-[monstre.min]
+[monster.min]
 EHP = 70000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 
-[[monstre]]
-nom = "Raoq"
-priorite = 6
+[[monster]]
+name = "Raoq"
+priority = 6
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
 
-[monstre.min]
-EHP = 75000.0
+[monster.min]
+EHP = 80000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 
-[[monstre]]
-nom = "Prilea"
-priorite = 7
+[[monster]]
+name = "Prilea"
+priority = 7
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"], ["Fatal"]]
 
-[monstre.min]
+[monster.min]
 EHP = 50000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 SPD = 1.0
 
-[[monstre]]
-nom = "Shamann"
-priorite = 8
+[[monster]]
+name = "Shamann"
+priority = 8
 phenotype = "nuker"
 cap_crit = true
 sets = [["Rage"]]
 
-[monstre.min]
+[monster.min]
 EHP = 120000.0
 
-[monstre.poids]
+[monster.weights]
 DMG = 3.0
 
-[[monstre]]
-nom = "Teon"
-priorite = 9
+[[monster]]
+name = "Teon"
+priority = 9
 phenotype = "trash_speed"
 
-[[monstre]]
-nom = "Icaru"
+[[monster]]
+name = "Icaru"
 unit_id = 11055924746
-priorite = 10
-runage = "garder"
+priority = 10
+rune_mode = "keep"
 
-[[equipe]]
-nom = "gb12"
-contenu = "dungeon"
-donjon = "Giant's Keep B12"
+[[team]]
+name = "gb12"
+content = "dungeon"
+dungeon = "Giant's Keep B12"
 lead = "Teshar"
-membres = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
+members = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
 speed_tune = ["Prilea >= Teshar + 1", "Teshar >= Teon + 1", "Teon >= Luna + 1", "Luna >= Homunculus(Attack) + 1", "Prilea >= 174", "Teshar >= 173", "Teon >= 172", "Luna >= 171", "Homunculus(Attack) >= 170"]
 boosts = ["Teon -> Teshar", "Luna -> Luna"]
 
-[[equipe]]
-nom = "necro"
-contenu = "dungeon"
-donjon = "Necropolis B12"
+[[team]]
+name = "necro"
+content = "dungeon"
+dungeon = "Necropolis B12"
 lead = "Abigail"
-membres = ["Abigail", "Icaru", "Raoq", "Astar", "Shamann"]
+members = ["Abigail", "Icaru", "Raoq", "Astar", "Shamann"]
 speed_tune = ["Abigail >= Icaru", "Icaru >= Raoq", "Raoq >= Astar", "Astar >= Shamann", "Shamann >= 171"]

@@ -1,0 +1,1315 @@
+[
+ {
+  "name": "Necropolis B12",
+  "waves": [
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 15255,
+     "def": 1316,
+     "spd": 109,
+     "res": 60,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 18945,
+     "def": 1981,
+     "spd": 118,
+     "res": 60,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 18945,
+     "def": 1981,
+     "spd": 118,
+     "res": 60,
+     "element": "Dark"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 15255,
+     "def": 1316,
+     "spd": 109,
+     "res": 60,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Golem",
+     "hp": 30285,
+     "def": 1981,
+     "spd": 169,
+     "res": 70,
+     "element": "Dark"
+    },
+    {
+     "name": "Grego",
+     "hp": 82620,
+     "def": 1684,
+     "spd": 164,
+     "res": 70,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 30285,
+     "def": 1981,
+     "spd": 169,
+     "res": 70,
+     "element": "Dark"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 15270,
+     "def": 1320,
+     "spd": 109,
+     "res": 60,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 19005,
+     "def": 1981,
+     "spd": 118,
+     "res": 60,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 19005,
+     "def": 1981,
+     "spd": 118,
+     "res": 60,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 19005,
+     "def": 1981,
+     "spd": 118,
+     "res": 60,
+     "element": "Dark"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 15270,
+     "def": 1320,
+     "spd": 109,
+     "res": 60,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Ancient Lich King",
+     "hp": 189615,
+     "def": 1449,
+     "spd": 109,
+     "res": 69,
+     "element": "Dark"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Giant's Keep B12",
+  "waves": [
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 23670,
+     "def": 857,
+     "spd": 108,
+     "res": 60,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 26235,
+     "def": 1590,
+     "spd": 119,
+     "res": 60,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 26235,
+     "def": 1590,
+     "spd": 119,
+     "res": 60,
+     "element": "Water"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 23670,
+     "def": 857,
+     "spd": 108,
+     "res": 60,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Golem",
+     "hp": 31365,
+     "def": 1912,
+     "spd": 169,
+     "res": 70,
+     "element": "Water"
+    },
+    {
+     "name": "Kuhn",
+     "hp": 94305,
+     "def": 2549,
+     "spd": 164,
+     "res": 69,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 31365,
+     "def": 1912,
+     "spd": 169,
+     "res": 70,
+     "element": "Water"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 23730,
+     "def": 864,
+     "spd": 108,
+     "res": 60,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 26190,
+     "def": 1599,
+     "spd": 119,
+     "res": 58,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 26190,
+     "def": 1599,
+     "spd": 119,
+     "res": 58,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 26190,
+     "def": 1599,
+     "spd": 119,
+     "res": 58,
+     "element": "Water"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 23730,
+     "def": 864,
+     "spd": 108,
+     "res": 60,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Ancient Giant",
+     "hp": 238620,
+     "def": 2208,
+     "spd": 90,
+     "res": 69,
+     "element": "Water"
+    },
+    {
+     "name": "Tower",
+     "hp": 526305,
+     "def": 1743,
+     "spd": 90,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Tower",
+     "hp": 263385,
+     "def": 1743,
+     "spd": 121,
+     "res": 70,
+     "element": "Pure"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Dragon's Lair B12",
+  "waves": [
+   [
+    {
+     "name": "Small Crystal",
+     "hp": 20550,
+     "def": 1576,
+     "spd": 109,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 28350,
+     "def": 1722,
+     "spd": 118,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 28350,
+     "def": 1722,
+     "spd": 118,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 20550,
+     "def": 1576,
+     "spd": 109,
+     "res": 70,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 34020,
+     "def": 2076,
+     "spd": 169,
+     "res": 80,
+     "element": "Pure"
+    },
+    {
+     "name": "Zaiross",
+     "hp": 119520,
+     "def": 3045,
+     "spd": 163,
+     "res": 79,
+     "element": "Fire"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 34020,
+     "def": 2076,
+     "spd": 169,
+     "res": 80,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Small Crystal",
+     "hp": 20595,
+     "def": 1590,
+     "spd": 109,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 28455,
+     "def": 1737,
+     "spd": 118,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 28455,
+     "def": 1737,
+     "spd": 118,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 28455,
+     "def": 1737,
+     "spd": 118,
+     "res": 70,
+     "element": "Pure"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 20595,
+     "def": 1590,
+     "spd": 109,
+     "res": 70,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Legendary Dragon",
+     "hp": 265545,
+     "def": 3605,
+     "spd": 163,
+     "res": 80,
+     "element": "Fire"
+    },
+    {
+     "name": "Tower",
+     "hp": 132615,
+     "def": 1434,
+     "spd": 163,
+     "res": 79,
+     "element": "Pure"
+    },
+    {
+     "name": "Tower",
+     "hp": 468675,
+     "def": 1434,
+     "spd": 121,
+     "res": 79,
+     "element": "Pure"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Steel Fortress B10",
+  "waves": [
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 15705,
+     "def": 1307,
+     "spd": 140,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 21615,
+     "def": 1426,
+     "spd": 135,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 21615,
+     "def": 1426,
+     "spd": 135,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 15705,
+     "def": 1307,
+     "spd": 140,
+     "res": 34,
+     "element": "Wind"
+    }
+   ],
+   [
+    {
+     "name": "Tower",
+     "hp": 92550,
+     "def": 1714,
+     "spd": 143,
+     "res": 40,
+     "element": "Wind"
+    },
+    {
+     "name": "Ancient Intercessor",
+     "hp": 90990,
+     "def": 2147,
+     "spd": 145,
+     "res": 39,
+     "element": "Wind"
+    },
+    {
+     "name": "Tower",
+     "hp": 92550,
+     "def": 1714,
+     "spd": 100,
+     "res": 40,
+     "element": "Wind"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 15675,
+     "def": 1309,
+     "spd": 140,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 21645,
+     "def": 1425,
+     "spd": 135,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 21645,
+     "def": 1425,
+     "spd": 135,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 21645,
+     "def": 1425,
+     "spd": 135,
+     "res": 34,
+     "element": "Wind"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 15675,
+     "def": 1309,
+     "spd": 140,
+     "res": 34,
+     "element": "Wind"
+    }
+   ],
+   [
+    {
+     "name": "Tower",
+     "hp": 92550,
+     "def": 1714,
+     "spd": 143,
+     "res": 40,
+     "element": "Wind"
+    },
+    {
+     "name": "Ancient Tormentor",
+     "hp": 182040,
+     "def": 2529,
+     "spd": 150,
+     "res": 39,
+     "element": "Wind"
+    },
+    {
+     "name": "Tower",
+     "hp": 92550,
+     "def": 1714,
+     "spd": 100,
+     "res": 40,
+     "element": "Wind"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Punisher's Crypt B10",
+  "waves": [
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 17415,
+     "def": 1250,
+     "spd": 155,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24045,
+     "def": 1402,
+     "spd": 160,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24045,
+     "def": 1402,
+     "spd": 160,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 17415,
+     "def": 1250,
+     "spd": 155,
+     "res": 49,
+     "element": "Light"
+    }
+   ],
+   [
+    {
+     "name": "Tower",
+     "hp": 87315,
+     "def": 1648,
+     "spd": 162,
+     "res": 30,
+     "element": "Light"
+    },
+    {
+     "name": "Ancient Intercessor",
+     "hp": 101115,
+     "def": 1874,
+     "spd": 170,
+     "res": 54,
+     "element": "Light"
+    },
+    {
+     "name": "Tower",
+     "hp": 87315,
+     "def": 1648,
+     "spd": 164,
+     "res": 30,
+     "element": "Light"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 17370,
+     "def": 1252,
+     "spd": 155,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24060,
+     "def": 1400,
+     "spd": 160,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24060,
+     "def": 1400,
+     "spd": 160,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24060,
+     "def": 1400,
+     "spd": 160,
+     "res": 49,
+     "element": "Light"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 17370,
+     "def": 1252,
+     "spd": 155,
+     "res": 49,
+     "element": "Light"
+    }
+   ],
+   [
+    {
+     "name": "Tower",
+     "hp": 87315,
+     "def": 1648,
+     "spd": 162,
+     "res": 30,
+     "element": "Light"
+    },
+    {
+     "name": "Ancient Punisher",
+     "hp": 181950,
+     "def": 2338,
+     "spd": 175,
+     "res": 39,
+     "element": "Light"
+    },
+    {
+     "name": "Tower",
+     "hp": 87315,
+     "def": 1648,
+     "spd": 164,
+     "res": 30,
+     "element": "Light"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Giant's Keep (Abyss) B2",
+  "waves": [
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 32130,
+     "def": 726,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 35610,
+     "def": 1224,
+     "spd": 119,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 35610,
+     "def": 1224,
+     "spd": 119,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 32130,
+     "def": 726,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Golem",
+     "hp": 42570,
+     "def": 1619,
+     "spd": 169,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Kuhn",
+     "hp": 147195,
+     "def": 2159,
+     "spd": 164,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 42570,
+     "def": 1619,
+     "spd": 169,
+     "res": 50,
+     "element": "Water"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 32205,
+     "def": 732,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 35550,
+     "def": 1231,
+     "spd": 119,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 35550,
+     "def": 1231,
+     "spd": 119,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Golem",
+     "hp": 35550,
+     "def": 1231,
+     "spd": 119,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 32205,
+     "def": 732,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Abyssal Ancient Giant",
+     "hp": 359850,
+     "def": 1870,
+     "spd": 90,
+     "res": 50,
+     "element": "Water"
+    },
+    {
+     "name": "Tower",
+     "hp": 684195,
+     "def": 2109,
+     "spd": 90,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Tower",
+     "hp": 342405,
+     "def": 2109,
+     "spd": 121,
+     "res": 50,
+     "element": "Pure"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Dragon's Lair (Abyss) B2",
+  "waves": [
+   [
+    {
+     "name": "Small Crystal",
+     "hp": 24675,
+     "def": 1214,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 34035,
+     "def": 1326,
+     "spd": 118,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 34035,
+     "def": 1326,
+     "spd": 118,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24675,
+     "def": 1214,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Medium Crystal",
+     "hp": 40845,
+     "def": 1599,
+     "spd": 169,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Zaiross",
+     "hp": 143490,
+     "def": 2345,
+     "spd": 163,
+     "res": 30,
+     "element": "Fire"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 40845,
+     "def": 1599,
+     "spd": 169,
+     "res": 30,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Small Crystal",
+     "hp": 24720,
+     "def": 1224,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 34170,
+     "def": 1337,
+     "spd": 118,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 34170,
+     "def": 1337,
+     "spd": 118,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Medium Crystal",
+     "hp": 34170,
+     "def": 1337,
+     "spd": 118,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 24720,
+     "def": 1224,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Abyssal Legendary Dragon",
+     "hp": 318810,
+     "def": 2776,
+     "spd": 163,
+     "res": 80,
+     "element": "Fire"
+    },
+    {
+     "name": "Tower",
+     "hp": 152505,
+     "def": 1577,
+     "spd": 163,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Tower",
+     "hp": 538980,
+     "def": 1577,
+     "spd": 121,
+     "res": 30,
+     "element": "Pure"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Spiritual Realm B10",
+  "waves": [
+   [
+    {
+     "name": "Small Crystal",
+     "hp": 23670,
+     "def": 857,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 26235,
+     "def": 1590,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 26235,
+     "def": 1590,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 23670,
+     "def": 857,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Golem",
+     "hp": 31365,
+     "def": 1912,
+     "spd": 169,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Moria",
+     "hp": 94305,
+     "def": 2549,
+     "spd": 164,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 31365,
+     "def": 1912,
+     "spd": 169,
+     "res": 50,
+     "element": "Wind"
+    }
+   ],
+   [
+    {
+     "name": "Small Crystal",
+     "hp": 23730,
+     "def": 864,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 26190,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 26190,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 26190,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Small Crystal",
+     "hp": 23730,
+     "def": 864,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Ancient Spirit",
+     "hp": 219000,
+     "def": 1980,
+     "spd": 150,
+     "res": 15,
+     "element": "Wind"
+    },
+    {
+     "name": "Tower",
+     "hp": 265500,
+     "def": 1700,
+     "spd": 177,
+     "res": 15,
+     "element": "Pure"
+    },
+    {
+     "name": "Tower",
+     "hp": 265500,
+     "def": 1700,
+     "spd": 98,
+     "res": 15,
+     "element": "Pure"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Necropolis (Abyss) B2",
+  "waves": [
+   [
+    {
+     "name": "가드_보라(중)_심연층",
+     "hp": 19065,
+     "def": 1448,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 23685,
+     "def": 2179,
+     "spd": 118,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 23685,
+     "def": 2179,
+     "spd": 118,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "가드_보라(중)_심연층",
+     "hp": 19065,
+     "def": 1448,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Golem",
+     "hp": 37860,
+     "def": 2179,
+     "spd": 169,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "Grego",
+     "hp": 88350,
+     "def": 1684,
+     "spd": 164,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 37860,
+     "def": 2179,
+     "spd": 169,
+     "res": 30,
+     "element": "Dark"
+    }
+   ],
+   [
+    {
+     "name": "가드_보라(중)_심연층",
+     "hp": 19095,
+     "def": 1452,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 23760,
+     "def": 2179,
+     "spd": 118,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 23760,
+     "def": 2179,
+     "spd": 118,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "Golem",
+     "hp": 23760,
+     "def": 2179,
+     "spd": 118,
+     "res": 30,
+     "element": "Dark"
+    },
+    {
+     "name": "가드_보라(중)_심연층",
+     "hp": 19095,
+     "def": 1452,
+     "spd": 109,
+     "res": 30,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Abyssal Ancient Lich King",
+     "hp": 172920,
+     "def": 1328,
+     "spd": 109,
+     "res": 50,
+     "element": "Dark"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Spiritual Realm (Abyss) B2",
+  "waves": [
+   [
+    {
+     "name": "가드_정령(중)_심연층",
+     "hp": 26040,
+     "def": 857,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 28860,
+     "def": 1590,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 28860,
+     "def": 1590,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "가드_정령(중)_심연층",
+     "hp": 26040,
+     "def": 857,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Golem",
+     "hp": 34500,
+     "def": 1912,
+     "spd": 169,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Moria",
+     "hp": 103740,
+     "def": 2549,
+     "spd": 164,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 34500,
+     "def": 1912,
+     "spd": 169,
+     "res": 50,
+     "element": "Wind"
+    }
+   ],
+   [
+    {
+     "name": "가드_정령(중)_심연층",
+     "hp": 26100,
+     "def": 864,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    },
+    {
+     "name": "Golem",
+     "hp": 28815,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 28815,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "Golem",
+     "hp": 28815,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "element": "Wind"
+    },
+    {
+     "name": "가드_정령(중)_심연층",
+     "hp": 26100,
+     "def": 864,
+     "spd": 108,
+     "res": 50,
+     "element": "Pure"
+    }
+   ],
+   [
+    {
+     "name": "Abyssal Ancient Spirit",
+     "hp": 240900,
+     "def": 1980,
+     "spd": 150,
+     "res": 15,
+     "element": "Wind"
+    },
+    {
+     "name": "타워(정령) - 1_심연층",
+     "hp": 292050,
+     "def": 1700,
+     "spd": 177,
+     "res": 15,
+     "element": "Pure"
+    },
+    {
+     "name": "타워(정령) - 2_심연층",
+     "hp": 292050,
+     "def": 1700,
+     "spd": 98,
+     "res": 15,
+     "element": "Pure"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Rift Raid R5",
+  "waves": [
+   [
+    {
+     "name": "Rift Raid boss",
+     "hp": 832185,
+     "def": 2670,
+     "spd": 192,
+     "res": 30,
+     "element": "Pure"
+    }
+   ]
+  ]
+ }
+]
