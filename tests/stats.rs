@@ -18,7 +18,6 @@ fn monster() -> Monster {
         stars: 6,
         element: 1,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
-        artifact: [1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         skills: Vec::new(),
     }
 }
@@ -68,7 +67,7 @@ fn swift_build_with_spd_lead() {
     assert_eq!(stats::active_sets(&refs, None), vec![3, 15]);
     let sheet = stats::sheet_stats(&m, &refs, None);
     assert_eq!(sheet[Sheet::Spd], 100.0 + 52.0 + 25.0);
-    assert_eq!(sheet[Sheet::Hp], 10000.0 + 2448.0 + 1500.0);
+    assert_eq!(sheet[Sheet::Hp], 10000.0 + 2448.0);
     assert_eq!(sheet[Sheet::Atk], 800.0 * 1.63 + 160.0);
     // 100 × (1 + 25 % Swift + 24 % lead) + 52.
     let speed = assign::combat_speed(&m, &refs, &bonus(24.0));

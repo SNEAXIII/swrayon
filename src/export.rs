@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use crate::stats::{Sheet, Stats};
+use crate::stats::Stats;
 
 /// Stat d'une rune, avec l'id d'effet de l'export comme discriminant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -119,10 +119,8 @@ pub struct Monster {
     pub level: u8,
     pub stars: u8,
     pub element: u8,
-    /// Stats de base (sans runes ni artefacts).
+    /// Stats de base (sans runes).
     pub base: Stats,
-    /// Stats fixes des artefacts équipés (main stat uniquement) : PV, ATK et DEF seulement.
-    pub artifact: Stats,
     /// Niveau de chaque skill : `(id com2us, niveau)`.
     pub skills: Vec<(u32, u8)>,
 }
@@ -141,7 +139,7 @@ struct RawExport {
 
 #[derive(Deserialize)]
 struct RawUnit {
-    unit_id: u64,
+    unit_id: i64,
     unit_master_id: u32,
     unit_level: u8,
     class: u8,
@@ -155,14 +153,8 @@ struct RawUnit {
     resist: f64,
     accuracy: f64,
     runes: Vec<RawRune>,
-    artifacts: Vec<RawArtifact>,
     #[serde(default)]
     skills: Vec<(u32, u8)>,
-}
-
-#[derive(Deserialize)]
-struct RawArtifact {
-    pri_effect: Vec<i64>,
 }
 
 #[derive(Deserialize)]
@@ -176,8 +168,12 @@ struct RawRune {
     upgrade_curr: u8,
     pri_eff: (Stat, f64),
     prefix_eff: (u8, f64),
-    sec_eff: Vec<(Stat, f64, u8, f64)>,
+    sec_eff: Vec<RawSub>,
 }
+
+/// `[stat, value, gem, grind]`; unpowered runes may omit gem and grind.
+#[derive(Deserialize)]
+struct RawSub(Stat, f64, #[serde(default)] u8, #[serde(default)] f64);
 
 impl RawRune {
     fn into_rune(self) -> Result<Rune, String> {
@@ -202,7 +198,7 @@ impl RawRune {
             subs: self
                 .sec_eff
                 .into_iter()
-                .map(|(stat, value, gem, grind)| Sub {
+                .map(|RawSub(stat, value, gem, grind)| Sub {
                     stat,
                     value: value + grind,
                     gem: gem != 0,
@@ -224,17 +220,12 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     let mut runes = Vec::new();
     let mut monsters = Vec::with_capacity(raw.unit_list.len());
     for unit in raw.unit_list {
-        let mut artifact = [0.0; 8];
-        for a in &unit.artifacts {
-            match a.pri_effect[..] {
-                [100, v, ..] => artifact[Sheet::Hp] += v as f64,
-                [101, v, ..] => artifact[Sheet::Atk] += v as f64,
-                [102, v, ..] => artifact[Sheet::Def] += v as f64,
-                _ => {}
-            }
-        }
+        // Placeholder units (e.g. temporary ones) come with unit_id -1.
+        let Ok(unit_id) = u64::try_from(unit.unit_id) else {
+            continue;
+        };
         monsters.push(Monster {
-            unit_id: unit.unit_id,
+            unit_id,
             master_id: unit.unit_master_id,
             level: unit.unit_level,
             stars: unit.class,
@@ -249,7 +240,6 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
                 unit.resist,
                 unit.accuracy,
             ],
-            artifact,
             skills: unit.skills,
         });
         for rune in unit.runes {

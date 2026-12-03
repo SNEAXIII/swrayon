@@ -16,7 +16,6 @@ fn monster(unit_id: u64, master_id: u32) -> Monster {
         stars: 6,
         element: 2,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
-        artifact: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         skills: Vec::new(),
     }
 }

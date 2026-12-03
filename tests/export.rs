@@ -5,7 +5,7 @@ fn mini() -> export::Account {
 }
 
 #[test]
-fn base_stats_and_artifact() {
+fn base_stats() {
     let account = mini();
     assert_eq!(account.monsters.len(), 2);
     let m = &account.monsters[0];
@@ -14,8 +14,6 @@ fn base_stats_and_artifact() {
         (1001, 14105, 40, 6, 2)
     );
     assert_eq!(m.base, [9000.0, 800.0, 500.0, 103.0, 15.0, 50.0, 15.0, 0.0]);
-    assert_eq!(m.artifact, [1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
-    assert_eq!(account.monsters[1].artifact, [0.0; 8]);
 }
 
 #[test]

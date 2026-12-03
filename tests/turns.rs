@@ -12,7 +12,6 @@ fn speed(base: f64, runes: f64) -> u32 {
         stars: 6,
         element: 1,
         base: [10000.0, 800.0, 500.0, base, 15.0, 50.0, 15.0, 0.0],
-        artifact: [0.0; 8],
         skills: Vec::new(),
     };
     let rune = Rune {

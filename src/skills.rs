@@ -55,6 +55,11 @@ impl Skill {
         self.hits.max(1)
     }
 
+    /// Niveau max : une montée par niveau à partir du niveau 2.
+    pub fn max_level(&self) -> u8 {
+        u8::try_from(self.upgrades.len() + 1).unwrap_or(u8::MAX)
+    }
+
     /// Σ des montées « Damage +x % » jusqu'au niveau `level` compris, en fraction (0,3 pour +30 %).
     pub fn damage_bonus(&self, level: u8) -> f64 {
         let upgrades = usize::from(level.saturating_sub(1));

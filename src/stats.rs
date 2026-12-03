@@ -246,12 +246,13 @@ pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
     out
 }
 
-/// Stats de fiche : base + artefacts + runes projetées + bonus de set, l'Intangible comptant pour
-/// `joker`. `sheet_stats(m, &[], None)` donne la base avec artefacts.
+/// Stats de fiche : base + runes projetées + bonus de set, l'Intangible comptant pour
+/// `joker`. `sheet_stats(m, &[], None)` donne la base.
 pub fn sheet_stats(m: &Monster, runes: &[&Rune], joker: Option<u8>) -> Stats {
     let mut out = m.base;
-    let parts = std::iter::once(m.artifact)
-        .chain(runes.iter().map(|r| rune_stats(m, r)))
+    let parts = runes
+        .iter()
+        .map(|r| rune_stats(m, r))
         .chain(std::iter::once(set_bonus(m, &active_sets(runes, joker))));
     for part in parts {
         for (o, p) in out.iter_mut().zip(part) {

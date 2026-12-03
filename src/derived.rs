@@ -30,10 +30,10 @@ impl Derived {
 /// DEF de la cible quand elle n'est pas connue, comme SWOP.
 pub const DEFAULT_TARGET_DEF: f64 = 800.0;
 
-/// Le skill de dégâts d'un monstre, au niveau de l'export.
+/// Le skill de dégâts d'un monstre, compté au niveau max.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DamageSkill {
-    /// « S3 Dark Force », pour le rapport.
+    /// « S3 Dark Force lv 3/4 », pour le rapport.
     pub name: String,
     pub formula: Formula,
     /// Σ des montées « Damage », en fraction (0,2 pour +20 %).
@@ -43,7 +43,7 @@ pub struct DamageSkill {
 }
 
 impl DamageSkill {
-    /// `skill` au niveau lu dans `m.skills` (niveau 1 si le monstre ne l'a pas).
+    /// `skill` compté au niveau max ; le niveau lu dans `m.skills` (1 si absent) n'est qu'affiché.
     pub fn new(skill: &Skill, m: &Monster) -> Result<Self, String> {
         let level = m
             .skills
@@ -51,9 +51,14 @@ impl DamageSkill {
             .find(|(id, _)| *id == skill.com2us_id)
             .map_or(1, |&(_, level)| level);
         Ok(DamageSkill {
-            name: format!("S{} {}", skill.slot, skill.name),
+            name: format!(
+                "S{} {} lv {level}/{}",
+                skill.slot,
+                skill.name,
+                skill.max_level()
+            ),
             formula: skill.formula()?,
-            bonus: skill.damage_bonus(level),
+            bonus: skill.damage_bonus(skill.max_level()),
             hits: skill.hits(),
         })
     }
@@ -72,6 +77,9 @@ pub struct DerivedCriteria {
     pub ehp_combat: bool,
     /// Buff « Hausse ATK » : +50 % de l'ATK totale de combat (runes, tours et lead compris).
     pub atk_buff: bool,
+    /// `DMG` toujours en coup critique, × (1 + CD) ; sinon la moyenne × (1 + CR × CD), CR plafonné
+    /// à 100 %.
+    pub assume_crit: bool,
     /// `None` : `DMG` vaut 0, son minimum et son poids sont ignorés.
     pub skill: Option<DamageSkill>,
     pub target_hp: f64,
@@ -93,6 +101,7 @@ impl Default for DerivedCriteria {
             cd_points: 0.0,
             ehp_combat: false,
             atk_buff: false,
+            assume_crit: false,
             skill: None,
             target_hp: 0.0,
             target_def: DEFAULT_TARGET_DEF,
@@ -138,7 +147,14 @@ impl DerivedCriteria {
                 target_def: self.target_def,
                 target_spd: self.target_spd,
             };
-            let crit = 1.0 + (sheet[Sheet::Cd] + self.cd_points) / 100.0;
+            let cd = (sheet[Sheet::Cd] + self.cd_points) / 100.0;
+            // ponytail: CR de fiche seul (ni lead ni avantage d'élément), comme cap_crit sans donjon.
+            let cr = if self.assume_crit {
+                1.0
+            } else {
+                (sheet[Sheet::Cr] / 100.0).clamp(0.0, 1.0)
+            };
+            let crit = 1.0 + cr * cd;
             s.formula.eval(&vars) * (1.0 + s.bonus) * f64::from(s.hits) * crit * 1000.0
                 / (1140.0 + 3.5 * self.target_def)
         });
@@ -160,7 +176,7 @@ impl DerivedCriteria {
             .sum()
     }
 
-    /// Remplit `without` : base et artefacts, à la vitesse de combat sans runes (`spd_bonus_pct` =
+    /// Remplit `without` : base seule, à la vitesse de combat sans runes (`spd_bonus_pct` =
     /// bonus du compte plus lead, comme `BuildCriteria::spd_bonus_pct`). À rappeler après tout
     /// changement de `combat_pct`, `cd_points`, `skill` ou de la cible : sinon les rolls sont faux.
     pub fn set_without(&mut self, m: &Monster, spd_bonus_pct: f64) {

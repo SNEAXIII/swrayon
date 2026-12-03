@@ -597,7 +597,8 @@ impl DerivedTerm {
         for d in Derived::ALL {
             let i = d as usize;
             let concave = match (d, &self.c.skill) {
-                (Derived::Dmg, Some(s)) => s.formula.is_log_concave(),
+                // La moyenne (1 + CR × CD) n'est pas log-concave : borne du coin seule.
+                (Derived::Dmg, Some(s)) => self.c.assume_crit && s.formula.is_log_concave(),
                 (Derived::Dmg, None) => false,
                 _ => true,
             };
@@ -694,6 +695,7 @@ impl DerivedTerm {
                         _ => None,
                     })
                     .chain([Sheet::Cd])
+                    .chain((!self.c.assume_crit).then_some(Sheet::Cr))
                     .collect(),
                 _ => vec![Sheet::Hp, Sheet::Def],
             };

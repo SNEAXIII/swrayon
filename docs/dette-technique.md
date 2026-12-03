@@ -10,7 +10,7 @@ y compris ce qui n'est pas encore codé.
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
-| Artefacts non optimisés ([piste](piste-artefacts.md)) | seule leur main stat compte | un monstre qui ne passe ses minimums qu'avec un autre artefact |
+| Artefacts ignorés ([piste](piste-artefacts.md)) | leurs stats ne comptent pas | un monstre qui ne passe ses minimums qu'avec un autre artefact |
 | Runes < +12 hors pool, subs non projetées | une rune +9 prometteuse est ignorée | si le pool +12 devient trop court |
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
 | Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |

@@ -12,11 +12,14 @@ use crate::widgets::optional_field;
 pub fn sheet(ui: &mut egui::Ui, m: &mut MonsterEntry) {
     ui.strong("Sheet stats");
     ui.label("Empty cell: no constraint.");
-    egui::Grid::new("sheet").num_columns(4).show(ui, |ui| {
+    egui::Grid::new("sheet").num_columns(5).show(ui, |ui| {
         ui.label("");
         ui.label("min");
         ui.label("max");
         ui.label("weight");
+        ui.label("from runes").on_hover_text(
+            "Min and max count what runes and sets add, without the base stat (and, for SPD,              without the account bonus and lead): SPD 160 means +160",
+        );
         ui.end_row();
         let base = ui.scope_id();
         for f in Sheet::ALL {
@@ -27,6 +30,13 @@ pub fn sheet(ui: &mut egui::Ui, m: &mut MonsterEntry) {
                 ("weight", &mut m.weights),
             ] {
                 map_cell(ui, base.with((col, f.name())), map, f.name());
+            }
+            let mut on = m.from_runes.iter().any(|n| n == f.name());
+            if ui.checkbox(&mut on, "").changed() {
+                m.from_runes.retain(|n| n != f.name());
+                if on {
+                    m.from_runes.push(f.name().to_string());
+                }
             }
             ui.end_row();
         }

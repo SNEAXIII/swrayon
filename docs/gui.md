@@ -30,7 +30,9 @@ natif (pas de navigateur), rapide à écrire pour un outil à formulaires et tab
 - **Priorité** : l'ordre de la liste, réglé par ▲/▼ ; l'enregistrement renumérote de 1 à N.
 - **Édition d'un monstre** : combinaisons de sets en listes déroulantes (+/−), main stats des
   slots 2/4/6 en cases à cocher, grille min / max / poids sur les 8 stats (vide = pas de
-  contrainte), `ticks_max` facultatif.
+  contrainte), colonne « from runes », stat par stat (`from_runes = ["SPD"]` : min/max = apport des runes et
+  sets, sans la base ni, pour SPD, le bonus du compte et le lead ; `SPD = 160` veut dire +160),
+  case « Assume crit » (`assume_crit`), `ticks_max` facultatif.
 - **Calculer** enregistre d'abord le TOML, puis calcule ; les erreurs s'affichent en rouge, avec
   le même message que la CLI.
 - **Enregistrer réécrit le TOML** depuis les données : les commentaires sont perdus, les

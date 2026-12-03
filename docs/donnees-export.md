@@ -9,7 +9,7 @@ Relevé sur un vrai export SWEX le 2026-11-25. Le fichier est rangé dans `data/
 | `unit_list[]` | 133 monstres : stats de base (`con`×15 = PV, `atk`, `def`, `spd`…), `runes[]`, `artifacts[]` | ★ monstres et runes équipées |
 | `runes[]` | 1 783 runes libres | ★ pool |
 | `unit_list[].runes[]` | 374 runes équipées (`occupied_type` 1) | ★ pool, sauf exclusions |
-| `unit_list[].artifacts[]` | artefacts équipés : `pri_effect`, `sec_effects` | ★ stats comptées, non optimisés |
+| `unit_list[].artifacts[]` | artefacts équipés : `pri_effect`, `sec_effects` | ignorée |
 | `world_arena_rune_equip_list` | 141 runes RTA sur 30 monstres | ignorée |
 | `world_arena_artifact_equip_list` | artefacts RTA | ignorée |
 | `guildsiege_defense_deck_*` | vide sur ce compte | ignorée |

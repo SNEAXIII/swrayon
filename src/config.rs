@@ -276,6 +276,13 @@ pub struct MonsterEntry {
     /// `cap_acc` et `cap_crit` sur le boss seul au lieu du pire ennemi du donjon.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cap_boss: bool,
+    /// `DMG` toujours en coup critique ; sinon la moyenne selon le CR.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub assume_crit: bool,
+    /// Stats de fiche dont `min`/`max` = l'apport des runes et sets (le « +160 » vert du jeu),
+    /// sans la base ni, pour SPD, le bonus du compte et le lead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub from_runes: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sets: Vec<Vec<String>>,
     /// Absent : celles du phénotype, ou toutes. `Some(vide)` (toutes) s'écrit, car il l'emporte
@@ -475,6 +482,13 @@ fn resolve_monsters(
             (None, _) => i64::MAX,
         };
         let mut criteria = criteria(r).map_err(ctx)?;
+        for name in &r.from_runes {
+            let f = Sheet::from_name(name)
+                .ok_or_else(|| ctx(format!("from_runes: {}", Sheet::unknown(name))))?;
+            for b in [&mut criteria.min[f], &mut criteria.max[f]] {
+                *b = b.map(|v| v + monster.base[f]);
+            }
+        }
         let d = &mut criteria.derived;
         let skill = damage_skill(r, &monster, d, skills).map_err(ctx)?;
         d.skill = skill.as_ref().map(|(_, s)| s.clone());
@@ -485,6 +499,7 @@ fn resolve_monsters(
             TOWER_PCT + GUILD_PCT,
         ];
         d.cd_points = TOWER_CD;
+        d.assume_crit = r.assume_crit;
         d.ehp_combat = raw.ehp_combat;
         targets.push(ResolvedMonster {
             name: bestiary
@@ -862,7 +877,7 @@ fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune]) {
     if w == 0.0 || v0 <= 0.0 {
         return;
     }
-    let gains = [Sheet::Hp, Sheet::Atk, Sheet::Def, Sheet::Spd, Sheet::Cd].map(|f| {
+    let gains = [Sheet::Hp, Sheet::Atk, Sheet::Def, Sheet::Spd, Sheet::Cr, Sheet::Cd].map(|f| {
         let mut up = sheet;
         up[f] += stats::ROLL[f]
             * if f as usize <= Sheet::Def as usize {

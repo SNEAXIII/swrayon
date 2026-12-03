@@ -16,7 +16,6 @@ fn account() -> Account {
         stars: 6,
         element: 2,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
-        artifact: [0.0; 8],
         skills: Vec::new(),
     };
     Account {
@@ -145,7 +144,6 @@ fn derived_account() -> Account {
         stars: 6,
         element: 2,
         base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
-        artifact: [0.0; 8],
         skills,
     };
     Account {
@@ -197,6 +195,7 @@ fn resolve_derived(toml: &str) -> Result<Config, String> {
 const SHAMANN_DMG: &str = "[[monster]]
 name = \"Shamann\"
 priority = 1
+assume_crit = true
 weights = { DMG = 1 }
 ";
 
@@ -221,6 +220,12 @@ fn shamann_defaults_to_s2_and_warns_without_target() {
     assert!(d.without[0] > 0.0, "{d:?}");
     assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
     assert!(config.warnings[0].contains("Shamann"));
+
+    // Sans assume_crit, DMG est la moyenne : le CR prend du poids (0 en tout crit).
+    let avg = resolve_derived(&SHAMANN_DMG.replace("assume_crit = true
+", "")).unwrap();
+    let w = &avg.targets[0].criteria.weights;
+    assert!(w[Sheet::Cr] > 0.5, "{w:?}");
 
     let s1 = resolve_derived(&format!(
         "{SHAMANN_DMG}skill = 1
@@ -663,4 +668,25 @@ max = { SPD = 121 }
         (c.min[Sheet::Spd], c.max[Sheet::Spd]),
         (Some(136.5), Some(137.0))
     );
+}
+
+#[test]
+fn from_runes_adds_the_base_to_sheet_bounds() {
+    let toml = "[[monster]]
+name = \"Shamann\"
+priority = 1
+from_runes = [\"SPD\", \"HP\"]
+min = { SPD = 160, CR = 70, DMG = 1000 }
+max = { HP = 5000 }
+";
+    let c = &resolve_derived(toml).unwrap().targets[0].criteria;
+    // Base 100 SPD, 15 CR, 10 000 PV ; SPD en vitesse de combat : + 15 % de bonus du compte.
+    // DMG inchangé.
+    assert_eq!(c.min[Sheet::Spd], Some(100.0 + 160.0 + 15.0));
+    // CR hors `from_runes` : total, comme avant.
+    assert_eq!(c.min[Sheet::Cr], Some(70.0));
+    assert_eq!(c.max[Sheet::Hp], Some(15000.0));
+    assert_eq!(c.derived.min[0], Some(1000.0));
+    let err = resolve_derived(&toml.replace("\"HP\"]", "\"XX\"]")).unwrap_err();
+    assert!(err.contains("from_runes"), "{err}");
 }

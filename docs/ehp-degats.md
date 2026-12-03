@@ -2,8 +2,8 @@
 
 [← README](../README.md)
 
-> Statut : **décidé** le 2026-11-26. Trois stats dérivées par monstre : dégâts d'un skill en coup
-> critique (`DMG`), `EHP` et `EHP_D`. Chacune prend un minimum et un poids dans le score. La cible
+> Statut : **décidé** le 2026-11-26. Trois stats dérivées par monstre : dégâts moyens d'un skill
+> (`DMG`), `EHP` et `EHP_D`. Chacune prend un minimum et un poids dans le score. La cible
 > est déclarée par équipe.
 
 Critère : un minimum de dégâts doit pouvoir écarter un build, y compris pour un skill qui ne tape
@@ -15,19 +15,20 @@ les PV, la DEF ou la SPD du monstre.
 | Option | Ce qu'elle mesure | Luna, Shamann, skills PV/DEF/SPD |
 |---|---|---|
 | SWOP option 1, « standard formula » | `ATK × (1 + crit)`, sans skill | faux : seule l'ATK compte |
-| ★ Dégâts d'un skill choisi | formule SWARFARM du skill, montées de skill de l'export, crit | justes |
+| ★ Dégâts d'un skill choisi | formule SWARFARM du skill, montées de skill au niveau max, crit | justes |
 
 ★ Dégâts d'un skill = `formule(stats) × (1 + Σ « Damage +x % » des montées) × crit`, où :
 
 - **formule** : `multiplier_formula_raw` de SWARFARM, déjà structurée. Par exemple Luna S3 vaut
   `7,2 × ATK + 0,15 × PV max de la cible`, et Shamann S2 `3,5 × ATK + 0,18 × PV max de la cible`.
-- **montées** : le niveau de chaque skill est dans l'export, au champ `skills` de chaque monstre,
+- **montées** : toujours comptées au niveau max du skill. Le niveau actuel, lu dans l'export (champ `skills`), n'est qu'affiché (`lv 5/7`) ;
   sous la forme `[id com2us, niveau]`. Les bonus par niveau sont dans `upgrades` sur SWARFARM.
 - **variables** : celles du monstre (ATK, `ATTACK_TOT_HP`, DEF, `ATTACK_SPEED`) viennent de la
   recherche. Celles de la cible (`TARGET_TOT_HP`, `TARGET_DEF`, `TARGET_SPEED`) viennent de la
   cible de l'équipe.
-- **crit** : toujours un coup critique, × (1 + CD). Pour un crit garanti, ajoute un minimum
-  séparé de CR ≥ 100.
+- **crit** : la moyenne, × (1 + CR × CD), CR de fiche plafonné à 100 % (ni lead ni avantage
+  d'élément). `assume_crit = true` dans le `[[monster]]` : toujours critique, × (1 + CD) ; pour un crit
+  garanti, ajoute alors un minimum séparé de CR ≥ 100.
 - **défense de la cible** : × `1000 / (1140 + 3,5 × DEF cible)`, la formule du jeu.
 
 ## Règles retenues
@@ -45,13 +46,13 @@ les PV, la DEF ou la SPD du monstre.
 | Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
 | Compétences de guilde | ★ toujours PV/ATK/DEF +5 %, quel que soit le contenu : chaque contenu (Cairos, raid, Labyrinthe, Rift) a la sienne, et toutes valent +5 % |
 | SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
-| Crit | ★ coup critique uniquement |
+| Crit | ★ moyenne selon le CR ; `assume_crit` : coup critique uniquement |
 | E.HP | ★ formule du jeu, avec et sans défense cassée |
 
 ## Dans le score
 
 `DMG`, `EHP` et `EHP_D` se comptent en rolls, comme les stats de fiche (voir [score](score.md)) :
-**1 roll = +8 % de leur valeur sans runes** (base et artefacts), comme 1 roll de PV% ou d'ATK%.
+**1 roll = +8 % de leur valeur sans runes** (base), comme 1 roll de PV% ou d'ATK%.
 
 `score = Σ poids(stat) × rolls(stat)`, sur les 8 stats de fiche et les 3 stats dérivées. Un roll
 de PV% seul donne donc environ 1 roll d'E.HP. Avec `poids EHP = 1`, une rune PV% sur un monstre
@@ -100,7 +101,7 @@ monstre, pas pour prédire le chiffre affiché.
 | Élément | Source | Confiance |
 |---|---|---|
 | Formules des skills | SWARFARM, données de la communauté | bonne ; un rééquilibrage récent peut manquer |
-| Montées de skill | SWARFARM + niveaux de l'export | bonne |
+| Montées de skill | SWARFARM, niveau max | bonne |
 | Crit × (1 + CD) | mécanique connue | bonne |
 | Défense `1000 / (1140 + 3,5 × DEF)` | wiki communautaire | moyenne |
 | Coups multiples | `hits` de SWARFARM : 1 à 8 coups, mais 102 skills à 0 (donnée manquante) | moyenne : total = formule × coups, 1 coup si 0 |

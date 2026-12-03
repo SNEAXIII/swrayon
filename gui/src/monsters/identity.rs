@@ -73,6 +73,11 @@ pub fn grid(
                 .on_hover_text("Both caps target the boss instead of the worst dungeon enemy");
         });
         ui.end_row();
+        ui.label("Crit:");
+        ui.checkbox(&mut m.assume_crit, "Assume crit").on_hover_text(
+            "DMG always crits (× (1 + CD)); unchecked: average damage × (1 + CR × CD), CR capped at 100 %",
+        );
+        ui.end_row();
         ui.label("DMG skill:");
         match (monster, skills) {
             (Some(mon), Some(s)) => skill_choice(ui, m, mon, s),
