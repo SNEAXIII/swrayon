@@ -1,0 +1,19 @@
+min_upgrade = 9
+speed_bonus = 15.0
+mode = "priority"
+
+[[monster]]
+name = "Agrius"
+priority = 1
+phenotype = "swift_nuker"
+skill = 1
+assume_crit = true
+from_runes = ["SPD"]
+sets = [["Swift"]]
+
+[monster.min]
+CR = 70.0
+SPD = 160.0
+
+[monster.weights]
+DMG = 3.0
