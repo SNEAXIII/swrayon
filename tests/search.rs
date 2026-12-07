@@ -65,6 +65,9 @@ fn fixture(seed: u64) -> Vec<Rune> {
                 innate: None,
                 subs,
                 owner: None,
+                ancient: false,
+                locked: false,
+                rarity: 5,
             });
         }
     }

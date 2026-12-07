@@ -27,6 +27,9 @@ fn speed(base: f64, runes: f64) -> u32 {
         innate: None,
         subs: vec![],
         owner: None,
+        ancient: false,
+        locked: false,
+        rarity: 5,
     };
     let c = swrayon::search::BuildCriteria {
         spd_bonus_pct: 15.0,

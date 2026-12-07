@@ -43,6 +43,9 @@ fn rune(id: u64, slot: u8, stars: u8, subs: Vec<Sub>, owner: Option<u64>) -> Run
         innate: None,
         subs,
         owner,
+        ancient: false,
+        locked: false,
+        rarity: 5,
     }
 }
 

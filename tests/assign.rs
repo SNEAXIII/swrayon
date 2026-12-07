@@ -34,6 +34,9 @@ fn rune(id: u64, slot: u8, main: Stat, sub: Sub, owner: Option<u64>) -> Rune {
         innate: None,
         subs: vec![sub],
         owner,
+        ancient: false,
+        locked: false,
+        rarity: 5,
     }
 }
 

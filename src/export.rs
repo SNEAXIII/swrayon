@@ -110,6 +110,12 @@ pub struct Rune {
     pub subs: Vec<Sub>,
     /// `unit_id` du monstre qui la porte.
     pub owner: Option<u64>,
+    /// Rune antique (`class` brut au-dessus de 10) : rolls, gemmes et meules plus hauts.
+    pub ancient: bool,
+    /// Verrouillée en jeu (`rune_lock_list`).
+    pub locked: bool,
+    /// Rareté actuelle, 1 normale à 5 légendaire (`rank`).
+    pub rarity: u8,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -135,6 +141,13 @@ pub struct Account {
 struct RawExport {
     unit_list: Vec<RawUnit>,
     runes: Vec<RawRune>,
+    #[serde(default)]
+    rune_lock_list: Vec<RawLock>,
+}
+
+#[derive(Deserialize)]
+struct RawLock {
+    rune_id: u64,
 }
 
 #[derive(Deserialize)]
@@ -163,6 +176,8 @@ struct RawRune {
     occupied_type: u8,
     occupied_id: u64,
     slot_no: u8,
+    #[serde(default)]
+    rank: u8,
     class: u8,
     set_id: u8,
     upgrade_curr: u8,
@@ -206,6 +221,9 @@ impl RawRune {
                 })
                 .collect(),
             owner: (self.occupied_type == 1).then_some(self.occupied_id),
+            ancient: self.class > 10,
+            locked: false,
+            rarity: self.rank,
         })
     }
 }
@@ -248,6 +266,9 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     }
     for rune in raw.runes {
         runes.push(rune.into_rune()?);
+    }
+    for rune in &mut runes {
+        rune.locked = raw.rune_lock_list.iter().any(|l| l.rune_id == rune.id);
     }
     Ok(Account { monsters, runes })
 }

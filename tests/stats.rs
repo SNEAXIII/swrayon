@@ -44,6 +44,9 @@ fn rune(slot: u8, set_id: u8, main: (Stat, f64), subs: &[(Stat, f64)]) -> Rune {
             })
             .collect(),
         owner: None,
+        ancient: false,
+        locked: false,
+        rarity: 5,
     }
 }
 

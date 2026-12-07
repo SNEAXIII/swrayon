@@ -469,5 +469,6 @@
    ],
    "extra": 5
   }
- ]
+ ],
+ "rune_lock_list": [{"wizard_id": 1, "rune_id": 802, "lock_type": 1}]
 }

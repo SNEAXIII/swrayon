@@ -100,3 +100,16 @@ fn real_export() {
     assert!(!account.monsters.is_empty() && !account.runes.is_empty());
     assert!(account.monsters.iter().any(|m| !m.skills.is_empty()));
 }
+
+#[test]
+fn ancient_and_locked_runes() {
+    let account = mini();
+    let rune = |id| account.runes.iter().find(|r| r.id == id).unwrap();
+    // `class` 15 : une antique 5★.
+    assert!(rune(803).ancient);
+    assert_eq!(rune(803).stars, 5);
+    assert!(!rune(801).ancient);
+    assert!(rune(802).locked);
+    assert!(!rune(801).locked);
+    assert_eq!(rune(801).rarity, 5);
+}
