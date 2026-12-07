@@ -94,3 +94,16 @@ une fois.
 
 **Full boost**:
 Un skill qui remplit de 100 % la barre d'attaque d'un allié ou de toute l'équipe (Konamiya).
+
+**Archétype**:
+Le rôle qu'une rune peut servir, défini par une famille de stats (Nuker, Tank, Contrôle…), SPD utile
+à tous. Propre à une rune, sans monstre : le rôle d'un monstre est son phénotype.
+_Avoid_: rôle, build, phénotype
+
+**Cohérence**:
+La part des rolls d'une rune (main, innée, subs) qui servent son meilleur archétype.
+_Avoid_: synergie, efficacité (réservée au score d'un build)
+
+**Gemme**:
+Un objet qui remplace une sub d'une rune +12 par une autre stat ; une seule sub gemmée par rune.
+_Avoid_: enchant, meule (une meule ajoute à une sub existante)
