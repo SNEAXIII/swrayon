@@ -34,11 +34,14 @@ Règles :
 
 - Une gemme **remplace** une sub par une autre stat. Rune **+12** minimum, une seule sub gemmée par
   rune ; la sub gemmée peut être regemmée. Pas de stat déjà présente (main, innée ou autre sub).
+- La sub remplacée **perd ses montées** : la nouvelle ne vaut que la valeur de la gemme. Gemmer une
+  sub qui a pris 2 montées coûte donc ces 2 rolls.
 - Une meule **s'ajoute** à la valeur de base d'une sub ; une nouvelle meule sur une sub déjà
   meulée garde **la plus haute** des deux meules, sans les cumuler. Les montées de niveau ne
   touchent pas la meule.
 - Gemmer une sub meulée efface sa meule ; une pierre de réévaluation efface gemmes et meules.
-- Gemmes et meules sont **du set de la rune** ; les immémoriales vont sur tous les sets.
+- Gemmes et meules sont **du set de la rune** ; les immémoriales (Labyrinthe de Tartare) vont sur
+  tous les sets.
 - Les gemmes et meules **antiques** ne vont que sur les runes antiques, et vont plus haut.
 - Meules : seulement PV, PV%, ATK, ATK%, DEF, DEF%, SPD (gacha.gg liste aussi CR, CD, RES, ACC,
   contredit par Spokland et par l'export : aucune meule sur ces stats).
