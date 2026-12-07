@@ -141,19 +141,6 @@ pub struct Donor {
 /// Mana pour retirer une rune, par étoiles (1★ à 6★).
 const REMOVAL_COST: [u64; 6] = [1_000, 2_500, 5_000, 10_000, 25_000, 50_000];
 
-// ponytail: valeurs max légendaires à vérifier en jeu (runes anciennes comprises), et
-// l'inventaire de meules n'est pas regardé.
-/// Meule légendaire : PV/ATK/DEF/SPD seulement.
-const GRIND: &[(Stat, f64)] = &[
-    (Stat::HpPct, 10.0),
-    (Stat::AtkPct, 10.0),
-    (Stat::DefPct, 10.0),
-    (Stat::Spd, 5.0),
-    (Stat::Hp, 550.0),
-    (Stat::Atk, 30.0),
-    (Stat::Def, 30.0),
-];
-
 pub fn removal_cost(rune: &Rune) -> u64 {
     REMOVAL_COST[rune.stars.clamp(1, 6) as usize - 1]
 }
@@ -176,7 +163,8 @@ pub fn grind_suggestion(
     rune.subs
         .iter()
         .filter_map(|s| {
-            let max = GRIND.iter().find(|g| g.0 == s.stat)?.1;
+            // ponytail: max légendaire, même sur une rune antique ; l'inventaire n'est pas regardé.
+            let max = crate::coherence::grind_range(s.stat)?.max;
             let margin = max - s.grind;
             Some((gain(m, weights, s.stat, margin), s.stat, margin))
         })

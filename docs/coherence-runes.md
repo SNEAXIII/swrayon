@@ -1,6 +1,7 @@
 # Cohérence de runes
 
-> Statut : **décidé** le 2026-12-07. Un outil qui juge chaque rune du compte : garder,
+> Statut : **implémenté** le 2026-12-07 : `cargo coherence [--export <file>] [--sell <percent>]`
+> et l'onglet « Runes » de la GUI ([plan](plans/2026-12-07-coherence-runes.md)). Un outil qui juge chaque rune du compte : garder,
 > vendre, meuler, et surtout **quelle gemme poser sur quelle rune** pour la rendre cohérente.
 > Retour au [README](../README.md).
 
@@ -85,9 +86,10 @@ antiques jusqu'à SPD 11 ; aucune gemme normale au-dessus des maximums légendai
 | SPD dans un archétype lent | ★ **néfaste** : elle retire autant qu'un roll utile rapporte, et c'est la première sub à gemmer | inutile (0) |
 | Stats fixes | ★ **ce qu'elles valent sur un monstre de référence** : 15 000 PV, 1 000 ATK, 800 DEF de base ; une fixe devient un % de cette base, puis des rolls (ATK +20 = 2 % = 0,25 roll de 8 %) | un demi-roll forfaitaire |
 | Main stat des slots 2/4/6 | ★ **doit servir l'archétype**, sinon l'archétype est exclu pour cette rune ; les mains des slots 1/3/5 (fixes) ne comptent pas | simple pénalité |
-| Base des verdicts | ★ deux chiffres : **cohérence** (part des rolls utiles) et **valeur** (rolls utiles ÷ 8, ceux d'une rune parfaite) ; **Vendre** si la valeur, même après la meilleure gemme et les meules max, reste sous **50 %** (réglable) | cohérence seule ; aucun verdict |
-| Monter | ★ **si tout est encore possible** : en supposant que tous les rolls restants tombent sur des stats utiles, la rune peut encore passer le seuil de vente | toujours jusqu'à +12 ; aucun verdict |
+| Base des verdicts | ★ deux chiffres : **cohérence** (part des rolls utiles) et **valeur** (rolls utiles ÷ 8, ceux d'une rune parfaite) ; **Vendre** si la valeur, même après la meilleure gemme et les meules max, reste sous **90 %** (réglable ; 50 % au départ, relevé quand le potentiel est devenu le potentiel max) | cohérence seule ; aucun verdict |
+| Monter | ★ **si tout est encore possible** : potentiel max = chaque palier restant compte 1 roll utile, plus la meilleure gemme et les meules au max (décidé le 2026-12-07 après un cas réel : une rune +9 se vendait plus vite qu'une +12 équivalente) | toujours jusqu'à +12 ; aucun verdict |
 | Runes antiques | ★ **maximums normaux** : une antique peut dépasser 100 % de valeur ; ses gemmes et meules proposées sont antiques | maximums antiques |
+| Runes rapides | ★ **les X runes les plus rapides de chaque slot ne sont jamais vendues** (SPD des subs et de l'innée, meule comprise, ex aequo compris ; X = 10, réglable (50 au départ, jugé trop large) : `--fast`, « keep top SPD » dans la GUI). Décidé le 2026-12-07 après une Vampire SPD 24 marquée à vendre | SPD ≥ 18 fixe ; rang protecteur ; SPD comptée double ; seuil plus bas |
 | Runes équipées | ★ **« À remplacer »** avec le monstre qui la porte, au lieu de « Vendre » ; une rune verrouillée en jeu (`rune_lock_list`) n'est jamais à vendre | vendre comme les autres ; inventaire seul |
 | Sortie | ★ **CLI + onglet GUI** : `swrayon coherence <export>` (tableau trié par verdict puis valeur) ; onglet « Runes » avec filtres verdict, slot, set, archétype, équipée, et le détail gemme et meules | CLI seule ; CLI + CSV |
 | Meuler | ★ sur une rune gardée, une sub meulable **utile** à l'archétype, si une meule légendaire (antique pour une antique) ajoute **≥ ½ roll** ; triées par gain | toujours la meilleure meule |

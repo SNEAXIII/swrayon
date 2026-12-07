@@ -2,12 +2,13 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use swrayon::assign::Assignment;
+use swrayon::coherence::{self, Verdict};
 use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Sheet};
 
 const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--export <file>] [--debug] \
-                     | swrayon current <criteria.toml> [--export <file>] [--debug]";
+                     | swrayon current <criteria.toml> [--export <file>] [--debug]                      | swrayon coherence [--export <file>] [--sell <percent>] [--fast <count>]";
 const BESTIARY: &str = "data/bestiary.json";
 
 fn main() {
@@ -22,6 +23,7 @@ fn main() {
         }),
         Some("run") => run(&args[1..], false),
         Some("current" | "actuel") => run(&args[1..], true),
+        Some("coherence") => coherence(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     if let Err(e) = result {
@@ -37,6 +39,86 @@ fn bestiary_command() -> Result<(), String> {
         bestiary.0.len(),
         skills.0.len()
     );
+    Ok(())
+}
+
+/// Juge chaque rune de l'export : archétype, cohérence, valeur, verdict, gemme et meules.
+fn coherence(args: &[String]) -> Result<(), String> {
+    let (mut export, mut sell, mut fast) = (None, 90.0, 10);
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let value = it.next().ok_or(USAGE)?;
+        match flag.as_str() {
+            "--export" => export = Some(value.into()),
+            "--fast" => {
+                fast = value
+                    .parse::<usize>()
+                    .map_err(|_| format!("--fast expects a rune count, got {value}"))?
+            }
+            "--sell" => {
+                sell = value
+                    .parse::<f64>()
+                    .map_err(|_| format!("--sell expects a percentage, got {value}"))?
+            }
+            _ => return Err(USAGE.to_string()),
+        }
+    }
+    let export = match export {
+        Some(e) => e,
+        None => swrayon::default_export()?,
+    };
+    let account = swrayon::export::load(&export)?;
+    // Sans bestiaire, le porteur s'affiche par son unit_id.
+    let bestiary = swrayon::bestiary::Bestiary::load(BESTIARY).ok();
+    let owner = |unit_id: u64| {
+        account
+            .monsters
+            .iter()
+            .find(|m| m.unit_id == unit_id)
+            .and_then(|m| bestiary.as_ref()?.name(m.master_id))
+            .map_or_else(|| unit_id.to_string(), str::to_string)
+    };
+    let runes: std::collections::HashMap<u64, &swrayon::export::Rune> =
+        account.runes.iter().map(|r| (r.id, r)).collect();
+    let mut verdicts = coherence::evaluate(&account, sell / 100.0, fast);
+    verdicts.sort_by(|a, b| a.verdict.cmp(&b.verdict).then(b.value.total_cmp(&a.value)));
+    for v in Verdict::ALL {
+        let n = verdicts.iter().filter(|r| r.verdict == v).count();
+        println!("{:<10} {n}", v.name());
+    }
+    println!();
+    println!(
+        "{:>11}  S  {:<13} ★   Lvl {:<18} {:<11} {:>5} {:>5} {:>5} {:>5}  {:<9}  Gem / grinds",
+        "Rune", "Set", "Owner", "Archetype", "Coh", "Value", "Pot", "Rank", "Verdict"
+    );
+    let pct = |x: f64| format!("{:.0}%", x * 100.0);
+    for v in &verdicts {
+        let r = runes[&v.rune_id];
+        let tips: Vec<String> = v
+            .gem
+            .iter()
+            .map(|g| g.text())
+            .chain((!v.grinds.is_empty()).then(|| coherence::grinds_text(&v.grinds)))
+            .chain(v.fast.then(|| "top SPD".to_string()))
+            .collect();
+        println!(
+            "{:>11}  {}  {:<13} {}{:<2} +{:<2} {:<18} {:<11} {:>5} {:>5} {:>5} {:>5}  {:<9}  {}",
+            r.id,
+            r.slot,
+            stats::set_name(r.set_id).unwrap_or("?"),
+            r.stars,
+            if r.ancient { "A" } else { "" },
+            r.upgrade,
+            r.owner.map(owner).unwrap_or_default(),
+            v.archetype.map_or("—", |a| a.name()),
+            pct(v.coherence),
+            pct(v.value),
+            pct(v.potential),
+            pct(v.rank),
+            v.verdict.name(),
+            tips.join(" · ")
+        );
+    }
     Ok(())
 }
 

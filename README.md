@@ -27,9 +27,11 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 2. `cargo bestiary` récupère une fois les noms et les leads (SWARFARM).
 3. Copie [`criteria.example.toml`](criteria.example.toml) dans `data/criteria.toml` et adapte-le.
 4. `cargo opt data/criteria.toml` (ou `cargo gui` pour l'interface).
+5. `cargo coherence [--sell 90] [--fast 10]` juge chaque rune du compte : archétype, cohérence, verdict, gemme
+   et meules proposées ([fiche](docs/coherence-runes.md)).
 
 Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `cargo current <toml>`,
-`cargo gui`, `cargo bestiary`, `cargo tr` (tests en release).
+`cargo gui`, `cargo bestiary`, `cargo coherence`, `cargo tr` (tests en release).
 
 ## Fiches
 

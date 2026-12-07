@@ -13,7 +13,7 @@ proposées) avec `swrayon coherence` et un onglet « Runes » de la GUI, selon
 - Ne lit que l'export : ni critères TOML, ni stock de gemmes (`rune_craft_item_list` ignorée).
 - Les noms partagés entre tâches sont ceux de ce plan : module `swrayon::coherence`, fonction
   `coherence::evaluate`, types `RuneVerdict`, `Verdict`, `Archetype`, `GemTip`, `GrindTip`,
-  champs `Rune::ancient`, `Account::locked`.
+  champs `Rune::ancient`, `Rune::locked`.
 
 ---
 
@@ -23,12 +23,12 @@ proposées) avec `swrayon coherence` et un onglet « Runes » de la GUI, selon
 
 Ajouter `Rune::ancient: bool`, vrai quand le `class` brut de la rune dépasse 10 (une antique 6★
 vaut 16 ; `stars` reste `class % 10`). Lire `rune_lock_list` (liste de `{rune_id, …}`, absente
-dans les vieux exports : vide par défaut) dans `Account::locked: Vec<u64>`. Mettre une rune
+dans les vieux exports : vide par défaut) dans `Rune::locked: bool`. Mettre une rune
 antique et une rune verrouillée dans la fixture, et compléter les constructions de `Rune` et
 d'`Account` dans les autres tests.
 
-**Done when:** un test lit la fixture et trouve la rune antique (`ancient`, `stars == 6`) et l'id
-verrouillé dans `locked` ; `cargo test` passe.
+**Done when:** un test lit la fixture et trouve la rune antique (`ancient`, `stars == 6`) et la rune
+verrouillée (`locked`) ; `cargo test` passe.
 
 ### Task 2: Archétypes, rolls, cohérence et valeur
 
@@ -91,8 +91,8 @@ cet ordre de tri :
   Sinon `Sell` (ou `Replace` si équipée).
 - Set de remplissage (Energy, Guard, Destroy, Seal, Fight, Determination, Enhance, Accuracy,
   Tolerance) : `Undecided`, quel que soit le reste.
-- Potentiel sous `sell` : `Replace` si la rune est équipée, `Sell` sinon ; une rune de
-  `Account::locked` n'est jamais `Sell` ni `Replace` : `Keep`.
+- Potentiel sous `sell` : `Replace` si la rune est équipée, `Sell` sinon ; une rune
+  `locked` n'est jamais `Sell` ni `Replace` : `Keep`.
 - Sinon `Gem` s'il y a une gemme proposée, `Grind` s'il y a des meules, `Keep` sinon.
 
 **Rang** : la part des runes du même slot dont la valeur est inférieure ou égale (100 % = la

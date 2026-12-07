@@ -1,5 +1,6 @@
 pub mod assign;
 pub mod bestiary;
+pub mod coherence;
 pub mod config;
 pub mod derived;
 pub mod dungeons;
