@@ -68,14 +68,48 @@ posées). Il faut une source.
 | Gemme proposée | ★ **idéale, sans stock** : la sub à remplacer et la stat qui la remplace, sans regarder l'inventaire | selon le stock (plus juste, plus lourd : set de la gemme, rareté, partage entre runes) |
 | Forme | ★ **dans swrayon** : `swrayon coherence <export>` et un onglet « Runes » dans la GUI | outil à part |
 | Valeurs basses des gemmes et meules | en attente d'une source (l'utilisateur demande) ; d'ici là, **max − 30 %**, marqué provisoire | — |
+| Sub gemmée | ★ **la pire, si la cohérence gagne ≥ 1 roll** : hors archétype d'abord, puis stat fixe, puis plus petit roll ; remplacée par la meilleure stat absente de l'archétype ; une rune déjà gemmée ne regemme que sa sub gemmée | toujours la pire ; seulement hors archétype |
+| Verdicts | ★ **Monter** (sous +12, archétype atteignable), **Garder**, **Gemmer** (sub et stat), **Meuler** (stat), **Vendre** (cohérence trop basse même après la meilleure gemme et les meules max ; seuil réglable) | garder / vendre seul ; aucun verdict |
+| Archétypes | ★ **les 10 ci-dessous**, y compris lents (Leo ultra slow) et PvE max DPS | 3 archétypes ; ceux de SW Forge ; fusionner les scaleurs ; contrôle lent |
+| SPD dans un archétype lent | ★ **néfaste** : elle retire autant qu'un roll utile rapporte, et c'est la première sub à gemmer | inutile (0) |
+| Stats fixes | ★ **ce qu'elles valent sur un monstre de référence** : 15 000 PV, 1 000 ATK, 800 DEF de base ; une fixe devient un % de cette base, puis des rolls (ATK +20 = 2 % = 0,25 roll de 8 %) | un demi-roll forfaitaire |
+| Sets de remplissage | ★ **pas de verdict automatique** : l'outil affiche la cohérence et le rang de la rune, l'utilisateur décide | seuil plus haut ; même seuil ; toujours vendre |
+
+## Archétypes
+
+Validés le 2026-12-07. Une stat de l'archétype compte ses rolls (valeur ÷ roll max) ; une stat
+fixe compte en % du monstre de référence (15 000 PV, 1 000 ATK, 800 DEF) ; une stat hors archétype
+0. Pour un archétype **lent**, la SPD compte **contre** la rune.
+
+| Archétype | Stats utiles | Contenu | Sets typiques |
+|---|---|---|---|
+| Nuker PvE | ATK%, CR, CD, SPD, ATK | PvE | Rage, Fatal, Blade, Will |
+| Nuker rapide | SPD, ATK%, CR, CD | PvE, PvP | Violent, Swift, Rage, Will |
+| Nuker lent | ATK%, CR, CD, ATK ; SPD contre | PvP Leo | Rage, Fatal, Blade |
+| Scaleur PV | PV%, CR, CD, SPD, PV | PvE, PvP | Rage, Fatal, Blade, Violent |
+| Scaleur DEF | DEF%, CR, CD, SPD, DEF | PvE, PvP | Rage, Blade, Violent |
+| Bruiser | PV%, DEF%, CR, CD, SPD | PvP | Violent, Will, Vampire, Revenge |
+| Tank rapide | SPD, PV%, DEF%, RES | PvP | Violent, Will, Endure, Nemesis, Swift |
+| Tank lent | PV%, DEF%, RES, PV, DEF ; SPD contre | PvP Leo | Endure, Shield, Revenge |
+| Contrôle | SPD, ACC, PV%, DEF% | PvE, PvP | Violent, Despair, Focus, Swift, Will |
+| Support | SPD, PV%, DEF%, RES | PvE, PvP | Swift, Violent, Will, Nemesis |
+
+Sets, selon l'utilisateur :
+
+- **PvE** : Rage, Blade, Will, Fatal.
+- **PvP** : Endure, Focus, Will, Violent, Nemesis, Revenge, Swift, Despair ; parfois Vampire,
+  Shield.
+- **Remplissage** : Energy, Guard, et par défaut Destroy, Seal, Fight, Determination, Enhance,
+  Accuracy, Tolerance ; acceptés en set cassé si la rune est excellente.
+- **Intangible** : complète n'importe quel set, donc compte pour tous les contenus.
 
 ## Questions ouvertes
 
-- Liste exacte des archétypes et de leurs stats.
-- Quelle sub remplacer, et à partir de quel gain une gemme vaut la peine.
-- Verdicts proposés (garder, gemmer, meuler, vendre…) et leurs seuils.
-- Archétype imposé ou suggéré par le set (Rage, Fatal → Nuker ; Despair → Contrôle…).
-- Runes antiques : rolls plus hauts, donc normalisés par leurs propres maximums.
+- Main stat des slots 2/4/6 hors archétype : archétype exclu ou simple pénalité ?
+- Cohérence (part des rolls utiles) et valeur (nombre de rolls utiles) : sur quoi se fondent les
+  verdicts, et avec quels seuils par défaut ?
+- « Monter » : à partir de quand une rune sous +12 vaut la peine.
+- Runes antiques : rolls plus hauts, normalisés par les maximums normaux ou antiques ?
 
 ## Sources
 
