@@ -877,7 +877,15 @@ fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune]) {
     if w == 0.0 || v0 <= 0.0 {
         return;
     }
-    let gains = [Sheet::Hp, Sheet::Atk, Sheet::Def, Sheet::Spd, Sheet::Cr, Sheet::Cd].map(|f| {
+    let gains = [
+        Sheet::Hp,
+        Sheet::Atk,
+        Sheet::Def,
+        Sheet::Spd,
+        Sheet::Cr,
+        Sheet::Cd,
+    ]
+    .map(|f| {
         let mut up = sheet;
         up[f] += stats::ROLL[f]
             * if f as usize <= Sheet::Def as usize {

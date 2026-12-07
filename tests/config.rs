@@ -222,8 +222,12 @@ fn shamann_defaults_to_s2_and_warns_without_target() {
     assert!(config.warnings[0].contains("Shamann"));
 
     // Sans assume_crit, DMG est la moyenne : le CR prend du poids (0 en tout crit).
-    let avg = resolve_derived(&SHAMANN_DMG.replace("assume_crit = true
-", "")).unwrap();
+    let avg = resolve_derived(&SHAMANN_DMG.replace(
+        "assume_crit = true
+",
+        "",
+    ))
+    .unwrap();
     let w = &avg.targets[0].criteria.weights;
     assert!(w[Sheet::Cr] > 0.5, "{w:?}");
 

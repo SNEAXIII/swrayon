@@ -62,7 +62,10 @@ fn luna_s3_against_gb12_boss() {
     close(skill.bonus, 0.2);
     assert_eq!(skill.hits, 1);
     // Compté au niveau max même non monté ; le niveau actuel n'est qu'affiché.
-    let raw = Monster { skills: vec![(5515, 1)], ..monster() };
+    let raw = Monster {
+        skills: vec![(5515, 1)],
+        ..monster()
+    };
     let low = DamageSkill::new(skills.get(5515).unwrap(), &raw).unwrap();
     close(low.bonus, 0.2);
     assert!(low.name.ends_with(" lv 1/4"), "{}", low.name);
