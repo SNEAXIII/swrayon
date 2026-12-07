@@ -73,6 +73,10 @@ posées). Il faut une source.
 | Archétypes | ★ **les 10 ci-dessous**, y compris lents (Leo ultra slow) et PvE max DPS | 3 archétypes ; ceux de SW Forge ; fusionner les scaleurs ; contrôle lent |
 | SPD dans un archétype lent | ★ **néfaste** : elle retire autant qu'un roll utile rapporte, et c'est la première sub à gemmer | inutile (0) |
 | Stats fixes | ★ **ce qu'elles valent sur un monstre de référence** : 15 000 PV, 1 000 ATK, 800 DEF de base ; une fixe devient un % de cette base, puis des rolls (ATK +20 = 2 % = 0,25 roll de 8 %) | un demi-roll forfaitaire |
+| Main stat des slots 2/4/6 | ★ **doit servir l'archétype**, sinon l'archétype est exclu pour cette rune ; les mains des slots 1/3/5 (fixes) ne comptent pas | simple pénalité |
+| Base des verdicts | ★ deux chiffres : **cohérence** (part des rolls utiles) et **valeur** (rolls utiles ÷ 8, ceux d'une rune parfaite) ; **Vendre** si la valeur, même après la meilleure gemme et les meules max, reste sous **50 %** (réglable) | cohérence seule ; aucun verdict |
+| Monter | ★ **si tout est encore possible** : en supposant que tous les rolls restants tombent sur des stats utiles, la rune peut encore passer le seuil de vente | toujours jusqu'à +12 ; aucun verdict |
+| Runes antiques | ★ **maximums normaux** : une antique peut dépasser 100 % de valeur ; ses gemmes et meules proposées sont antiques | maximums antiques |
 | Sets de remplissage | ★ **pas de verdict automatique** : l'outil affiche la cohérence et le rang de la rune, l'utilisateur décide | seuil plus haut ; même seuil ; toujours vendre |
 
 ## Archétypes
@@ -105,11 +109,9 @@ Sets, selon l'utilisateur :
 
 ## Questions ouvertes
 
-- Main stat des slots 2/4/6 hors archétype : archétype exclu ou simple pénalité ?
-- Cohérence (part des rolls utiles) et valeur (nombre de rolls utiles) : sur quoi se fondent les
-  verdicts, et avec quels seuils par défaut ?
-- « Monter » : à partir de quand une rune sous +12 vaut la peine.
-- Runes antiques : rolls plus hauts, normalisés par les maximums normaux ou antiques ?
+- Runes équipées : peuvent-elles recevoir « Vendre » ?
+- Sortie : tableau CLI, onglet GUI, filtres, CSV ?
+- « Meuler » : à partir de quel gain.
 
 ## Sources
 
