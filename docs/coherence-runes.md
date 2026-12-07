@@ -1,6 +1,6 @@
 # Cohérence de runes
 
-> Statut : **en exploration** (2026-12-07). Un outil qui juge chaque rune du compte : garder,
+> Statut : **décidé** le 2026-12-07, sauf les valeurs basses des gemmes et meules (en attente). Un outil qui juge chaque rune du compte : garder,
 > vendre, meuler, et surtout **quelle gemme poser sur quelle rune** pour la rendre cohérente.
 > Retour au [README](../README.md).
 
@@ -77,6 +77,9 @@ posées). Il faut une source.
 | Base des verdicts | ★ deux chiffres : **cohérence** (part des rolls utiles) et **valeur** (rolls utiles ÷ 8, ceux d'une rune parfaite) ; **Vendre** si la valeur, même après la meilleure gemme et les meules max, reste sous **50 %** (réglable) | cohérence seule ; aucun verdict |
 | Monter | ★ **si tout est encore possible** : en supposant que tous les rolls restants tombent sur des stats utiles, la rune peut encore passer le seuil de vente | toujours jusqu'à +12 ; aucun verdict |
 | Runes antiques | ★ **maximums normaux** : une antique peut dépasser 100 % de valeur ; ses gemmes et meules proposées sont antiques | maximums antiques |
+| Runes équipées | ★ **« À remplacer »** avec le monstre qui la porte, au lieu de « Vendre » ; une rune verrouillée en jeu (`rune_lock_list`) n'est jamais à vendre | vendre comme les autres ; inventaire seul |
+| Sortie | ★ **CLI + onglet GUI** : `swrayon coherence <export>` (tableau trié par verdict puis valeur) ; onglet « Runes » avec filtres verdict, slot, set, archétype, équipée, et le détail gemme et meules | CLI seule ; CLI + CSV |
+| Meuler | ★ sur une rune gardée, une sub meulable **utile** à l'archétype, si une meule légendaire (antique pour une antique) ajoute **≥ ½ roll** ; triées par gain | toujours la meilleure meule |
 | Sets de remplissage | ★ **pas de verdict automatique** : l'outil affiche la cohérence et le rang de la rune, l'utilisateur décide | seuil plus haut ; même seuil ; toujours vendre |
 
 ## Archétypes
@@ -109,9 +112,8 @@ Sets, selon l'utilisateur :
 
 ## Questions ouvertes
 
-- Runes équipées : peuvent-elles recevoir « Vendre » ?
-- Sortie : tableau CLI, onglet GUI, filtres, CSV ?
-- « Meuler » : à partir de quel gain.
+- Valeurs basses des gemmes et meules, normales et antiques : l'utilisateur cherche une source.
+  D'ici là, max − 30 %.
 
 ## Sources
 
