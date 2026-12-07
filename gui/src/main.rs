@@ -4,6 +4,7 @@ mod jobs;
 mod monsters;
 mod picker;
 mod result;
+mod runes;
 mod teams;
 mod top_bar;
 mod widgets;
@@ -41,6 +42,7 @@ enum Tab {
     Monsters,
     Teams,
     Result,
+    Runes,
 }
 
 pub struct App {
@@ -70,6 +72,8 @@ pub struct App {
     monster_filter: String,
     /// Index dans `criteria.monsters` du monstre en cours d'édition.
     selected: Option<usize>,
+    /// L'onglet Runes : seuil, filtres et verdicts de cohérence.
+    runes: runes::RunesTab,
 }
 
 impl eframe::App for App {
@@ -81,12 +85,14 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Monsters, "Monsters");
                 ui.selectable_value(&mut self.tab, Tab::Teams, "Teams");
                 ui.selectable_value(&mut self.tab, Tab::Result, "Result");
+                ui.selectable_value(&mut self.tab, Tab::Runes, "Runes");
             });
         });
         egui::CentralPanel::default().show(ui, |ui| match self.tab {
             Tab::Monsters => monsters::ui(ui, self),
             Tab::Teams => teams::ui(ui, self),
             Tab::Result => result::ui(ui, self),
+            Tab::Runes => runes::ui(ui, self),
         });
     }
 

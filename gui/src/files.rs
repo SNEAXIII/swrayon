@@ -33,6 +33,7 @@ impl App {
             exclusion_filter: String::new(),
             monster_filter: String::new(),
             selected: None,
+            runes: Default::default(),
         };
         match Bestiary::load(BESTIARY) {
             Ok(b) => app.bestiary = Some(b),
@@ -50,7 +51,10 @@ impl App {
 
     pub(crate) fn set_export(&mut self, path: PathBuf) {
         match export::load(&path) {
-            Ok(a) => self.account = Some(a),
+            Ok(a) => {
+                self.account = Some(a);
+                self.runes.invalidate();
+            }
             Err(e) => {
                 self.account = None;
                 self.error = Some(e);

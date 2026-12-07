@@ -14,10 +14,10 @@ use swrayon::turns::TurnOrder;
 
 use crate::App;
 
-const RED: Color32 = Color32::from_rgb(235, 95, 95);
-const GREEN: Color32 = Color32::from_rgb(110, 200, 110);
-const ORANGE: Color32 = Color32::from_rgb(235, 165, 60);
-const GREY: Color32 = Color32::GRAY;
+pub(crate) const RED: Color32 = Color32::from_rgb(235, 95, 95);
+pub(crate) const GREEN: Color32 = Color32::from_rgb(110, 200, 110);
+pub(crate) const ORANGE: Color32 = Color32::from_rgb(235, 165, 60);
+pub(crate) const GREY: Color32 = Color32::GRAY;
 
 /// Les runes de l'export par id.
 type Runes<'a> = HashMap<u64, &'a Rune>;
