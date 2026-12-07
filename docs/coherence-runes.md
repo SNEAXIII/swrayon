@@ -1,6 +1,6 @@
 # Cohérence de runes
 
-> Statut : **décidé** le 2026-12-07, sauf les valeurs basses des gemmes et meules (en attente). Un outil qui juge chaque rune du compte : garder,
+> Statut : **décidé** le 2026-12-07. Un outil qui juge chaque rune du compte : garder,
 > vendre, meuler, et surtout **quelle gemme poser sur quelle rune** pour la rendre cohérente.
 > Retour au [README](../README.md).
 
@@ -30,35 +30,43 @@ Compte de référence (`JSON_JESSJESS.json`) :
 
 ## Gemmes et meules
 
-Règles (à confirmer en jeu quand c'est marqué ?) :
+Règles :
 
-- Une gemme **remplace** une sub par une autre stat ; une meule **ajoute** à une sub.
-- Rune +12 minimum ; une seule sub gemmée par rune, et une rune déjà gemmée ne peut regemmer que
-  cette sub.
-- La gemme ne peut pas donner une stat déjà présente (main, innée ou autre sub).
-- La gemme est **du set de la rune** ; l'immémoriale va sur tous les sets.
-- Meules : seulement PV, PV%, ATK, ATK%, DEF, DEF%, SPD.
-- ? Les runes antiques ne prennent que les gemmes et meules antiques, et inversement (cohérent
-  avec l'export : aucune gemme > 10 SPD sur une rune normale).
+- Une gemme **remplace** une sub par une autre stat. Rune **+12** minimum, une seule sub gemmée par
+  rune ; la sub gemmée peut être regemmée. Pas de stat déjà présente (main, innée ou autre sub).
+- Une meule **s'ajoute** à la valeur de base d'une sub ; une nouvelle meule sur une sub déjà
+  meulée garde **la plus haute** des deux meules, sans les cumuler. Les montées de niveau ne
+  touchent pas la meule.
+- Gemmer une sub meulée efface sa meule ; une pierre de réévaluation efface gemmes et meules.
+- Gemmes et meules sont **du set de la rune** ; les immémoriales vont sur tous les sets.
+- Les gemmes et meules **antiques** ne vont que sur les runes antiques, et vont plus haut.
+- Meules : seulement PV, PV%, ATK, ATK%, DEF, DEF%, SPD (gacha.gg liste aussi CR, CD, RES, ACC,
+  contredit par Spokland et par l'export : aucune meule sur ces stats).
 
-Maximums (Tomlora, recoupés avec l'export) :
+**Gemmes** (wiki Fandom collé par l'utilisateur, identique à gacha.gg) :
 
-| Stat | Gemme héroïque | Gemme légendaire | Gemme antique héro. | Gemme antique lég. | Meule héroïque | Meule légendaire | Meule antique (vue) |
-|---|---|---|---|---|---|---|---|
-| PV | 420 | 580 | 480 | 640 | 450 | 550 | 448+ |
-| PV% | 11 | 13 | 13 | 15 | 7 | 10 | 12 |
-| ATK | 30 | 40 | 34 | 44 | 22 | 30 | 33 |
-| ATK% | 11 | 13 | 13 | 15 | 7 | 10 | 12 |
-| DEF | 30 | 40 | 34 | 44 | 22 | 30 | — |
-| DEF% | 11 | 13 | 13 | 15 | 7 | 10 | 9+ |
-| SPD | 8 | 10 | 9 | 11 | 4 | 5 | 6 |
-| CR | 7 | 9 | 8 | 10 | — | — | — |
-| CD | 8 | 10 | 10 | 12 | — | — | — |
-| RES | 9 | 11 | 11 | 13 | — | — | — |
-| ACC | 9 | 11 | 11 | 13 | — | — | — |
+| Stat | Héroïque | Légendaire | Antique héro. (max) | Antique lég. (max) |
+|---|---|---|---|---|
+| PV | 290–420 | 400–580 | 480 | 640 |
+| PV%, ATK%, DEF% | 7–11 | 9–13 | 13 | 15 |
+| ATK, DEF | 20–30 | 28–40 | 34 | 44 |
+| SPD | 5–8 | 7–10 | 9 | 11 |
+| CR | 4–7 | 6–9 | 8 | 10 |
+| CD | 5–8 | 7–10 | 10 | 12 |
+| RES, ACC | 6–9 | 8–11 | 11 | 13 |
 
-Minimums : **inconnus** (l'export montre au plus bas SPD 4, CR 3, CD 4, ATK% 4 sur des gemmes
-posées). Il faut une source.
+**Meules** (Spokland ; maximums antiques de gacha.gg) :
+
+| Stat | Héroïque | Légendaire | Antique héro. (max) | Antique lég. (max) |
+|---|---|---|---|---|
+| PV | 230–450 | 430–550 | 510 | 610 |
+| PV%, ATK%, DEF% | 4–7 | 5–10 | 9 | 12 |
+| ATK, DEF | 12–22 | 18–30 | 26 | 34 |
+| SPD | 3–4 | 4–5 | 5 | 6 |
+
+Le minimum des antiques n'est publié nulle part : l'outil prend celui de la même rareté normale
+(prudent). Recoupé avec l'export : meules antiques vues jusqu'à ATK% 12, SPD 6, ATK 33 ; gemmes
+antiques jusqu'à SPD 11 ; aucune gemme normale au-dessus des maximums légendaires.
 
 ## Décisions
 
@@ -67,7 +75,7 @@ posées). Il faut une source.
 | Cohérence | ★ **un archétype par rune** (le « rôle » d'une rune ; « rôle » est déjà pris par le phénotype d'un monstre) : familles de stats fixes, SPD utile partout ; cohérence = part des rolls qui servent le meilleur archétype de la rune | par monstre du compte (une rune ne vaut rien sans monstre qui la veut) ; score de synergie sans rôle (Forge Score) |
 | Gemme proposée | ★ **idéale, sans stock** : la sub à remplacer et la stat qui la remplace, sans regarder l'inventaire | selon le stock (plus juste, plus lourd : set de la gemme, rareté, partage entre runes) |
 | Forme | ★ **dans swrayon** : `swrayon coherence <export>` et un onglet « Runes » dans la GUI | outil à part |
-| Valeurs basses des gemmes et meules | en attente d'une source (l'utilisateur demande) ; d'ici là, **max − 30 %**, marqué provisoire | — |
+| Valeur d'une gemme ou meule proposée | ★ **valeur basse** de la fourchette légendaire (antique pour une rune antique, avec le minimum normal) ; une meule ne compte que ce qu'elle ajoute au-dessus de la meule déjà posée | valeur moyenne ; valeur haute |
 | Sub gemmée | ★ **la pire, si la cohérence gagne ≥ 1 roll** : hors archétype d'abord, puis stat fixe, puis plus petit roll ; remplacée par la meilleure stat absente de l'archétype ; une rune déjà gemmée ne regemme que sa sub gemmée | toujours la pire ; seulement hors archétype |
 | Verdicts | ★ **Monter** (sous +12, archétype atteignable), **Garder**, **Gemmer** (sub et stat), **Meuler** (stat), **Vendre** (cohérence trop basse même après la meilleure gemme et les meules max ; seuil réglable) | garder / vendre seul ; aucun verdict |
 | Archétypes | ★ **les 10 ci-dessous**, y compris lents (Leo ultra slow) et PvE max DPS | 3 archétypes ; ceux de SW Forge ; fusionner les scaleurs ; contrôle lent |
@@ -112,8 +120,7 @@ Sets, selon l'utilisateur :
 
 ## Questions ouvertes
 
-- Valeurs basses des gemmes et meules, normales et antiques : l'utilisateur cherche une source.
-  D'ici là, max − 30 %.
+Aucune.
 
 ## Sources
 
@@ -121,5 +128,7 @@ Sets, selon l'utilisateur :
 - [Tomlora/SummonersWars_ScoringRunage_Dashboard](https://github.com/Tomlora/SummonersWars_ScoringRunage_Dashboard) — `fonctions/runes.py`, `SW python/grind_runes.py`.
 - [sw-database, rune selling guide](https://www.sw-database.com/post/rune-selling-guide) — 2025-01-19.
 - [BlueStacks, rune management endgame](https://www.bluestacks.com/blog/game-guides/summoners-war-sky-arena/sw-rune-management-guide-en.html) — 2021-03-02.
-- [Wiki Fandom, Enchanted Gem](https://summonerswar.fandom.com/wiki/Enchanted_Gem) — refuse les accès automatiques.
+- [Wiki Fandom, Enchanted Gem](https://summonerswar.fandom.com/wiki/Enchanted_Gem) — table des gemmes collée par l'utilisateur le 2026-12-07 (le site refuse les accès automatiques).
+- [Spokland, Grindstone](https://summonerswar.spokland.com/rune/grindstone) — lu le 2026-12-07, sans date.
+- [gacha.gg, Summoners War mechanics](https://www.gacha.gg/summoners-war/mechanics) — lu le 2026-12-07, sans date ; maximums antiques, règles de meule et de gemme.
 - Export `JSON_JESSJESS.json` du 2026-12-03.
