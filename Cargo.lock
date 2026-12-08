@@ -3424,6 +3424,7 @@ name = "swrayon-gui"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "egui",
  "egui_extras",
  "image",
  "rfd",

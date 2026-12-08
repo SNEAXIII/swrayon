@@ -6,6 +6,9 @@ edition = "2024"
 [dependencies]
 swrayon = { path = ".." }
 eframe = { version = "=0.37.0", features = ["persistence"] }
+# Les polices d'emoji (⬆ ⬇ ⚡ ✖…) ne sont plus fournies par défaut depuis egui 0.37 :
+# sans elles, carrés vides là où le système n'en a pas (VM, Linux minimal).
+egui = { version = "=0.37.0", features = ["monochrome_emoji_fonts"] }
 rfd = "=0.18.0"
 egui_extras = { version = "=0.37.0", features = ["http", "image"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
