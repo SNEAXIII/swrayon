@@ -115,7 +115,8 @@ impl Default for Filters {
             coherence: PCT,
             value: PCT,
             potential: PCT,
-            rank: PCT,
+            // Un rang ne dépasse pas 100 % (et le champ plafonne à 100).
+            rank: (0.0, 100.0),
             equipped: Tri::Any,
             locked: Tri::Any,
             ancient: Tri::Any,
@@ -171,133 +172,231 @@ impl Filters {
             && (!self.grind_tip || !v.grinds.is_empty())
     }
 
-    /// Le panneau, en trois colonnes comme SWOP.
+    /// Nombre de filtres actifs (hors recherche), pour le bouton « Filters ».
+    pub fn active(&self) -> usize {
+        let d = Filters::default();
+        [
+            !self.set.items.is_empty(),
+            !self.slot.items.is_empty(),
+            !self.main.items.is_empty(),
+            !self.innate.items.is_empty(),
+            !self.subs.items.is_empty(),
+            !self.rarity.items.is_empty(),
+            !self.verdict.items.is_empty(),
+            !self.archetype.items.is_empty(),
+            self.stars != d.stars,
+            self.level != d.level,
+            self.coherence != d.coherence,
+            self.value != d.value,
+            self.potential != d.potential,
+            self.rank != d.rank,
+            self.equipped != Tri::Any,
+            self.locked != Tri::Any,
+            self.ancient != Tri::Any,
+            self.content.is_some(),
+            self.gemmed != Tri::Any,
+            self.grinded != Tri::Any,
+            self.gemmable,
+            self.grind_tip,
+        ]
+        .iter()
+        .filter(|&&on| on)
+        .count()
+    }
+
+    /// Le panneau, en trois colonnes titrées comme SWOP.
     pub fn panel(&mut self, ui: &mut egui::Ui) {
         let stats_list: Vec<(Stat, String)> = Stat::ALL
             .iter()
             .map(|&s| (s, s.name().to_string()))
             .collect();
+        let sets: Vec<(u8, String)> = stats::SETS
+            .iter()
+            .map(|s| (s.0, s.1.to_string()))
+            .collect();
+        let slots: Vec<(u8, String)> = (1..=6).map(|s| (s, s.to_string())).collect();
+        let rarities: Vec<(u8, String)> = (1..=5)
+            .map(|q| (q, RARITY[usize::from(q) - 1].0.to_string()))
+            .collect();
+        let verdicts: Vec<(Verdict, String)> = Verdict::ALL
+            .iter()
+            .map(|&v| (v, v.name().to_string()))
+            .collect();
+        let archetypes: Vec<(Archetype, String)> = Archetype::ALL
+            .iter()
+            .map(|&a| (a, a.name().to_string()))
+            .collect();
+
         ui.columns(3, |c| {
-            let sets: Vec<(u8, String)> = stats::SETS
-                .iter()
-                .map(|s| (s.0, s.1.to_string()))
-                .collect();
-            multi(&mut c[0], "Set", &mut self.set, &sets);
-            let slots: Vec<(u8, String)> = (1..=6).map(|s| (s, s.to_string())).collect();
-            multi(&mut c[0], "Slot", &mut self.slot, &slots);
-            multi(&mut c[0], "Main stat", &mut self.main, &stats_list);
-            multi(&mut c[0], "Innate", &mut self.innate, &stats_list);
-            multi(&mut c[0], "Substats", &mut self.subs, &stats_list);
-            let rarities: Vec<(u8, String)> = (1..=5)
-                .map(|q| (q, RARITY[usize::from(q) - 1].0.to_string()))
-                .collect();
-            multi(&mut c[0], "Quality", &mut self.rarity, &rarities);
-
-            span(&mut c[1], "Stars", &mut self.stars, 6.0);
-            span(&mut c[1], "Level", &mut self.level, 15.0);
-            span(&mut c[1], "Coherence %", &mut self.coherence, PCT.1);
-            span(&mut c[1], "Value %", &mut self.value, PCT.1);
-            span(&mut c[1], "Potential %", &mut self.potential, PCT.1);
-            span(&mut c[1], "Rank %", &mut self.rank, 100.0);
-
-            let verdicts: Vec<(Verdict, String)> = Verdict::ALL
-                .iter()
-                .map(|&v| (v, v.name().to_string()))
-                .collect();
-            multi(&mut c[2], "Verdict", &mut self.verdict, &verdicts);
-            let archetypes: Vec<(Archetype, String)> = Archetype::ALL
-                .iter()
-                .map(|&a| (a, a.name().to_string()))
-                .collect();
-            multi(&mut c[2], "Archetype", &mut self.archetype, &archetypes);
-            c[2].horizontal(|ui| {
-                ui.radio_value(&mut self.can_serve, false, "Best");
-                ui.radio_value(&mut self.can_serve, true, "Can serve, value ≥")
-                    .on_hover_text("Runes worth at least this value in the archetype, even if another one suits them better");
-                ui.add(
-                    egui::DragValue::new(&mut self.serve_min)
-                        .range(0.0..=200.0)
-                        .suffix(" %"),
-                );
-            });
-            tri(&mut c[2], "Equipped", &mut self.equipped);
-            tri(&mut c[2], "Locked", &mut self.locked);
-            tri(&mut c[2], "Ancient", &mut self.ancient);
-            tri(&mut c[2], "Gemmed", &mut self.gemmed);
-            tri(&mut c[2], "Grinded", &mut self.grinded);
-            c[2].horizontal(|ui| {
+            heading(&mut c[0], "Rune");
+            grid(&mut c[0], "filters_rune", |ui| {
+                multi(ui, "Set", &mut self.set, &sets);
+                multi(ui, "Slot", &mut self.slot, &slots);
+                multi(ui, "Main stat", &mut self.main, &stats_list);
+                multi(ui, "Innate", &mut self.innate, &stats_list);
+                multi(ui, "Substats", &mut self.subs, &stats_list);
+                multi(ui, "Quality", &mut self.rarity, &rarities);
                 ui.label("Set content");
+                ui.label("");
                 egui::ComboBox::from_id_salt("content")
-                    .selected_text(self.content.map_or("Any", |x| x.name()))
+                    .selected_text(self.content.map_or_else(any, |x| x.name().into()))
+                    .width(COMBO_WIDTH)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.content, None, "Any");
                         for x in Content::ALL {
                             ui.selectable_value(&mut self.content, Some(x), x.name());
                         }
                     });
+                ui.end_row();
             });
-            c[2].checkbox(&mut self.gemmable, "Gemmable now (+12, no gem)");
-            c[2].checkbox(&mut self.grind_tip, "With a grind tip");
+
+            heading(&mut c[1], "Values");
+            grid(&mut c[1], "filters_values", |ui| {
+                span(ui, "Stars", &mut self.stars, 6.0);
+                span(ui, "Level", &mut self.level, 15.0);
+                span(ui, "Coherence %", &mut self.coherence, PCT.1);
+                span(ui, "Value %", &mut self.value, PCT.1);
+                span(ui, "Potential %", &mut self.potential, PCT.1);
+                span(ui, "Rank %", &mut self.rank, 100.0);
+            });
+            heading(&mut c[1], "Gems & grinds");
+            grid(&mut c[1], "filters_upgrades", |ui| {
+                tri(ui, "Gemmed", &mut self.gemmed);
+                tri(ui, "Grinded", &mut self.grinded);
+            });
+            c[1].checkbox(&mut self.gemmable, "Gemmable now (+12, no gem)");
+            c[1].checkbox(&mut self.grind_tip, "With a grind tip");
+
+            heading(&mut c[2], "Verdict");
+            grid(&mut c[2], "filters_verdict", |ui| {
+                multi(ui, "Verdict", &mut self.verdict, &verdicts);
+                multi(ui, "Archetype", &mut self.archetype, &archetypes);
+                ui.label("");
+                ui.label("");
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.can_serve, false, "Best");
+                    ui.radio_value(&mut self.can_serve, true, "Can serve, value ≥")
+                        .on_hover_text("Runes worth at least this value in the archetype, even if another one suits them better");
+                    ui.add_enabled(
+                        self.can_serve,
+                        egui::DragValue::new(&mut self.serve_min)
+                            .range(0.0..=200.0)
+                            .suffix(" %"),
+                    );
+                });
+                ui.end_row();
+            });
+            heading(&mut c[2], "State");
+            grid(&mut c[2], "filters_state", |ui| {
+                tri(ui, "Equipped", &mut self.equipped);
+                tri(ui, "Locked", &mut self.locked);
+                tri(ui, "Ancient", &mut self.ancient);
+            });
         });
     }
 }
 
-/// Choix multiple dans une liste déroulante à cases, avec NOT.
+const COMBO_WIDTH: f32 = 180.0;
+
+/// « Any » en grisé : rien n'est filtré.
+fn any() -> egui::WidgetText {
+    egui::RichText::new("Any").weak().into()
+}
+
+/// Titre d'une colonne ou d'un groupe.
+fn heading(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(2.0);
+    ui.label(egui::RichText::new(text).strong());
+}
+
+/// Grille alignée : libellé, bouton NOT, valeur.
+fn grid(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Grid::new(id)
+        .num_columns(3)
+        .spacing([8.0, 4.0])
+        .show(ui, add);
+    ui.add_space(4.0);
+}
+
+/// Choix multiple dans une liste déroulante à cases, avec NOT. Une ligne de grille.
 fn multi<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     label: &str,
     m: &mut Multi<T>,
     options: &[(T, String)],
 ) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.toggle_value(&mut m.not, "NOT");
-        let text = if m.items.is_empty() {
-            "Any".to_string()
+    ui.label(label);
+    let not = egui::Button::selectable(
+        m.not,
+        if m.not {
+            egui::RichText::new("NOT").small().color(ui.visuals().error_fg_color)
         } else {
-            options
-                .iter()
-                .filter(|o| m.items.contains(&o.0))
-                .map(|o| o.1.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        egui::ComboBox::from_id_salt(label)
-            .selected_text(text)
-            .width(180.0)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show_ui(ui, |ui| {
-                for (x, name) in options {
-                    let mut on = m.items.contains(x);
-                    if ui.checkbox(&mut on, name).changed() {
-                        if on {
-                            m.items.push(*x);
-                        } else {
-                            m.items.retain(|y| y != x);
-                        }
+            egui::RichText::new("NOT").small()
+        },
+    )
+    .frame_when_inactive(true);
+    if ui
+        .add(not)
+        .on_hover_text("Exclude the chosen values instead of keeping them")
+        .clicked()
+    {
+        m.not = !m.not;
+    }
+    let text: egui::WidgetText = if m.items.is_empty() {
+        any()
+    } else {
+        let names = options
+            .iter()
+            .filter(|o| m.items.contains(&o.0))
+            .map(|o| o.1.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if m.not {
+            egui::RichText::new(names).color(ui.visuals().error_fg_color).into()
+        } else {
+            names.into()
+        }
+    };
+    egui::ComboBox::from_id_salt(label)
+        .selected_text(text)
+        .width(COMBO_WIDTH)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            for (x, name) in options {
+                let mut on = m.items.contains(x);
+                if ui.checkbox(&mut on, name).changed() {
+                    if on {
+                        m.items.push(*x);
+                    } else {
+                        m.items.retain(|y| y != x);
                     }
                 }
-            });
-    });
+            }
+        });
+    ui.end_row();
 }
 
-/// Une plage min–max.
+/// Une plage min–max. Une ligne de grille.
 fn span(ui: &mut egui::Ui, label: &str, (lo, hi): &mut (f64, f64), max: f64) {
+    ui.label(label);
     ui.horizontal(|ui| {
-        ui.label(label);
         let top = *hi;
         ui.add(egui::DragValue::new(lo).range(0.0..=top));
         ui.label("–");
         let bottom = *lo;
         ui.add(egui::DragValue::new(hi).range(bottom..=max));
     });
+    ui.end_row();
 }
 
+/// Oui, non, ou peu importe. Une ligne de grille.
 fn tri(ui: &mut egui::Ui, label: &str, t: &mut Tri) {
+    ui.label(label);
     ui.horizontal(|ui| {
-        ui.label(label);
+        ui.spacing_mut().item_spacing.x = 2.0;
         ui.selectable_value(t, Tri::Any, "Any");
         ui.selectable_value(t, Tri::Yes, "Yes");
         ui.selectable_value(t, Tri::No, "No");
     });
+    ui.end_row();
 }

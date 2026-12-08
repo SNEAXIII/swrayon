@@ -251,7 +251,8 @@ fn toolbar(ui: &mut egui::Ui, tab: &mut RunesTab) {
                 .hint_text("Search: rune id or monster")
                 .desired_width(180.0),
         );
-        egui::ComboBox::from_label("Sort")
+        ui.label("Sort");
+        egui::ComboBox::from_id_salt("sort")
             .selected_text(tab.sort.key.name())
             .show_ui(ui, |ui| {
                 for k in SortKey::MENU {
@@ -263,7 +264,14 @@ fn toolbar(ui: &mut egui::Ui, tab: &mut RunesTab) {
             tab.sort.desc = !tab.sort.desc;
         }
         ui.separator();
-        ui.toggle_value(&mut tab.show_filters, "Filters");
+        let n = tab.filters.active();
+        let label = if n > 0 {
+            format!("Filters ({n})")
+        } else {
+            "Filters".to_string()
+        };
+        ui.toggle_value(&mut tab.show_filters, label)
+            .on_hover_text("Show or hide the filters; the number counts the active ones");
         let presets: [Preset; 4] = [
             ("To sell", |f| {
                 f.verdict.items = vec![Verdict::Sell, Verdict::Replace]
