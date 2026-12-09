@@ -91,7 +91,7 @@ pub fn compute(
 /// de [`CACHES`]. Les donjons sont figés dans le code : voir [`Dungeons::bundled`].
 pub fn download_caches(dir: impl AsRef<Path>) -> Result<(Bestiary, Skills), String> {
     let dir = dir.as_ref();
-    let (bestiary, _) = Bestiary::download()?;
+    let (bestiary, _, _) = Bestiary::download()?;
     let skills = Skills::download()?;
     std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     bestiary.save(dir.join(CACHES[0]))?;
@@ -117,8 +117,9 @@ const USEFUL_FLOORS: [&str; 10] = [
 /// Régénère `assets/dungeons.json` depuis SWARFARM (les étages de [`USEFUL_FLOORS`]), en gardant
 /// les étages écrits à la main qu'il n'a pas. Pour le dépôt : le fichier est versionné.
 pub fn refresh_bundled_dungeons(path: impl AsRef<Path>) -> Result<Dungeons, String> {
-    let (_, names) = Bestiary::download()?;
-    let mut fresh = Dungeons::download(&names)?;
+    let (_, names, monster_skills) = Bestiary::download()?;
+    let skills = Skills::download()?;
+    let mut fresh = Dungeons::download(&names, &monster_skills, &skills)?;
     fresh.0.retain(|f| USEFUL_FLOORS.contains(&f.name.as_str()));
     let manual: Vec<_> = Dungeons::bundled()
         .0

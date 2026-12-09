@@ -20,6 +20,7 @@ fn gb12_summary() {
             spd: 90,
             res: 69,
             element: String::new(),
+            ..Enemy::default()
         }
     );
     // Cap d'accu : la RES max de toutes les vagues (les Golems de la vague 2), pas celle du boss.
@@ -42,6 +43,7 @@ fn no_mini_boss_without_big_trash() {
         spd,
         res: 15,
         element: String::new(),
+        ..Enemy::default()
     };
     let floor = swrayon::dungeons::Floor {
         name: "Test B1".into(),
@@ -88,4 +90,23 @@ fn bundled_floors() {
         (s.boss.name.as_str(), s.boss.hp),
         ("Ancient Giant", 238_620)
     );
+}
+
+/// Giant's Keep B12, vague 2 : Kuhn a une ATK et des skills (ids com2us).
+#[test]
+fn bundled_enemies_have_atk_and_skills() {
+    let d = Dungeons::bundled();
+    let floor = d.floor("Giant's Keep B12").unwrap();
+    let kuhn = floor.waves[1].iter().find(|e| e.name == "Kuhn").unwrap();
+    assert!(kuhn.atk > 0, "{kuhn:?}");
+    assert!(!kuhn.skills.is_empty(), "{kuhn:?}");
+}
+
+/// Un vieux `dungeons.json` sans `atk`, `crit_bonus` ni `skills` se lit encore.
+#[test]
+fn old_cache_without_new_fields_loads() {
+    let old = r#"[{"name":"T B1","waves":[[{"name":"A","hp":1,"def":2,"spd":3,"res":4}]]}]"#;
+    let d: Dungeons = serde_json::from_str(old).unwrap();
+    let e = &d.0[0].waves[0][0];
+    assert_eq!((e.atk, e.crit_bonus, e.skills.len()), (0, 0, 0));
 }

@@ -67,6 +67,8 @@ tel quel.
 **Done when:** un test sur `Dungeons::bundled()` trouve, en GB12 vague 2, Kuhn avec `atk > 0` et
 des `skills` non vides ; un vieux `dungeons.json` sans ces champs se lit encore.
 
+**Departures:** `Enemy::crit_bonus` en `i32` (SWARFARM donne des valeurs négatives) ; `Enemy` dérive `Default` ; les clés de skills des monstres vont dans `bestiary::MonsterSkills` (`HashMap<u32, Vec<u32>>`), et `Bestiary::download()` renvoie `(Bestiary, Names, MonsterSkills)` ; `Dungeons::download(names, monster_skills, skills)` ; une clé de skill sans correspondance est ignorée. Kuhn GB12 : ATK 9 394, skills [2401, 2406, 2411].
+
 ### Task 3: Séquences et listes de priorités dans le TOML
 
 **Files:** `src/config.rs`, `src/combat/mod.rs` (nouveau), `src/combat/plan.rs` (nouveau), `src/lib.rs`, `tests/combat_plan.rs` (nouveau)
