@@ -128,6 +128,8 @@ alliés et ennemis après le tour.
 `turns::simulate` pour l'équipe GB12 du dépôt ; d'autres tests couvrent l'ordre différent, le cut
 d'une vague `one_shot`, le report des cooldowns entre vagues et l'arrêt à la première vague ratée.
 
+**Departures:** `simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &Skills) -> Run` (étage obligatoire ; `skills` sert aux ennemis). `Fighter { name, position, element, max_hp, hp, atk, def, speed, crit_rate, crit_dmg, skills: Vec<(Skill, u8)> }` (`Default`), `Fighter::from_enemy(&Enemy, position, &Skills)` (skills niveau 1, CR = `crit_bonus`, CD = `ENEMY_BASE_CD`), `Fighter::skill(slot)`. `resolve_enemy(foes: impl IntoIterator<Item = &str>, name, number) -> Result<Option<usize>, String>`. `Run { waves }` + `Run::failure()` ; `WaveRun { wave, status, turns, warnings }` ; `WaveStatus::{Cleared, Failed(Failure), NotComputed}` ; `TurnLog { tick, actor: Target, actor_name, slot, skill, target, hits: Vec<HitLog>, allies_hp, enemies_hp }` ; `HitLog` vide (tâche 5). `Failure::{OrderMismatch, Cut, Missing, NoSkill, OnCooldown, NoPriority, Invalid, Stalled}` avec `Display`. La cible d'une entrée de priorité l'emporte sur celle du tour ; sans liste, un tour sans skill joue S1. Objectif vide = mort. Garde-fou de 2 000 ticks par vague (`Stalled`). Points d'accroche privés : `Battle::ally_turn`, `Battle::enemy_turn`, `Unit::has_def_break()` (faux jusqu'à la tâche 6). Pas de `Serialize`. **Reportés à la tâche 5** (il faut des morts) : tests du report des cooldowns entre vagues et de la remise à zéro après une vague non calculée.
+
 ### Task 5: Dégâts et crit coup par coup
 
 **Files:** `src/combat/damage.rs` (nouveau), `src/combat/engine.rs`, `tests/combat_engine.rs`

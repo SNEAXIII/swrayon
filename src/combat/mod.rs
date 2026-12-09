@@ -1,7 +1,12 @@
 //! Simulateur de combat : tours, dégâts et effets d'une équipe contre un étage
 //! (règles : `docs/simulateur-combat.md`).
 
+pub mod engine;
 pub mod plan;
+
+pub use engine::{
+    Failure, Fighter, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy, simulate,
+};
 
 pub use plan::{
     CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan, plan,

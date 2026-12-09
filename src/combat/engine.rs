@@ -1,0 +1,564 @@
+//! Moteur de tours du combat : la boucle de ticks de `turns.rs` (7 × vitesse par tick, barre
+//! pleine à `FULL`, égalité au plus à gauche, alliés avant ennemis, barre remise à 0 après le
+//! tour, surplus perdu), vague par vague, avec cooldowns et séquences.
+//!
+//! Pas encore de dégâts ni d'effets : un skill ne fait que consommer son tour. Les tâches
+//! suivantes se branchent sur `Battle::ally_turn` (dégâts, effets) et `Battle::enemy_turn`
+//! (les ennemis qui jouent), et ajoutent des champs à [`HitLog`] et [`TurnLog`].
+
+use std::fmt;
+
+use super::ENEMY_BASE_CD;
+use super::plan::{CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan};
+use crate::dungeons::{Enemy, Floor};
+use crate::skills::{Skill, Skills};
+
+/// Barre pleine, comme dans `turns.rs`, en centièmes de pourcent.
+const FULL: u64 = 10_000;
+/// Garde-fou par vague : un allié à vitesse nulle ou mort ne jouerait jamais.
+const MAX_TICKS: u32 = 2_000;
+
+/// Un combattant, allié ou ennemi, avec ses stats de combat.
+#[derive(Debug, Clone, Default)]
+pub struct Fighter {
+    pub name: String,
+    /// Position à gauche (0) dans l'équipe, ou dans la vague pour un ennemi.
+    pub position: usize,
+    /// « Fire », « Water », « Wind », « Light », « Dark » ; vide si inconnu.
+    pub element: String,
+    pub max_hp: u32,
+    pub hp: u32,
+    pub atk: u32,
+    pub def: u32,
+    /// Vitesse de combat.
+    pub speed: u32,
+    /// Taux de critique en % (lead compris).
+    pub crit_rate: f64,
+    /// Dégâts critiques en % (tours compris).
+    pub crit_dmg: f64,
+    /// Les skills et leur niveau.
+    pub skills: Vec<(Skill, u8)>,
+}
+
+impl Fighter {
+    /// Un ennemi de l'étage : ses skills viennent du cache `skills` (un id absent est ignoré),
+    /// au niveau 1 ; CR = son bonus, CD = [`ENEMY_BASE_CD`].
+    pub fn from_enemy(enemy: &Enemy, position: usize, skills: &Skills) -> Self {
+        Fighter {
+            name: enemy.name.clone(),
+            position,
+            element: enemy.element.clone(),
+            max_hp: enemy.hp,
+            hp: enemy.hp,
+            atk: enemy.atk,
+            def: enemy.def,
+            speed: enemy.spd,
+            crit_rate: f64::from(enemy.crit_bonus),
+            crit_dmg: ENEMY_BASE_CD,
+            skills: enemy
+                .skills
+                .iter()
+                .filter_map(|&id| skills.get(id))
+                .map(|s| (s.clone(), 1))
+                .collect(),
+        }
+    }
+
+    /// Le skill actif du slot 1 à 4.
+    pub fn skill(&self, slot: u8) -> Option<&Skill> {
+        self.skills
+            .iter()
+            .map(|(s, _)| s)
+            .find(|s| !s.passive && i16::from(s.slot) == i16::from(slot))
+    }
+}
+
+/// Un coup porté. Vide pour l'instant : les dégâts arrivent avec la tâche 5.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HitLog {}
+
+/// Un tour joué.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnLog {
+    pub tick: u32,
+    /// Qui joue : un allié (indice dans l'équipe) ou un ennemi (indice dans la vague).
+    pub actor: Target,
+    pub actor_name: String,
+    /// Slot et nom du skill ; `None` pour un tour d'ennemi (pas encore joué).
+    pub slot: Option<u8>,
+    pub skill: Option<String>,
+    pub target: Option<Target>,
+    pub hits: Vec<HitLog>,
+    /// PV de tous les alliés, puis de tous les ennemis, après le tour.
+    pub allies_hp: Vec<u32>,
+    pub enemies_hp: Vec<u32>,
+}
+
+/// Pourquoi une vague est ratée.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Failure {
+    /// Le monstre qui joue n'est pas celui que la séquence attend.
+    OrderMismatch { expected: String, actual: String },
+    /// Un ennemi joue avant la mort de l'objectif, dans une vague `one_shot`.
+    Cut { tick: u32, enemy: String },
+    /// La séquence est finie et l'objectif vit : (nom, PV restants) de chaque ennemi de l'objectif.
+    Missing { remaining: Vec<(String, u32)> },
+    /// Le monstre n'a pas ce skill.
+    NoSkill { actor: String, slot: u8 },
+    /// Le skill est en cooldown ; `ready_turn` : le numéro du tour où il revient.
+    OnCooldown {
+        actor: String,
+        slot: u8,
+        ready_turn: u32,
+    },
+    /// Pas de séquence de slot imposé, et aucune entrée de la liste de priorités ne s'applique.
+    NoPriority { actor: String },
+    /// Plan incohérent avec l'étage ou l'équipe (cible, indice, nom ambigu).
+    Invalid(String),
+    /// Plus personne ne joue (vitesse nulle, alliés morts).
+    Stalled,
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::OrderMismatch { expected, actual } => {
+                write!(f, "expected {expected}, {actual} plays")
+            }
+            Failure::Cut { tick, enemy } => write!(f, "tick {tick}: {enemy} plays before the kill"),
+            Failure::Missing { remaining } => {
+                let left: Vec<String> = remaining
+                    .iter()
+                    .map(|(n, hp)| format!("{n} {hp} HP"))
+                    .collect();
+                write!(f, "sequence over, still alive: {}", left.join(", "))
+            }
+            Failure::NoSkill { actor, slot } => write!(f, "{actor} has no skill S{slot}"),
+            Failure::OnCooldown {
+                actor,
+                slot,
+                ready_turn,
+            } => write!(
+                f,
+                "{actor}'s S{slot} is on cooldown until its turn {ready_turn}"
+            ),
+            Failure::NoPriority { actor } => write!(f, "no priority applies for {actor}"),
+            Failure::Invalid(message) => f.write_str(message),
+            Failure::Stalled => f.write_str("nobody can play"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum WaveStatus {
+    /// L'objectif est mort.
+    Cleared,
+    Failed(Failure),
+    /// Pas de séquence : la vague n'est pas simulée.
+    NotComputed,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaveRun {
+    /// Numéro de la vague, à partir de 1.
+    pub wave: usize,
+    pub status: WaveStatus,
+    pub turns: Vec<TurnLog>,
+    pub warnings: Vec<String>,
+}
+
+/// Le déroulé d'un étage, arrêté à la première vague ratée.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Run {
+    pub waves: Vec<WaveRun>,
+}
+
+impl Run {
+    /// La première (et dernière) vague ratée.
+    pub fn failure(&self) -> Option<&Failure> {
+        self.waves.iter().find_map(|w| match &w.status {
+            WaveStatus::Failed(f) => Some(f),
+            _ => None,
+        })
+    }
+}
+
+/// L'état d'un combattant pendant le combat.
+struct Unit {
+    f: Fighter,
+    bar: u64,
+    /// Tours déjà joués, de toutes les vagues.
+    turns: u32,
+    /// Par slot (indice 1 à 4) : le numéro de tour à partir duquel le skill est prêt.
+    ready: [u32; 5],
+}
+
+impl Unit {
+    fn new(f: Fighter) -> Self {
+        Unit {
+            f,
+            bar: 0,
+            turns: 0,
+            ready: [0; 5],
+        }
+    }
+
+    fn alive(&self) -> bool {
+        self.f.hp > 0
+    }
+
+    /// DEF↓ posé sur lui ; les effets arrivent avec la tâche 6.
+    // ponytail: toujours faux tant que les effets ne sont pas simulés.
+    fn has_def_break(&self) -> bool {
+        false
+    }
+}
+
+/// Un ennemi de la vague par son nom (`foes` : les noms de la vague ; `number` : rang parmi les
+/// homonymes, à partir de 1). `Ok(None)` : la vague n'a pas cet ennemi (la priorité ne s'applique pas ici) ; `Err` : le nom
+/// est ambigu sans numéro.
+pub fn resolve_enemy<'a>(
+    foes: impl IntoIterator<Item = &'a str>,
+    name: &str,
+    number: Option<usize>,
+) -> Result<Option<usize>, String> {
+    let homonyms: Vec<usize> = foes
+        .into_iter()
+        .enumerate()
+        .filter(|(_, e)| e.trim().eq_ignore_ascii_case(name.trim()))
+        .map(|(i, _)| i)
+        .collect();
+    match (number, homonyms.len()) {
+        (_, 0) => Ok(None),
+        (None, 1) => Ok(Some(homonyms[0])),
+        (None, _) => Err(format!("target \"{name}\" is ambiguous in this wave")),
+        (Some(n), _) => Ok(n.checked_sub(1).and_then(|k| homonyms.get(k).copied())),
+    }
+}
+
+/// Déroule `plan` sur `floor` avec l'équipe `allies` (dans l'ordre des membres du plan).
+///
+/// `skills` : le cache des skills (`data/skills.json`), pour les skills des ennemis de l'étage ;
+/// les skills des alliés sont déjà dans les [`Fighter`]. Les PV et les cooldowns passent d'une
+/// vague à l'autre ; les barres repartent de 0.
+pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &Skills) -> Run {
+    let mut team: Vec<Unit> = allies.iter().cloned().map(Unit::new).collect();
+    let mut run = Run::default();
+    for wave in &plan.waves {
+        let Some(enemies) = wave.wave.checked_sub(1).and_then(|i| floor.waves.get(i)) else {
+            run.waves.push(WaveRun {
+                wave: wave.wave,
+                status: WaveStatus::Failed(Failure::Invalid(format!(
+                    "wave {} is not in {}",
+                    wave.wave, floor.name
+                ))),
+                turns: Vec::new(),
+                warnings: Vec::new(),
+            });
+            break;
+        };
+        let foes = enemies
+            .iter()
+            .enumerate()
+            .map(|(i, e)| Unit::new(Fighter::from_enemy(e, i, skills)))
+            .collect();
+        for u in &mut team {
+            u.bar = 0;
+        }
+        let mut battle = Battle {
+            plan,
+            wave,
+            allies: &mut team,
+            foes,
+            tick: 0,
+            next: 0,
+            turns: Vec::new(),
+        };
+        let (status, mut warnings) = battle.play();
+        let turns = battle.turns;
+        if status == WaveStatus::NotComputed {
+            // Sans séquence, on ne sait pas quels skills ont servi : tout est prêt ensuite.
+            for u in &mut team {
+                u.ready = [0; 5];
+            }
+            warnings.push(format!(
+                "wave {} has no sequence: not computed, all skills ready for the next wave",
+                wave.wave
+            ));
+        }
+        let failed = matches!(status, WaveStatus::Failed(_));
+        run.waves.push(WaveRun {
+            wave: wave.wave,
+            status,
+            turns,
+            warnings,
+        });
+        if failed {
+            break;
+        }
+    }
+    run
+}
+
+/// Une vague en cours.
+struct Battle<'a> {
+    plan: &'a CombatPlan,
+    wave: &'a WavePlan,
+    allies: &'a mut [Unit],
+    foes: Vec<Unit>,
+    tick: u32,
+    /// Prochaine entrée de la séquence.
+    next: usize,
+    turns: Vec<TurnLog>,
+}
+
+impl Battle<'_> {
+    /// L'objectif est mort. Un objectif vide (`combat::plan` n'en produit jamais) n'a rien à
+    /// tuer : il compte comme mort, la vague est réussie d'emblée.
+    fn objective_dead(&self) -> bool {
+        self.wave
+            .objective
+            .iter()
+            .all(|&i| self.foes.get(i).is_none_or(|e| !e.alive()))
+    }
+
+    fn missing(&self) -> Failure {
+        Failure::Missing {
+            remaining: self
+                .wave
+                .objective
+                .iter()
+                .filter_map(|&i| self.foes.get(i))
+                .filter(|e| e.alive())
+                .map(|e| (e.f.name.clone(), e.f.hp))
+                .collect(),
+        }
+    }
+
+    fn play(&mut self) -> (WaveStatus, Vec<String>) {
+        let none = Vec::new();
+        let Some(sequence) = &self.wave.sequence else {
+            return (WaveStatus::NotComputed, none);
+        };
+        let sequence = sequence.clone();
+        let fail = |f| (WaveStatus::Failed(f), Vec::new());
+        if self.objective_dead() {
+            return (WaveStatus::Cleared, none);
+        }
+        if sequence.is_empty() {
+            return fail(self.missing());
+        }
+        let n = self.allies.len();
+        let mut last: Option<usize> = None;
+        while self.tick < MAX_TICKS {
+            self.tick += 1;
+            // Alliés d'abord, puis ennemis : l'ordre des indices départage les égalités.
+            let all = self.allies.iter_mut().chain(self.foes.iter_mut());
+            for (i, u) in all.enumerate() {
+                if !u.alive() {
+                    continue;
+                }
+                if last == Some(i) {
+                    u.bar = 0;
+                }
+                u.bar += 7 * u64::from(u.f.speed);
+            }
+            let ready = self
+                .allies
+                .iter()
+                .chain(self.foes.iter())
+                .enumerate()
+                .filter(|(_, u)| u.alive() && u.bar >= FULL);
+            last = ready
+                .reduce(|b, c| if c.1.bar > b.1.bar { c } else { b })
+                .map(|(i, _)| i);
+            let Some(actor) = last else { continue };
+            if actor < n {
+                let turn = &sequence[self.next];
+                if let Err(f) = self.ally_turn(actor, turn) {
+                    return fail(f);
+                }
+                self.next += 1;
+                if self.objective_dead() {
+                    return (WaveStatus::Cleared, none);
+                }
+                if self.next >= sequence.len() {
+                    return fail(self.missing());
+                }
+            } else {
+                let foe = actor - n;
+                self.enemy_turn(foe);
+                if self.wave.one_shot && !self.objective_dead() {
+                    let enemy = self.foes[foe].f.name.clone();
+                    return fail(Failure::Cut {
+                        tick: self.tick,
+                        enemy,
+                    });
+                }
+            }
+        }
+        fail(Failure::Stalled)
+    }
+
+    fn snapshot(&self, mut log: TurnLog) -> TurnLog {
+        log.allies_hp = self.allies.iter().map(|u| u.f.hp).collect();
+        log.enemies_hp = self.foes.iter().map(|u| u.f.hp).collect();
+        log
+    }
+
+    /// Un tour d'ennemi : pas encore de skill ni de dégâts (tâche 7).
+    fn enemy_turn(&mut self, foe: usize) {
+        self.foes[foe].turns += 1;
+        let log = TurnLog {
+            tick: self.tick,
+            actor: Target::Enemy(foe),
+            actor_name: self.foes[foe].f.name.clone(),
+            slot: None,
+            skill: None,
+            target: None,
+            hits: Vec::new(),
+            allies_hp: Vec::new(),
+            enemies_hp: Vec::new(),
+        };
+        let log = self.snapshot(log);
+        self.turns.push(log);
+    }
+
+    /// Le tour d'un allié : vérifie l'ordre, choisit skill et cible, consomme le tour.
+    fn ally_turn(&mut self, actor: usize, turn: &PlannedTurn) -> Result<(), Failure> {
+        if turn.actor != actor {
+            let name_of = |i: usize| self.allies.get(i).map_or("?", |u| u.f.name.as_str());
+            return Err(Failure::OrderMismatch {
+                expected: name_of(turn.actor).to_string(),
+                actual: name_of(actor).to_string(),
+            });
+        }
+        let (slot, target) = self.choose(actor, turn)?;
+        let unit = &mut self.allies[actor];
+        unit.turns += 1;
+        let (skill, level) = unit
+            .f
+            .skills
+            .iter()
+            .find(|(s, _)| !s.passive && i16::from(s.slot) == i16::from(slot))
+            .map(|(s, l)| (s.clone(), *l))
+            .ok_or_else(|| Failure::NoSkill {
+                actor: unit.f.name.clone(),
+                slot,
+            })?;
+        let cooltime = if level >= skill.max_level() {
+            skill.cooltime_at_max()
+        } else {
+            skill.cooltime
+        };
+        if let Some(cd) = cooltime {
+            unit.ready[usize::from(slot)] = unit.turns + u32::from(cd);
+        }
+        let log = TurnLog {
+            tick: self.tick,
+            actor: Target::Ally(actor),
+            actor_name: unit.f.name.clone(),
+            slot: Some(slot),
+            skill: Some(skill.name),
+            target: Some(target),
+            hits: Vec::new(),
+            allies_hp: Vec::new(),
+            enemies_hp: Vec::new(),
+        };
+        // Ici se brancheront les dégâts et les effets du skill (tâches 5 et 6).
+        let log = self.snapshot(log);
+        self.turns.push(log);
+        Ok(())
+    }
+
+    fn target_exists(&self, t: Target) -> bool {
+        match t {
+            Target::Ally(i) => i < self.allies.len(),
+            Target::Enemy(i) => i < self.foes.len(),
+        }
+    }
+
+    fn target_has_def_break(&self, t: Target) -> bool {
+        match t {
+            Target::Ally(i) => self.allies[i].has_def_break(),
+            Target::Enemy(i) => self.foes[i].has_def_break(),
+        }
+    }
+
+    /// Le skill est-il prêt pour le prochain tour de `actor` ?
+    fn usable(&self, actor: usize, slot: u8) -> bool {
+        let u = &self.allies[actor];
+        u.f.skill(slot).is_some() && u.turns + 1 >= u.ready[usize::from(slot)]
+    }
+
+    /// Slot et cible du tour. Un slot écrit est imposé (absent ou en cooldown : échec). Sans slot,
+    /// la première entrée de la liste de priorités dont le skill est prêt, dont la condition
+    /// tient et dont la cible existe dans la vague ; sans liste, S1. La cible d'une priorité
+    /// l'emporte sur celle de la séquence ; sans elle, c'est celle du tour.
+    fn choose(&self, actor: usize, turn: &PlannedTurn) -> Result<(u8, Target), Failure> {
+        let unit = &self.allies[actor];
+        if !self.target_exists(turn.target) {
+            return Err(Failure::Invalid(format!(
+                "wave {}: {} targets a unit that does not exist",
+                self.wave.wave, unit.f.name
+            )));
+        }
+        if let Some(slot) = turn.slot {
+            return self.forced(actor, slot, turn.target);
+        }
+        let list: &[Priority] = self.plan.priorities.get(actor).map_or(&[], |l| l);
+        if list.is_empty() {
+            return self.forced(actor, 1, turn.target);
+        }
+        for p in list {
+            if !(1..=4).contains(&p.slot) || !self.usable(actor, p.slot) {
+                continue;
+            }
+            let target = match &p.target {
+                None => turn.target,
+                Some(PriorityTarget::Ally(i)) => Target::Ally(*i),
+                Some(PriorityTarget::Enemy { name, number }) => {
+                    match resolve_enemy(self.foes.iter().map(|u| u.f.name.as_str()), name, *number)
+                        .map_err(Failure::Invalid)?
+                    {
+                        Some(i) => Target::Enemy(i),
+                        None => continue,
+                    }
+                }
+            };
+            if !self.target_exists(target) {
+                continue;
+            }
+            let holds = match p.condition {
+                None => true,
+                Some(Condition::DefBreak) => self.target_has_def_break(target),
+                Some(Condition::NoDefBreak) => !self.target_has_def_break(target),
+            };
+            if holds {
+                return Ok((p.slot, target));
+            }
+        }
+        Err(Failure::NoPriority {
+            actor: unit.f.name.clone(),
+        })
+    }
+
+    /// Un slot imposé (écrit, ou S1 sans liste) : absent ou en cooldown, c'est un échec.
+    fn forced(&self, actor: usize, slot: u8, target: Target) -> Result<(u8, Target), Failure> {
+        let unit = &self.allies[actor];
+        if unit.f.skill(slot).is_none() {
+            return Err(Failure::NoSkill {
+                actor: unit.f.name.clone(),
+                slot,
+            });
+        }
+        if !self.usable(actor, slot) {
+            return Err(Failure::OnCooldown {
+                actor: unit.f.name.clone(),
+                slot,
+                ready_turn: unit.ready[usize::from(slot)],
+            });
+        }
+        Ok((slot, target))
+    }
+}
