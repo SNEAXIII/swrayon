@@ -1,7 +1,7 @@
 //! L'onglet Runes : le verdict de cohérence de chaque rune, en cartes comme en jeu ou en tableau
 //! comme SWOP, avec les filtres de SWOP plus l'archétype.
 
-mod cards;
+pub(crate) mod cards;
 mod filters;
 mod table;
 
@@ -16,7 +16,7 @@ use crate::result::{GREEN, GREY, ORANGE, RED};
 use filters::Filters;
 
 /// Les meules en jeu : doré.
-const GOLD: Color32 = Color32::from_rgb(232, 186, 40);
+pub(crate) const GOLD: Color32 = Color32::from_rgb(232, 186, 40);
 
 /// Rareté 1 à 5 : nom du fond SWARFARM et couleur du texte (celles de SWARFARM).
 const RARITY: [(&str, Color32); 5] = [
@@ -27,7 +27,7 @@ const RARITY: [(&str, Color32); 5] = [
     ("Legend", Color32::from_rgb(239, 159, 36)),
 ];
 
-fn rarity(rune: &Rune) -> (&'static str, Color32) {
+pub(crate) fn rarity(rune: &Rune) -> (&'static str, Color32) {
     RARITY[usize::from(rune.rarity.clamp(1, 5)) - 1]
 }
 

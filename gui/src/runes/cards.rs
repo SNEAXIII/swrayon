@@ -42,7 +42,7 @@ pub fn show(ui: &mut egui::Ui, rows: &[Row]) {
 }
 
 /// Une petite icône SWARFARM à la suite du texte.
-fn small(ui: &mut egui::Ui, url: String) {
+pub fn small(ui: &mut egui::Ui, url: String) {
     ui.add(egui::Image::new(url).fit_to_exact_size(egui::vec2(14.0, 14.0)));
 }
 
@@ -110,7 +110,7 @@ pub fn rune_icon(ui: &mut egui::Ui, rune: &Rune, size: f32) {
 }
 
 /// Une sub comme en jeu : valeur sans meule, meule en doré, gemme marquée.
-fn sub_line(ui: &mut egui::Ui, s: &Sub, ancient: bool) {
+pub fn sub_line(ui: &mut egui::Ui, s: &Sub, ancient: bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
         ui.label(s.stat.value_text(s.value - s.grind));
@@ -131,7 +131,7 @@ fn gem_icon(ancient: bool) -> String {
     }
 }
 
-fn grind_icon(ancient: bool) -> String {
+pub fn grind_icon(ancient: bool) -> String {
     if ancient {
         format!("{RUNES}/icon_ancient_amp_legend.png")
     } else {

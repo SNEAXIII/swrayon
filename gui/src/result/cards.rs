@@ -6,7 +6,8 @@ use swrayon::report::{MonsterReport, Origin, RuneReport};
 use swrayon::stats;
 
 use super::{GREY, Runes, origin_color, origin_label};
-use crate::icons::set_icon;
+use crate::runes::cards::{grind_icon, rune_icon, small, sub_line};
+use crate::runes::{GOLD, rarity};
 
 const CARD_WIDTH: f32 = 210.0;
 /// Hauteur fixe d'une carte, pour aligner l'hexagone.
@@ -75,46 +76,35 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune) {
                 ui.vertical(|ui| {
                     ui.set_width(CARD_WIDTH);
                     ui.set_height(CARD_HEIGHT);
+                    // Comme l'onglet Runes : l'icône de jeu porte slot, set, étoiles, rareté et
+                    // niveau ; l'innée prend la couleur de rareté, les meules le doré, la gemme
+                    // son icône.
                     ui.horizontal(|ui| {
-                        ui.add(set_icon(&rr.set, 20.0));
-                        // Old render
-                        // ui.strong(format!(
-                        //     "Slot {} · {} {}* +{}",
-                        //     rr.slot, rr.set, rune.stars, rune.upgrade
-                        // ));
-                        ui.strong(format!(
-                            "Slot {} · {} {}* +{}",
-                            rr.slot, rr.set, rune.stars, rune.upgrade
-                        ));
-                    });
-                    ui.horizontal(|ui| {
+                        rune_icon(ui, rune, 30.0);
                         ui.label(RichText::new(main_text(rune)).strong().size(16.0));
                         if rune.upgrade < 15 {
                             ui.weak("→ +15");
                         }
                     });
                     if let Some(i) = rune.innate {
-                        ui.weak(format!("{} (innate)", i.stat.value_text(i.value)));
+                        ui.colored_label(rarity(rune).1, i.stat.value_text(i.value));
                     }
                     for s in &rune.subs {
-                        let mut text = s.stat.value_text(s.value);
-                        if s.grind > 0.0 {
-                            text.push_str(&format!(" (grind +{})", s.grind));
-                        }
-                        if s.gem {
-                            text.push_str(" (gem)");
-                        }
-                        ui.label(text);
+                        sub_line(ui, s, rune.ancient);
                     }
                     ui.separator();
-                    ui.label(
-                        RichText::new(format!(" {} ", origin_label(&rr.origin)))
-                            .color(Color32::BLACK)
-                            .background_color(color),
-                    );
-                    if let Some(g) = &rr.grind {
-                        ui.label(format!("Tip: {g}"));
-                    }
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!(" {} ", origin_label(&rr.origin)))
+                                .color(Color32::BLACK)
+                                .background_color(color),
+                        );
+                        if let Some(g) = &rr.grind {
+                            small(ui, grind_icon(rune.ancient));
+                            ui.colored_label(GOLD, g.trim_start_matches("grind "))
+                                .on_hover_text(g);
+                        }
+                    });
                 })
             });
     });
