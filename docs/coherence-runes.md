@@ -101,18 +101,23 @@ Validés le 2026-12-07. Une stat de l'archétype compte ses rolls (valeur ÷ rol
 fixe compte en % du monstre de référence (15 000 PV, 1 000 ATK, 800 DEF) ; une stat hors archétype
 0. Pour un archétype **lent**, la SPD compte **contre** la rune.
 
-| Archétype | Stats utiles | Contenu | Sets typiques |
-|---|---|---|---|
-| Nuker PvE | ATK%, CR, CD, SPD, ATK | PvE | Rage, Fatal, Blade, Will |
-| Nuker rapide | SPD, ATK%, CR, CD | PvE, PvP | Violent, Swift, Rage, Will |
-| Nuker lent | ATK%, CR, CD, ATK ; SPD contre | PvP Leo | Rage, Fatal, Blade |
-| Scaleur PV | PV%, CR, CD, SPD, PV | PvE, PvP | Rage, Fatal, Blade, Violent |
-| Scaleur DEF | DEF%, CR, CD, SPD, DEF | PvE, PvP | Rage, Blade, Violent |
-| Bruiser | PV%, DEF%, CR, CD, SPD | PvP | Violent, Will, Vampire, Revenge |
-| Tank rapide | SPD, PV%, DEF%, RES | PvP | Violent, Will, Endure, Nemesis, Swift |
-| Tank lent | PV%, DEF%, RES, PV, DEF ; SPD contre | PvP Leo | Endure, Shield, Revenge |
-| Contrôle | SPD, ACC, PV%, DEF% | PvE, PvP | Violent, Despair, Focus, Swift, Will |
-| Support | SPD, PV%, DEF%, RES | PvE, PvP | Swift, Violent, Will, Nemesis |
+| Archétype | Stats utiles | Mains 2/4/6 | Contenu | Sets typiques |
+|---|---|---|---|---|
+| Nuker PvE | ATK%, CR, CD, SPD, ATK | ATK%, CR, CD, SPD, ATK | PvE | Rage, Fatal, Blade, Will |
+| Nuker rapide | SPD, ATK%, CR, CD | SPD, ATK%, CR, CD | PvE, PvP | Violent, Swift, Rage, Will |
+| Nuker lent | ATK%, CR, CD, ATK ; SPD contre | ATK%, CR, CD, ATK | PvP Leo | Rage, Fatal, Blade |
+| Scaleur PV | PV%, CR, CD, SPD, PV | PV%, CR, CD, SPD, PV | PvE, PvP | Rage, Fatal, Blade, Violent |
+| Scaleur DEF | DEF%, CR, CD, SPD, DEF | DEF%, CR, CD, SPD, DEF | PvE, PvP | Rage, Blade, Violent |
+| Bruiser | PV%, DEF%, CR, CD, SPD | PV%, DEF%, SPD | PvP | Violent, Will, Vampire, Revenge |
+| Tank rapide | SPD, PV%, DEF%, RES | SPD, PV%, DEF%, RES | PvP | Violent, Will, Endure, Nemesis, Swift |
+| Tank lent | PV%, DEF%, RES, PV, DEF ; SPD contre | PV%, DEF%, RES, PV, DEF | PvP Leo | Endure, Shield, Revenge |
+| Contrôle | SPD, ACC, PV%, DEF% | SPD, ACC, PV%, DEF% | PvE, PvP | Violent, Despair, Focus, Swift, Will |
+| Support | SPD, PV%, DEF%, RES | SPD, PV%, DEF%, RES | PvE, PvP | Swift, Violent, Will, Nemesis |
+
+★ **La main décide de la famille** (2026-12-09, après une Violent slot 4 CD classée Bruiser parce
+que PV% + DEF% battaient son ATK% 29) : une main CR/CD fait des dégâts, donc nukers et scaleurs
+seulement ; le bruiser prend PV%, DEF% ou SPD en main. Toute main des slots 2/4/6 a au moins un
+archétype.
 
 Sets, selon l'utilisateur :
 

@@ -81,9 +81,29 @@ impl Archetype {
         }
     }
 
-    /// La main des slots 2/4/6 doit servir l'archétype ; celle des slots 1/3/5 est imposée.
+    /// Les mains des slots 2/4/6 qui désignent l'archétype : la main décide de la famille, les subs
+    /// départagent dedans. CR/CD = dégâts (nukers et scaleurs) ; le bruiser, les tanks, le
+    /// contrôle et le support prennent des mains PV%, DEF%, SPD, RES ou ACC.
+    pub fn mains(self) -> &'static [Stat] {
+        use Archetype::*;
+        use Stat::*;
+        match self {
+            NukerPve => &[AtkPct, Cr, Cd, Spd, Atk],
+            FastNuker => &[Spd, AtkPct, Cr, Cd],
+            SlowNuker => &[AtkPct, Cr, Cd, Atk],
+            HpScaler => &[HpPct, Cr, Cd, Spd, Hp],
+            DefScaler => &[DefPct, Cr, Cd, Spd, Def],
+            Bruiser => &[HpPct, DefPct, Spd],
+            FastTank => &[Spd, HpPct, DefPct, Res],
+            SlowTank => &[HpPct, DefPct, Res, Hp, Def],
+            Control => &[Spd, Acc, HpPct, DefPct],
+            Support => &[Spd, HpPct, DefPct, Res],
+        }
+    }
+
+    /// La main des slots 2/4/6 doit désigner l'archétype ; celle des slots 1/3/5 est imposée.
     fn accepts(self, rune: &Rune) -> bool {
-        !matches!(rune.slot, 2 | 4 | 6) || self.stats().contains(&rune.main.stat)
+        !matches!(rune.slot, 2 | 4 | 6) || self.mains().contains(&rune.main.stat)
     }
 }
 

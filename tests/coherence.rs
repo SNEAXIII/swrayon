@@ -92,7 +92,8 @@ fn flat_stat_counts_on_the_reference_monster() {
 
 #[test]
 fn main_stat_excludes_archetypes() {
-    // Slot 4 CD avec des subs de tank : jamais un tank, le bruiser reprend PV% et DEF%.
+    // Slot 4 CD avec des subs de tank : une main CD fait des dégâts, ni tank ni bruiser ; le
+    // scaleur PV reprend le PV% (à égalité avec le scaleur DEF, le premier de la liste).
     let r = rune(
         1,
         4,
@@ -104,7 +105,25 @@ fn main_stat_excludes_archetypes() {
             sub(Stat::Acc, 8.0),
         ],
     );
-    assert_eq!(one(r).archetype, Some(Archetype::Bruiser));
+    assert_eq!(one(r).archetype, Some(Archetype::HpScaler));
+}
+
+#[test]
+fn damage_main_is_never_a_bruiser() {
+    // Le cas réel : Violent slot 4 CD, ATK% 29, PV% 22, DEF% 14, SPD 10. PV% + DEF% battaient
+    // l'ATK% pour le bruiser ; la main CD en fait un nuker.
+    let r = rune(
+        1,
+        4,
+        Stat::Cd,
+        vec![
+            sub(Stat::AtkPct, 29.0),
+            sub(Stat::HpPct, 22.0),
+            sub(Stat::DefPct, 14.0),
+            sub(Stat::Spd, 10.0),
+        ],
+    );
+    assert_eq!(one(r).archetype, Some(Archetype::NukerPve));
 }
 
 #[test]
