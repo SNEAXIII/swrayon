@@ -76,6 +76,9 @@ fn sub_cell(ui: &mut egui::Ui, rune: &Rune, stat: Stat) {
 
 pub fn show(ui: &mut egui::Ui, rows: &[Row], sort: &mut Sort) {
     egui::ScrollArea::horizontal().show(ui, |ui| {
+        // Pas de retour à la ligne : une cellule longue (« Ancient Legend ») élargit sa colonne
+        // au lieu de déborder sur la ligne du dessous.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         TableBuilder::new(ui)
             .striped(true)
             .columns(Column::auto(), HEAD.len() + SUBS.len())
