@@ -107,3 +107,22 @@ _Avoid_: synergie, efficacité (réservée au score d'un build)
 **Gemme**:
 Un objet qui remplace une sub d'une rune +12 par une autre stat ; une seule sub gemmée par rune.
 _Avoid_: enchant, meule (une meule ajoute à une sub existante)
+
+**Simulateur de combat**:
+L'onglet qui déroule un donjon vague par vague pour une équipe : qui joue, quel skill, sur qui,
+avec quels effets et quels dégâts. Son verdict est le « check damage ».
+_Avoid_: calculateur, simu de dégâts
+
+**Liste de priorités**:
+Les skills d'un monstre dans l'ordre de préférence, chacun avec sa condition. À son tour, il joue
+le premier skill disponible dont la condition passe.
+_Avoid_: rotation, script (sauf dans le TOML)
+
+**Séquence de vague**:
+L'ordre exact des tours d'une vague : qui joue quoi, sur qui. Une vague qui en a une doit tomber
+en one-shot.
+_Avoid_: combo
+
+**Encaisseur**:
+Le monstre d'une équipe qui reçoit tous les coups ennemis à cible unique dans la simulation.
+_Avoid_: tank (rôle de jeu, pas forcément le même)

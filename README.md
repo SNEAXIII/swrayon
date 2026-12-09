@@ -47,6 +47,8 @@ Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `c
 - [GUI](docs/gui.md)
 - [Ticks, tours et cuts](docs/tours.md)
 - [Cohérence de runes et gemmes](docs/coherence-runes.md)
+- [Simulateur de combat](docs/simulateur-combat.md)
 - [Dette technique](docs/dette-technique.md)
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md)
+- [Piste : le simulateur fixe les minimums](docs/piste-simu-optimiseur.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet
