@@ -337,6 +337,29 @@ pub struct TeamEntry {
     /// Tous les membres jouent après le boss du donjon : vitesse de combat au plus SPD du boss − 1.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub after_boss: bool,
+    /// L'encaisseur du simulateur de combat : un membre de l'équipe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tank: Option<String>,
+    /// Listes de priorités du simulateur, par membre : `["S3 if !def_break", "S2", "S1"]`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub script: BTreeMap<String, Vec<String>>,
+    /// Séquences de tours par vague (`[[team.wave]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wave: Vec<WaveEntry>,
+}
+
+/// Une `[[team.wave]]` du TOML : la séquence de tours d'une vague du simulateur de combat.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaveEntry {
+    /// Numéro de la vague, à partir de 1.
+    pub wave: usize,
+    /// La vague doit tomber en un tour (vrai par défaut).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub one_shot: bool,
+    /// Tours : `Prilea S3 -> Kuhn`, ou `Teshar -> Kuhn` (liste de priorités du membre).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<String>,
 }
 
 /// Cible des dégâts d'une équipe. Sa SPD (`TARGET_SPEED`) reste celle du boss du donjon, ou 0.

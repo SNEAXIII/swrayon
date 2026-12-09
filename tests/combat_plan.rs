@@ -1,0 +1,116 @@
+use swrayon::combat::{self, Condition, PriorityTarget, Target};
+use swrayon::config::{self, CriteriaFile};
+use swrayon::dungeons::Dungeons;
+
+const TOML: &str = r#"
+[[team]]
+name = "GB12"
+content = "dungeon"
+dungeon = "Giant's Keep B12"
+members = ["Prilea", "Teshar", "Teon", "Luna"]
+tank = "Luna"
+script.Prilea = ["S3 if !def_break", "S2 -> Kuhn", "S1"]
+
+[[team.wave]]
+wave = 2
+turns = ["Prilea S3 -> Kuhn", "Teshar -> Kuhn", "Teon S2 -> Teshar", "Teshar S1 -> Golem 2"]
+
+[[team.wave]]
+wave = 4
+one_shot = false
+turns = ["Luna S1 -> Ancient Giant"]
+"#;
+
+fn floor() -> swrayon::dungeons::Floor {
+    let d = Dungeons::load("tests/fixtures/mini_donjons.json").unwrap();
+    d.floor("Giant's Keep B12").unwrap().clone()
+}
+
+fn parse(text: &str) -> config::TeamEntry {
+    let file: CriteriaFile = toml::from_str(text).unwrap();
+    file.teams[0].clone()
+}
+
+#[test]
+fn reads_the_sheet_example_against_gb12() {
+    let entry = parse(TOML);
+    let plan = combat::plan(&entry, Some(&floor()), &entry.members).unwrap();
+    assert_eq!(plan.tank, Some(3));
+    assert_eq!(plan.waves.len(), 4);
+    let p = &plan.priorities[0];
+    assert_eq!(
+        (p[0].slot, p[0].condition),
+        (3, Some(Condition::NoDefBreak))
+    );
+    assert_eq!(
+        p[1].target,
+        Some(PriorityTarget::Enemy {
+            name: "Kuhn".into(),
+            number: None
+        })
+    );
+    // Vague 2 : objectif Kuhn (indice 1), `Golem 2` est le second Golem.
+    let w2 = &plan.waves[1];
+    assert_eq!(w2.objective, vec![1]);
+    assert!(w2.one_shot);
+    let turns = w2.sequence.as_ref().unwrap();
+    assert_eq!(turns[0].slot, Some(3));
+    assert_eq!(turns[0].target, Target::Enemy(1));
+    assert_eq!(turns[1].slot, None);
+    assert_eq!(turns[2].target, Target::Ally(1));
+    assert_eq!(turns[3].target, Target::Enemy(2));
+    // Vague sans séquence : `None`, tous les ennemis à tuer.
+    assert!(plan.waves[0].sequence.is_none());
+    assert_eq!(plan.waves[0].objective, vec![0, 1, 2, 3]);
+    // Dernière vague : le boss.
+    assert_eq!(plan.waves[3].objective, vec![0]);
+    assert!(!plan.waves[3].one_shot);
+}
+
+#[test]
+fn refuses_bad_entries_with_a_clear_message() {
+    let cases = [
+        ("Teshar S1 -> Golem", "ambiguous"),
+        ("Teshar S1 -> Golem 3", "unknown target"),
+        ("Teshar S1 -> Nobody", "unknown target"),
+        ("Nobody S1 -> Kuhn", "not in the team"),
+        ("Teshar S5 -> Kuhn", "S5"),
+        ("Teshar S1", "needs a target"),
+    ];
+    for (turn, expected) in cases {
+        let mut entry = parse(TOML);
+        entry.wave[0].turns = vec![turn.to_string()];
+        let err = combat::plan(&entry, Some(&floor()), &entry.members).unwrap_err();
+        assert!(err.contains("\"GB12\"") && err.contains("wave 2"), "{err}");
+        assert!(err.contains(turn) && err.contains(expected), "{err}");
+    }
+    let mut entry = parse(TOML);
+    entry.wave[0].wave = 9;
+    let err = combat::plan(&entry, Some(&floor()), &entry.members).unwrap_err();
+    assert!(err.contains("wave 9"), "{err}");
+    let mut entry = parse(TOML);
+    entry.tank = Some("Nobody".into());
+    assert!(combat::plan(&entry, Some(&floor()), &entry.members).is_err());
+    let mut entry = parse(TOML);
+    entry.script.insert("Nobody".into(), vec!["S1".into()]);
+    assert!(combat::plan(&entry, Some(&floor()), &entry.members).is_err());
+}
+
+#[test]
+fn toml_without_the_new_fields_round_trips() {
+    let text = r#"
+[[team]]
+name = "GB12"
+content = "dungeon"
+members = ["Prilea"]
+"#;
+    let file: CriteriaFile = toml::from_str(text).unwrap();
+    let written = toml::to_string(&file).unwrap();
+    assert!(!written.contains("tank") && !written.contains("script") && !written.contains("wave"));
+    let again: CriteriaFile = toml::from_str(&written).unwrap();
+    assert_eq!(file.teams, again.teams);
+    // Avec les nouveaux champs aussi.
+    let file: CriteriaFile = toml::from_str(TOML).unwrap();
+    let again: CriteriaFile = toml::from_str(&toml::to_string(&file).unwrap()).unwrap();
+    assert_eq!(file.teams, again.teams);
+}

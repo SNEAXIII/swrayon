@@ -97,6 +97,8 @@ ennemis.
 Kuhn ; `Golem 2` résolu ; `Golem` refusé avec un message clair) ; un TOML sans ces champs s'écrit
 et se relit à l'identique.
 
+**Departures:** `combat::plan(entry: &TeamEntry, floor: Option<&Floor>, members: &[String]) -> Result<CombatPlan, String>` (noms insensibles à la casse ; sans étage, aucune vague). `CombatPlan { tank: Option<usize>, priorities: Vec<Vec<Priority>>, waves: Vec<WavePlan> }` (une `WavePlan` par vague de l'étage) ; `WavePlan { wave, one_shot, objective: Vec<usize>, sequence: Option<Vec<PlannedTurn>> }` ; `PlannedTurn { actor, slot: Option<u8>, target: Target }` ; `Target::{Ally(usize), Enemy(usize)}` ; `Priority { slot, target: Option<PriorityTarget>, condition: Option<Condition> }` ; `Condition::{DefBreak, NoDefBreak}`. **Une cible ennemie de liste de priorités reste un nom** (`PriorityTarget::Enemy { name, number }`), vérifié seulement sur l'étage : le moteur (tâche 4) la résout vague par vague. « Skill absent » = slot hors S1-S4 (le plan n'a pas les skills : au moteur de refuser un slot que le monstre n'a pas). Constantes dans `combat/mod.rs` : `DEF_BREAK`, `ATK_UP`, `MARK`, `IGNORE_DEF`, `ALLY_VARIANCE`, `ENEMY_VARIANCE`, `GLANCING`, `ELEMENT_CR`, `ENEMY_BASE_CD`. Tests sur `tests/fixtures/mini_donjons.json`.
+
 ### Task 4: Moteur de tours du combat
 
 **Files:** `src/combat/engine.rs` (nouveau), `src/combat/mod.rs`, `tests/combat_engine.rs` (nouveau)
