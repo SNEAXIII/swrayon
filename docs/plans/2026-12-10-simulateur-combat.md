@@ -1,0 +1,251 @@
+# Simulateur de combat
+
+**Goal:** dérouler un donjon vague par vague pour une équipe (séquences écrites dans le TOML,
+effets et passifs automatiques, dégâts en pire cas, crit coup par coup) et l'afficher en frise
+dans un onglet « Combat » de la GUI, selon `docs/simulateur-combat.md`.
+
+## Global Constraints
+
+- Les règles viennent de `docs/simulateur-combat.md` (tableau « Décidé » et section « Côté code ») :
+  en cas de doute, la fiche fait foi ; une règle qui n'y est pas se demande.
+- Code, messages et sortie en anglais ; commentaires en français, comme le reste du dépôt.
+- Aucune nouvelle dépendance. Tests d'intégration dans `tests/`, comme les autres modules.
+- **L'optimiseur ne change pas** : `turns.rs` reste intact, le choix du skill `DMG`
+  (`config::default_damage_slot`, `DamageSkill::new`) et les valeurs `DMG` restent les mêmes ;
+  `cargo tr` passe sans toucher aux tests existants (seules les constructions de structs qui
+  gagnent un champ s'adaptent).
+- Un vieux cache (`data/skills.json`, `assets/dungeons.json` sans les nouveaux champs) se lit
+  toujours (`serde(default)`).
+- Constantes de la fiche, en un seul endroit (`src/combat/mod.rs`) : DEF↓ −70 %, ATK↑ +50 % de
+  l'ATK de combat, marque +25 % de dégâts reçus, ignore DEF = DEF de la cible 0, variance alliée
+  ×0,972 et ennemie ×1,028, écrasé −30 %, avantage d'élément ±15 de CR, CD de base des ennemis 50.
+- Noms partagés entre tâches : module `swrayon::combat` ; types `SkillEffect`, `CombatPlan`,
+  `WavePlan`, `PlannedTurn`, `Priority`, `Fighter`, `Run`, `WaveRun`, `WaveStatus`, `TurnLog`,
+  `HitLog`, `Failure` ; fonctions `combat::plan`, `combat::simulate`, `combat::fighters` ;
+  champs `Skill::{id, cooltime, aoe, effects}`, `Enemy::{atk, crit_bonus, skills}`,
+  `TeamEntry::{tank, script, wave}` ; commande CLI `swrayon combat`.
+
+---
+
+### Task 1: Effets, cooldown et portée des skills
+
+**Files:** `src/skills.rs`, `tests/skills.rs` (nouveau ou existant)
+
+`Skill` gagne `id` (clé SWARFARM du skill, celle que listent les monstres de l'API), `cooltime:
+Option<u8>`, `aoe: bool` et `effects: Vec<SkillEffect>`, tous en `serde(default)`. `SkillEffect`
+garde ce que donne l'API pour chaque effet : le nom (`effect.name`, par exemple `Decrease DEF`,
+`Increase ATK`, `Increase ATB`, `Decrease ATB`), `chance`, `quantity`, `single_target`, `aoe`,
+`self_effect`, `all`, `on_death`, `note`. `Skills::has_effects()` est vrai si au moins un skill du
+cache en a, ce qui permet de repérer un vieux cache. Ajouter `Skill::cooltime_at_max()`, qui
+retire les montées « Cooltime Turn -1 ».
+
+`Var` gagne les variables de combat : `TARGET_CUR_HP_RATE`, `ATTACK_CUR_HP_RATE`, `TARGET_CUR_HP`,
+`ATTACK_CUR_HP` et `ATTACK_LOSS_HP` (taux en fraction de 0 à 1 ; Teshar S2 vaut
+`{ATK}*(4.0*{Target Current HP %} + 5.0)`, vérifier sur 2 ou 3 skills que la fraction donne des
+ordres de grandeur sensés). `Vars` les porte. `Formula::uses_combat_vars()` dit si la formule en
+utilise une : `DamageSkill::new` et `default_damage_slot` refusent une telle formule, comme
+aujourd'hui, pour que l'optimiseur reste identique.
+
+**Done when:** un test désérialise un skill au format de l'API (effets compris) et un vieux skill
+sans ces champs ; la formule de Teshar S2 se lit, s'évalue avec un taux de PV et reste refusée par
+`DamageSkill::new` ; `cargo tr` passe.
+
+### Task 2: ATK et skills des ennemis
+
+**Files:** `src/dungeons.rs`, `src/bestiary.rs`, `src/lib.rs`, `assets/dungeons.json`, `tests/dungeons.rs`
+
+`Enemy` gagne `atk`, `crit_bonus` (depuis `/api/v2/levels/`) et `skills: Vec<u32>`, les ids com2us
+de ses skills, en `serde(default)`. Pour remplir `skills` : `Bestiary::download` renvoie aussi les
+clés SWARFARM des skills de chaque monstre (dans `Names` ou à côté), `Dungeons::download` reçoit
+les `Skills` téléchargés et traduit clé → `com2us_id` avec `Skill::id`.
+`refresh_bundled_dungeons` télécharge donc aussi les skills. Régénérer `assets/dungeons.json`
+avec `cargo run -- dungeons` (réseau requis) et le commiter ; Rift Raid R5, écrit à la main, reste
+tel quel.
+
+**Done when:** un test sur `Dungeons::bundled()` trouve, en GB12 vague 2, Kuhn avec `atk > 0` et
+des `skills` non vides ; un vieux `dungeons.json` sans ces champs se lit encore.
+
+### Task 3: Séquences et listes de priorités dans le TOML
+
+**Files:** `src/config.rs`, `src/combat/mod.rs` (nouveau), `src/combat/plan.rs` (nouveau), `src/lib.rs`, `tests/combat_plan.rs` (nouveau)
+
+`TeamEntry` gagne `tank: Option<String>`, `script: BTreeMap<String, Vec<String>>` et
+`wave: Vec<WaveEntry>` (`wave` : numéro à partir de 1 ; `one_shot`, vrai par défaut ; `turns`), le
+tout omis à l'écriture quand c'est vide, comme les autres champs. Pas de changement à
+`config::Team` ni à l'optimiseur.
+
+`combat::plan(entry, floor, members)` résout tout ça en `CombatPlan` : l'encaisseur, une
+`Vec<Priority>` par membre, et un `WavePlan` par vague (sans séquence : `None`). Syntaxe imposée :
+
+- tour de séquence : `<Monstre> [S1-S4] -> <Cible>` ; skill absent = liste de priorités ;
+- entrée de priorité : `S<n> [-> <Cible>] [if def_break | if !def_break]` (la condition porte sur
+  la cible) ;
+- cible : un membre de l'équipe (`Teon S2 -> Teshar`) ou un ennemi de la vague par son nom,
+  numéroté de gauche à droite à partir de 1 quand il y en a plusieurs (`Golem 2`, et `Golem` seul est
+  refusé s'il est ambigu).
+
+Une erreur nomme l'équipe, la vague et l'entrée : monstre hors de l'équipe, skill absent, cible
+inconnue ou ambiguë, vague hors de l'étage. L'objectif de chaque vague va dans le `WavePlan` : le
+boss (dernière vague) ou le mini-boss de `Floor::summary()` s'il est dans la vague, sinon tous les
+ennemis.
+
+**Done when:** les tests lisent l'exemple TOML de la fiche contre GB12 (objectif de la vague 2 :
+Kuhn ; `Golem 2` résolu ; `Golem` refusé avec un message clair) ; un TOML sans ces champs s'écrit
+et se relit à l'identique.
+
+### Task 4: Moteur de tours du combat
+
+**Files:** `src/combat/engine.rs` (nouveau), `src/combat/mod.rs`, `tests/combat_engine.rs` (nouveau)
+
+Créer `Fighter` (nom, position, élément, PV max et actuels, ATK, DEF, vitesse de combat, CR avec
+le lead, CD avec les tours, ses skills `(Skill, niveau)`) et `combat::simulate(plan, allies:
+&[Fighter], floor) -> Run`. Ce que fait cette tâche : la boucle de ticks (mêmes règles et mêmes
+égalités que `turns.rs`, barres en entiers, surplus perdu), le passage d'une vague à l'autre (les
+barres repartent de 0, les PV et les cooldowns restent), la consommation de la séquence, les
+cooldowns et les morts. Pas encore de dégâts : ici, un skill ne fait que consommer son tour.
+
+- **Cooldown** (`cooltime_at_max`) : un skill utilisé au tour *t* redevient disponible au tour
+  *t + cooltime* de ce monstre.
+- **Ordre** : à chaque tour allié, l'entrée suivante de la séquence doit nommer ce monstre, sinon
+  `Failure::OrderMismatch` (« expected Teshar, Luna plays »).
+- **Vague `one_shot`** : un tour ennemi avant l'objectif donne `Failure::Cut`.
+- **Fin de séquence** avant l'objectif : `Failure::Missing`, avec les PV restants de l'objectif.
+- **Vague sans séquence** : `WaveStatus::NotComputed`, et la vague suivante démarre avec tous les
+  skills prêts, plus un avertissement.
+- **Arrêt** : le run s'arrête à la première vague ratée.
+
+`Run` liste des `WaveRun` (statut, `Vec<TurnLog>`, avertissements). Un `TurnLog` porte : le tick,
+qui joue, le skill, la cible, une `Vec<HitLog>` (vide pour l'instant), et les PV de tous les
+alliés et ennemis après le tour.
+
+**Done when:** un test vérifie que, sans effet ni dégât, l'ordre des tours alliés est celui de
+`turns::simulate` pour l'équipe GB12 du dépôt ; d'autres tests couvrent l'ordre différent, le cut
+d'une vague `one_shot`, le report des cooldowns entre vagues et l'arrêt à la première vague ratée.
+
+### Task 5: Dégâts et crit coup par coup
+
+**Files:** `src/combat/damage.rs` (nouveau), `src/combat/engine.rs`, `tests/combat_engine.rs`
+
+Chaque coup d'un skill de dégâts : la formule (avec les variables de combat de la tâche 1, sur les
+PV au moment du coup), × (1 + bonus des montées au max), × le nombre de coups, × le crit, × la DEF
+de la cible (`1000 / (1140 + 3,5 × DEF)`), × 0,972. Reprendre le calcul de
+`derived::DerivedCriteria::values`, sans le dupliquer s'il se partage proprement.
+
+- **AoE** (`Skill::aoe`) : tous les ennemis vivants, chacun avec son propre calcul.
+- **Crit, par cible** : CR + 15 si avantage d'élément sur **cette** cible, − 15 si désavantage, Pure
+  neutre (reprendre les règles d'élément de la fiche cap-accu-crit). À 100 ou plus, le coup
+  critique ; sinon, pas de crit, et `HitLog` porte l'alerte avec le CR atteint. En désavantage, le
+  coup est aussi écrasé (× 0,7).
+- **PV** : ils descendent et un ennemi meurt à 0. Une vague `one_shot` réussit si l'objectif meurt
+  avant le premier tour ennemi.
+
+`HitLog` : cible, dégâts, crit (oui/non), CR atteint, écrasé, PV restants.
+
+**Done when:** un test calcule à la main un coup de Teshar S1 sur un Golem de GB12 et retrouve
+la valeur de `HitLog` ; d'autres tests couvrent le crit non capé contre une cible sans avantage,
+une AoE à deux cibles d'éléments différents, et `Failure::Missing` avec le bon reste de PV.
+
+### Task 6: Effets et passifs
+
+**Files:** `src/combat/effects.rs` (nouveau), `src/combat/passives.rs` (nouveau), `src/combat/engine.rs`, `tests/combat_engine.rs`
+
+Lire les `SkillEffect` du skill joué et appliquer, à 100 %, les effets de la fiche :
+- **Debuffs et buffs** : `Decrease DEF`, `Increase ATK`, marque, ignore DEF. Prendre les noms
+  exacts dans `/api/v2/skill-effects/`. Leur durée est `quantity` tours, et elle baisse à la fin de
+  chaque tour du porteur.
+- **Barre d'attaque** : `Increase ATB` et `Decrease ATB`, de `quantity` %, ou 100 % avec `all`.
+  Elle s'applique au tick suivant, comme un full boost de `turns.rs`.
+- **Cible** : `self_effect`, l'allié visé ou tous (`aoe`), selon les champs.
+- **Ignorés sans bruit** : soins, boucliers, contrôles (stun, gel, sommeil), purge, résurrection.
+- **Tout autre effet** : un avertissement sur le `TurnLog` (« unhandled effect: X »).
+
+Une condition `note` connue (« If at full HP ») se vérifie ; une note inconnue donne un
+avertissement et l'effet n'est pas appliqué. `TurnLog` porte les effets posés et ceux qui sont
+actifs.
+
+**Table des passifs**, indexée par nom de skill, à la main :
+- **Teshar `Tempest (Passive)`** : après une attaque à son tour, si le passif est prêt, une frappe
+  AoE en plus avec la formule du passif, puis son cooldown. Le cooldown est remis à zéro si un
+  ennemi meurt de ses coups ce tour-là.
+
+La condition de priorité `def_break` lit l'effet DEF↓ de la cible.
+
+**Done when:** un test GB12 vague 2 (Prilea S3 → Kuhn, Teshar → Kuhn, Teon S2 → Teshar, Teshar S1
+→ Kuhn) montre DEF↓ sur Kuhn, *Tempest* après le premier coup de Teshar, et Teshar qui rejoue
+tout de suite après Teon avec ATK↑ et des dégâts × 1,5 sur la part ATK ; un test sur Luna S3
+vérifie le boost « si PV pleins » ; un effet inconnu donne bien l'avertissement.
+
+### Task 7: Ennemis qui jouent et tapent
+
+**Files:** `src/combat/engine.rs`, `src/combat/damage.rs`, `tests/combat_engine.rs`
+
+Dans une vague `one_shot = false`, un ennemi joue à son tour le skill de plus haut slot, actif
+et prêt, parmi ses `Enemy::skills` (il lit le cache `Skills`, de la même façon que les alliés).
+- **Cible** : un skill à cible unique vise l'encaisseur du plan, ou le premier allié vivant s'il est
+  mort ; une AoE vise tous les alliés.
+- **Dégâts** : toujours critiques (CD 50 + `crit_bonus`), × 1,028, réduits par la DEF de l'allié
+  touché ; ses effets suivent la tâche 6.
+- **Échec** : un allié meurt, ce qui donne `Failure::AllyDied`.
+- **Boss et passifs inconnus** : un ennemi sans skill dans le cache n'attaque pas et laisse un
+  avertissement. Les passifs de boss ne sont pas gérés : un avertissement par vague.
+
+**Done when:** un test sur la vague du boss de GB12 avec `one_shot = false` fait taper le boss sur
+l'encaisseur avec des dégâts calculés à la main ; un autre test donne `AllyDied` avec un encaisseur
+fragile.
+
+### Task 8: Combattants depuis l'export ou le build, et commande CLI
+
+**Files:** `src/combat/fighters.rs` (nouveau), `src/main.rs`, `src/report.rs` si besoin, `tests/combat_fighters.rs` (nouveau)
+
+`combat::fighters(config, team, report: Option<&Report>, use_build: bool, skills) -> Vec<Fighter>`
+donne les stats de combat de chaque membre : la fiche (runes actuelles de l'export, ou celles du
+build du `Report`) plus les pourcentages de combat déjà calculés pour `DMG` (tours, guilde, lead,
+sets Fight : `DerivedCriteria::combat_pct` et `cd_points`), la vitesse de combat, le CR plus le lead
+CR de l'équipe (`config::lead_pct`), et ses skills lus dans l'export (`Monster::skills`), comptés
+au niveau max.
+
+`swrayon combat <toml> [--team <nom>] [--build]` affiche le run en texte : une ligne par tour
+(qui, skill, cible, dégâts par coup, crit ou alerte, effets), les PV après chaque tour, le
+verdict de chaque vague, l'échec. L'ajouter aux raccourcis de `.cargo/config.toml` si le format s'y
+prête.
+
+**Done when:** un test sur la fixture d'export retrouve les PV, l'ATK et la vitesse de combat
+que donne `DerivedCriteria` pour le même monstre ; `cargo run -- combat data/criteria-gb12teshar.toml`
+tourne sur le compte local.
+
+### Task 9: Onglet « Combat » de la GUI
+
+**Files:** `gui/src/main.rs`, `gui/src/combat/mod.rs` (nouveau), `gui/src/combat/timeline.rs` (nouveau)
+
+Ajouter `Tab::Combat` après Result. En haut : le choix de l'équipe, la bascule « Current runes /
+Optimized build » (grisée sans `Report`) et le verdict global. Sans export, sans skills ou avec
+un cache sans effets (`Skills::has_effects()`), un message dit quoi faire (« Run Update bestiary »).
+Les erreurs de `combat::plan` s'affichent telles quelles.
+
+**Une frise par vague** :
+- **En-tête** : le numéro de la vague, les ennemis avec leurs icônes (module `icons`), le
+  statut (vert, rouge, gris pour « not computed »).
+- **Une carte par tour** : l'icône de l'acteur, le skill, la cible ; les coups (dégâts, crit,
+  alerte en orange) ; les effets en pastilles ; les barres de PV des alliés et des ennemis après le tour.
+- **Pliage** : les vagues réussies sont pliées et se déplient ; la vague ratée est dépliée, avec
+  l'échec en rouge sous son dernier tour.
+
+Le run se recalcule quand l'équipe, la bascule, les critères ou le `Report` changent, pas à chaque
+frame. Suivre le style des cartes de l'onglet Result (`gui/src/result/cards.rs`).
+
+**Done when:** `cargo gui` montre l'équipe GB12 avec une séquence de vague 2 ; une séquence trop
+faible montre la vague rouge dépliée avec ses barres de PV ; `cargo build -p swrayon-gui` passe
+sans warning.
+
+### Task 10: Exemple GB12 et documentation
+
+**Files:** `data/criteria-gb12teshar.toml`, `criteria.example.toml`, `docs/simulateur-combat.md`, `README.md`, `docs/dette-technique.md`
+
+Ajouter à l'équipe GB12 l'encaisseur, les listes de priorités et des séquences pour les vagues 2 et
+4, et un exemple commenté dans `criteria.example.toml`. Passer le statut de la fiche à « livré »,
+avec ce qui n'est pas géré : passifs de boss, soins, boucliers, contrôles, artefacts, reliques. Ajouter la
+commande `combat` au README. Noter dans la dette technique les écarts restés ouverts (variance
+non vérifiée en jeu, passifs ajoutés à la main).
+
+**Done when:** `cargo run -- combat data/criteria-gb12teshar.toml` donne un run lisible de bout
+en bout ; les liens des docs marchent.

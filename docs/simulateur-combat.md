@@ -22,21 +22,50 @@ l'export et les buffs des skills joués.
 | Forme | ★ un onglet de la GUI egui (`cargo gui`), sur les modules existants : `turns.rs` (ticks, cuts, boosts), `skills.rs` (formules SWARFARM), `assets/dungeons.json` (vagues) |
 | Stats | ★ celles de l'export, ou celles du build proposé par l'optimiseur (bascule). Pas de saisie manuelle |
 | Verdict | ★ vague par vague : ordre des tours, skill joué, dégâts par cible, ennemis restants ; « vague nettoyée au tour N » ou « il manque X dégâts sur tel ennemi » |
-| Skills joués | ★ une **liste de priorités** par monstre dans le TOML de l'équipe : à chaque tour, il joue le premier skill disponible dont la condition passe. Exemple : `Prilea = ["S3 if !def_break", "S2", "S1"]`, `Teon = ["S2 -> Teshar", "S1"]`. Les passifs (Teshar S3) se déclenchent seuls |
-| Vagues | ★ par défaut, les listes de priorités tournent et les AoE tapent tout le monde, jusqu'à ce que la vague tombe. Une vague peut recevoir une **séquence précise** (qui joue quoi, sur qui) ; elle doit alors tomber **en one-shot**, avant que les ennemis jouent, sinon elle passe en rouge |
+| Skills joués | ★ la séquence nomme le skill (`Prilea S3 -> Kuhn`) ou le laisse à la **liste de priorités** du monstre (`Teshar -> Kuhn`) : le premier skill disponible dont la condition passe. Les passifs (Teshar S3) se déclenchent seuls. L'ordre réel vient du moteur de ticks ; si la séquence attend un autre monstre, la vague passe en rouge (« ordre différent ») |
+| Vagues | ★ seule une vague avec une **séquence** (qui joue quoi, sur qui) est calculée. Son objectif est que le boss ou le mini-boss meure, ce qui valide la salle ; sans boss ni mini-boss, tous les ennemis. `one_shot = true` par défaut : l'objectif doit tomber avant le premier tour ennemi. Sur la vague du boss, `one_shot = false` : les ennemis jouent et tapent, et la vague échoue si un allié meurt ou si la séquence finit avant le boss. Une vague sans séquence n'est pas calculée (grisée) ; la suivante part avec tous les skills prêts, avec un avertissement |
 | Pire cas | ★ ce qui fait le plus de dégâts contre toi : tes coups au bas de la variance, ceux des ennemis au haut |
 | Cible des ennemis | ★ un **encaisseur** déclaré par équipe : chaque coup ennemi à cible unique va sur lui, les AoE touchent toute l'équipe |
-| Affichage | ★ une **frise par vague** : une carte par tour (icône, skill, cible), les buffs et debuffs en pastilles, les PV des ennemis en barres qui baissent, le verdict de la vague en bas. Un clic sur une carte ouvre le détail du calcul |
+| Affichage | ★ une **frise par vague** : une carte par tour (icône, skill, cible), les effets en pastilles, les PV des alliés et des ennemis en barres après chaque tour. Les vagues qui passent sont pliées (verdict) et se déplient ; le run **s'arrête à la première vague ratée**, dépliée jusqu'à l'échec, car les skills et les cooldowns des vagues suivantes en dépendent |
 | Effets joués | ★ les buffs et debuffs simples et prévisibles, des deux côtés : DEF↓, ATK↑, ignore DEF, marque, barre d'attaque ±. Ils viennent des effets SWARFARM, et une petite table codée à la main couvre les passifs (Teshar *Tempest*, Luna « si PV pleins »). Un effet inconnu est signalé sur la carte, jamais ignoré en silence |
 | Chances | ★ tes effets passent à 100 %, sans RES ni chance |
 | Hors V1 | boucliers, soins, contrôles (stun, gel, sommeil : ignorés des deux côtés), effets d'artefacts, reliques |
 | Vitesse | ★ pas d'option à part : le simulateur réutilise le moteur de ticks du speed tune (`turns.rs`), **vague par vague**, face aux vrais ennemis de la vague. Toute l'équipe doit avoir joué, boosts compris, avant le premier tour ennemi ; sinon le cut s'affiche en rouge sur la frise, à son tour. L'optimiseur garde sa référence à l'échelle du donjon (169 / 164 / 90 en GB12), plus stricte |
 | Entre vagues | ★ PV, cooldowns et buffs restants passent à la vague suivante ; la barre d'attaque repart de 0 |
 | Périmètre V1 | ★ un moteur générique pour tous les donjons de `dungeons.json`, validé d'abord sur la team GB12 Teshar (Prilea, Teshar, Teon ou Konamiya, Luna, Homunculus) |
-| Lien avec l'optimiseur | ★ V1 : aucun. Le simulateur vérifie un build sans relancer la recherche. Plus tard : [piste](piste-simu-optimiseur.md) |
+| Dégâts manquants | ★ un échec dit ce qui manque : « il manque 4 210 dégâts sur Kuhn ». Pas de conversion en rolls ni en stats : sans les artefacts, elle serait fausse. Le lien avec l'optimiseur reste une [piste](piste-simu-optimiseur.md) |
 | Ennemis | ★ ils jouent **et** tapent. SWARFARM `/api/v2/levels/` donne pour chaque ennemi son monstre (donc ses skills), son ATK, sa DEF, sa SPD et sa RES |
-| Crit | ★ forcé, chaque coup critique |
+| Crit | ★ coup par coup, contre la cible réelle : CR de fiche + lead CR + élément contre **cette** cible (+15 avantage, −15 désavantage, Pure neutre) ; une AoE calcule chaque cible à part. Sous 100 % : pas de crit, et l'alerte « crit pas capé : 88 % contre Golem 2 ». En désavantage, le coup est en plus écrasé (−30 %). Les ennemis critiquent toujours |
 | Variance | ★ pire cas fixe : tes coups à ×0,972, ceux des ennemis à ×1,028 (voir plus bas, à vérifier en jeu). Pas de tirage aléatoire en V1 |
+
+## Côté code (2026-12-10)
+
+- **Moteur** : un module `src/combat/`, pur et testé, avec sa propre boucle de ticks aux mêmes règles
+  que `turns.rs`, qui reste intact pour l'optimiseur. Un test vérifie que les deux donnent le même ordre
+  quand aucun effet ne joue.
+- **Données** : `Skill` gagne `effects`, `cooltime` et `aoe` (`serde(default)` : un vieux cache
+  se lit encore, et l'onglet dit alors « relance cargo bestiary ») ; `Enemy` gagne `atk`, `crit_bonus`
+  et ses skills (ids com2us), et `assets/dungeons.json` est régénéré.
+- **Stats** : celles de combat, comme pour `DMG` (tours, guilde, lead, sets Fight).
+- **Onglet GUI « Combat »** : choix de l'équipe, bascule export/build.
+- **TOML** :
+
+```toml
+[[team]]
+tank = "Luna"                                       # l'encaisseur
+script.Prilea = ["S3 if !def_break", "S2", "S1"]   # liste de priorités
+
+[[team.wave]]
+wave = 2
+turns = ["Prilea S3 -> Kuhn", "Teshar -> Kuhn", "Teon S2 -> Teshar", "Teshar S1 -> Golem 2"]
+
+[[team.wave]]
+wave = 4
+one_shot = false
+turns = ["..."]
+```
+
+Une cible ennemie se nomme par son nom, numérotée de gauche à droite en cas de doublon (`Golem 2`).
 
 ## Ce qui existe déjà
 
