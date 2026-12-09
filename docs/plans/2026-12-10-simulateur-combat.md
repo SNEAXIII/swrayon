@@ -50,6 +50,8 @@ aujourd'hui, pour que l'optimiseur reste identique.
 sans ces champs ; la formule de Teshar S2 se lit, s'évalue avec un taux de PV et reste refusée par
 `DamageSkill::new` ; `cargo tr` passe.
 
+**Departures:** `SkillEffect::{chance, quantity}` en `Option<f64>` (lit l'API `effect: {name}` et le cache à plat) ; `Var::is_combat()`, `Vars::{target_cur_hp_rate, attack_cur_hp_rate, target_cur_hp, attack_cur_hp, attack_loss_hp}` ; `cooltime_at_max` ne descend pas sous 1 ; le test existant `refuses_unknown_and_non_monotone` prend `DIE_RATE` comme variable inconnue (`ATTACK_CUR_HP` est désormais connue). Cache `data/skills.json` rafraîchi (5 416 skills, effets compris).
+
 ### Task 2: ATK et skills des ennemis
 
 **Files:** `src/dungeons.rs`, `src/bestiary.rs`, `src/lib.rs`, `assets/dungeons.json`, `tests/dungeons.rs`

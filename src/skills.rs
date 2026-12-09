@@ -33,6 +33,88 @@ pub struct Skill {
     pub multiplier_formula_raw: Vec<Vec<Value>>,
     /// Une montée par niveau à partir du niveau 2.
     pub upgrades: Vec<Upgrade>,
+    /// La clé SWARFARM du skill (celle que listent les monstres de l'API) ; 0 dans un vieux cache.
+    #[serde(default, deserialize_with = "null_default")]
+    pub id: u32,
+    /// Cooldown de base en tours ; `None` sans cooldown (ou vieux cache).
+    #[serde(default, deserialize_with = "null_default")]
+    pub cooltime: Option<u8>,
+    /// Le skill touche tous les ennemis.
+    #[serde(default, deserialize_with = "null_default")]
+    pub aoe: bool,
+    #[serde(default, deserialize_with = "null_default")]
+    pub effects: Vec<SkillEffect>,
+}
+
+/// Un effet d'un skill (buff, debuff, barre d'attaque...), tel que donné par SWARFARM.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(from = "RawEffect")]
+pub struct SkillEffect {
+    /// Par exemple `Decrease DEF`, `Increase ATK`, `Increase ATB`, `Decrease ATB`.
+    pub name: String,
+    pub chance: Option<f64>,
+    pub quantity: Option<f64>,
+    pub single_target: bool,
+    pub aoe: bool,
+    pub self_effect: bool,
+    pub all: bool,
+    pub on_death: bool,
+    pub note: Option<String>,
+}
+
+/// Les deux formes d'un effet : celle de l'API (`effect: {name}`) et celle du cache (`name`).
+#[derive(Deserialize)]
+struct RawEffect {
+    #[serde(default, deserialize_with = "null_default")]
+    name: String,
+    #[serde(default)]
+    effect: Option<RawEffectName>,
+    #[serde(default, deserialize_with = "null_default")]
+    chance: Option<f64>,
+    #[serde(default, deserialize_with = "null_default")]
+    quantity: Option<f64>,
+    #[serde(default, deserialize_with = "null_default")]
+    single_target: bool,
+    #[serde(default, deserialize_with = "null_default")]
+    aoe: bool,
+    #[serde(default, deserialize_with = "null_default")]
+    self_effect: bool,
+    #[serde(default, deserialize_with = "null_default")]
+    all: bool,
+    #[serde(default, deserialize_with = "null_default")]
+    on_death: bool,
+    #[serde(default, deserialize_with = "null_default")]
+    note: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawEffectName {
+    name: String,
+}
+
+impl From<RawEffect> for SkillEffect {
+    fn from(r: RawEffect) -> Self {
+        SkillEffect {
+            name: r.effect.map_or(r.name, |e| e.name),
+            chance: r.chance,
+            quantity: r.quantity,
+            single_target: r.single_target,
+            aoe: r.aoe,
+            self_effect: r.self_effect,
+            all: r.all,
+            on_death: r.on_death,
+            note: r.note,
+        }
+    }
+}
+
+/// Un `null` de l'API vaut la valeur par défaut.
+fn null_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
 fn decoded_terms<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<Value>>, D::Error> {
@@ -71,6 +153,20 @@ impl Skill {
             .sum()
     }
 
+    /// Cooldown au niveau max : les montées « Cooltime Turn -1 » en moins (au moins 1 tour).
+    pub fn cooltime_at_max(&self) -> Option<u8> {
+        let base = self.cooltime?;
+        let cut: f64 = self
+            .upgrades
+            .iter()
+            .filter(|u| u.effect.starts_with("Cooltime Turn"))
+            .map(|u| u.amount)
+            .sum();
+        // ponytail: `amount` est toujours entier et positif pour ces montées ; arrondi par sûreté.
+        let cut = u8::try_from(cut.round().max(0.0) as u32).unwrap_or(u8::MAX);
+        Some(base.saturating_sub(cut).max(1))
+    }
+
     /// La formule décodée, ou la raison pour laquelle elle est refusée.
     pub fn formula(&self) -> Result<Formula, String> {
         Formula::parse(&self.multiplier_formula_raw)
@@ -103,6 +199,11 @@ impl Skills {
         save_json(self, path)
     }
 
+    /// Vrai si au moins un skill a des effets : sinon le cache date d'avant leur ajout.
+    pub fn has_effects(&self) -> bool {
+        self.0.iter().any(|s| !s.effects.is_empty())
+    }
+
     pub fn get(&self, com2us_id: u32) -> Option<&Skill> {
         self.0.iter().find(|s| s.com2us_id == com2us_id)
     }
@@ -119,6 +220,14 @@ pub enum Var {
     TargetHp,
     TargetDef,
     TargetSpd,
+    /// PV actuels de la cible, en fraction de ses PV max (0 à 1).
+    TargetCurHpRate,
+    /// PV actuels de l'attaquant, en fraction de ses PV max (0 à 1).
+    AttackCurHpRate,
+    TargetCurHp,
+    AttackCurHp,
+    /// PV manquants de l'attaquant.
+    AttackLossHp,
 }
 
 impl Var {
@@ -132,8 +241,25 @@ impl Var {
             "TARGET_TOT_HP" => Self::TargetHp,
             "TARGET_DEF" => Self::TargetDef,
             "TARGET_SPEED" => Self::TargetSpd,
+            "TARGET_CUR_HP_RATE" => Self::TargetCurHpRate,
+            "ATTACK_CUR_HP_RATE" => Self::AttackCurHpRate,
+            "TARGET_CUR_HP" => Self::TargetCurHp,
+            "ATTACK_CUR_HP" => Self::AttackCurHp,
+            "ATTACK_LOSS_HP" => Self::AttackLossHp,
             _ => return None,
         })
+    }
+
+    /// Une variable qui n'existe que pendant un combat (PV actuels) : l'optimiseur ne la connaît pas.
+    pub fn is_combat(self) -> bool {
+        matches!(
+            self,
+            Self::TargetCurHpRate
+                | Self::AttackCurHpRate
+                | Self::TargetCurHp
+                | Self::AttackCurHp
+                | Self::AttackLossHp
+        )
     }
 
     /// Une stat du monstre, que les runes font monter.
@@ -153,6 +279,12 @@ pub struct Vars {
     pub target_hp: f64,
     pub target_def: f64,
     pub target_spd: f64,
+    /// Variables de combat : taux en fraction de 0 à 1.
+    pub target_cur_hp_rate: f64,
+    pub attack_cur_hp_rate: f64,
+    pub target_cur_hp: f64,
+    pub attack_cur_hp: f64,
+    pub attack_loss_hp: f64,
 }
 
 impl Vars {
@@ -166,6 +298,11 @@ impl Vars {
             Var::TargetHp => self.target_hp,
             Var::TargetDef => self.target_def,
             Var::TargetSpd => self.target_spd,
+            Var::TargetCurHpRate => self.target_cur_hp_rate,
+            Var::AttackCurHpRate => self.attack_cur_hp_rate,
+            Var::TargetCurHp => self.target_cur_hp,
+            Var::AttackCurHp => self.attack_cur_hp,
+            Var::AttackLossHp => self.attack_loss_hp,
         }
     }
 }
@@ -254,6 +391,11 @@ impl Formula {
             }
         }
         out
+    }
+
+    /// La formule lit une variable de combat (PV actuels) : l'optimiseur la refuse.
+    pub fn uses_combat_vars(&self) -> bool {
+        self.vars().iter().any(|v| v.is_combat())
     }
 
     /// Produit de facteurs affines croissants en ATK/PV/DEF/SPD (une constante, une somme affine,

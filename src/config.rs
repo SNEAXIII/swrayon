@@ -941,7 +941,7 @@ pub fn default_damage_slot(m: &Monster, skills: &Skills) -> Option<u8> {
     m.skills
         .iter()
         .filter_map(|&(id, _)| skills.get(id))
-        .filter(|s| !s.passive && s.formula().is_ok())
+        .filter(|s| !s.passive && s.formula().is_ok_and(|f| !f.uses_combat_vars()))
         .filter_map(|s| u8::try_from(s.slot).ok())
         .max()
 }
