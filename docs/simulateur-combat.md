@@ -30,6 +30,7 @@ l'export et les buffs des skills joués.
 | Effets joués | ★ les buffs et debuffs simples et prévisibles, des deux côtés : DEF↓, ATK↑, ignore DEF, marque, barre d'attaque ±. Ils viennent des effets SWARFARM, et une petite table codée à la main couvre les passifs (Teshar *Tempest*, Luna « si PV pleins »). Un effet inconnu est signalé sur la carte, jamais ignoré en silence |
 | Chances | ★ tes effets passent à 100 %, sans RES ni chance |
 | Hors V1 | boucliers, soins, contrôles (stun, gel, sommeil : ignorés des deux côtés), effets d'artefacts, reliques |
+| Vitesse | ★ pas d'option à part : le simulateur réutilise le moteur de ticks du speed tune (`turns.rs`), **vague par vague**, face aux vrais ennemis de la vague. Toute l'équipe doit avoir joué, boosts compris, avant le premier tour ennemi ; sinon le cut s'affiche en rouge sur la frise, à son tour. L'optimiseur garde sa référence à l'échelle du donjon (169 / 164 / 90 en GB12), plus stricte |
 | Entre vagues | ★ PV, cooldowns et buffs restants passent à la vague suivante ; la barre d'attaque repart de 0 |
 | Périmètre V1 | ★ un moteur générique pour tous les donjons de `dungeons.json`, validé d'abord sur la team GB12 Teshar (Prilea, Teshar, Teon ou Konamiya, Luna, Homunculus) |
 | Lien avec l'optimiseur | ★ V1 : aucun. Le simulateur vérifie un build sans relancer la recherche. Plus tard : [piste](piste-simu-optimiseur.md) |
