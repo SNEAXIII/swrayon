@@ -2,12 +2,17 @@
 //! (règles : `docs/simulateur-combat.md`).
 
 pub mod damage;
+pub mod effects;
 pub mod engine;
+pub mod passives;
 pub mod plan;
 
 pub use engine::{
     Failure, Fighter, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy, simulate,
 };
+
+pub use effects::{ActiveEffect, AtbChange, EffectKind};
+pub use passives::{PassiveLog, is_passive};
 
 pub use plan::{
     CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan, plan,

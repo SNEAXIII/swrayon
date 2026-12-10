@@ -2,15 +2,17 @@
 //! pleine à `FULL`, égalité au plus à gauche, alliés avant ennemis, barre remise à 0 après le
 //! tour, surplus perdu), vague par vague, avec cooldowns et séquences.
 //!
-//! Les skills alliés font leurs dégâts (`damage.rs`) ; pas encore d'effets. Les tâches suivantes
-//! se branchent sur `Battle::ally_turn` (effets) et `Battle::enemy_turn` (les ennemis qui
-//! jouent).
+//! Les skills alliés font leurs dégâts (`damage.rs`), posent leurs effets (`effects.rs`) et
+//! déclenchent leurs passifs (`passives.rs`). La tâche suivante se branche sur
+//! `Battle::enemy_turn` (les ennemis qui jouent).
 
 use std::fmt;
 
-use super::ENEMY_BASE_CD;
 use super::damage::Attack;
+use super::effects::{ActiveEffect, AtbChange, EffectKind, Held};
+use super::passives::{self, PassiveLog};
 use super::plan::{CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan};
+use super::{ATK_UP, DEF_BREAK, ENEMY_BASE_CD, IGNORE_DEF, MARK};
 use crate::dungeons::{Enemy, Floor};
 use crate::skills::{Skill, Skills};
 
@@ -70,7 +72,7 @@ impl Fighter {
         self.skills
             .iter()
             .map(|(s, _)| s)
-            .find(|s| !s.passive && i16::from(s.slot) == i16::from(slot))
+            .find(|s| !passives::is_passive(s) && i16::from(s.slot) == i16::from(slot))
     }
 }
 
@@ -103,6 +105,16 @@ pub struct TurnLog {
     pub skill: Option<String>,
     pub target: Option<Target>,
     pub hits: Vec<HitLog>,
+    /// Les coups du passif déclenché après l'attaque, s'il y en a un.
+    pub passive: Option<PassiveLog>,
+    /// Les effets durables posés pendant ce tour (durée au moment de la pose).
+    pub applied: Vec<ActiveEffect>,
+    /// Les changements de barre d'attaque donnés pendant ce tour (appliqués au tick suivant).
+    pub atb: Vec<AtbChange>,
+    /// Les effets actifs après le tour (fin de tour comprise), alliés puis ennemis.
+    pub active: Vec<ActiveEffect>,
+    /// Effets non gérés ou conditions inconnues rencontrés pendant ce tour.
+    pub warnings: Vec<String>,
     /// PV de tous les alliés, puis de tous les ennemis, après le tour.
     pub allies_hp: Vec<u32>,
     pub enemies_hp: Vec<u32>,
@@ -198,13 +210,18 @@ impl Run {
 }
 
 /// L'état d'un combattant pendant le combat.
-struct Unit {
-    f: Fighter,
+pub(super) struct Unit {
+    pub(super) f: Fighter,
     bar: u64,
+    /// Barre d'attaque à ajouter au prochain tick, en centièmes de pourcent .
+    pub(super) atb: u64,
     /// Tours déjà joués, de toutes les vagues.
-    turns: u32,
-    /// Par slot (indice 1 à 4) : le numéro de tour à partir duquel le skill est prêt.
-    ready: [u32; 5],
+    pub(super) turns: u32,
+    /// Par slot (indice 1 à 4) : le numéro de tour à partir duquel le skill est prêt ; l'indice 0
+    /// sert au passif.
+    pub(super) ready: [u32; 5],
+    /// Buffs et debuffs durables posés sur lui.
+    pub(super) effects: Vec<Held>,
 }
 
 impl Unit {
@@ -212,8 +229,10 @@ impl Unit {
         Unit {
             f,
             bar: 0,
+            atb: 0,
             turns: 0,
             ready: [0; 5],
+            effects: Vec::new(),
         }
     }
 
@@ -221,15 +240,36 @@ impl Unit {
         self.f.hp > 0
     }
 
-    /// DEF de combat : la fiche ; DEF↓ et ignore DEF s'y brancheront (tâche 6).
-    fn defense(&self) -> f64 {
-        f64::from(self.f.def)
+    fn has(&self, kind: EffectKind) -> bool {
+        self.effects.iter().any(|e| e.kind == kind)
     }
 
-    /// DEF↓ posé sur lui ; les effets arrivent avec la tâche 6.
-    // ponytail: toujours faux tant que les effets ne sont pas simulés.
+    /// DEF de combat : la fiche, moins DEF↓ s'il est posé.
+    fn defense(&self) -> f64 {
+        let def = f64::from(self.f.def);
+        if self.has(EffectKind::DefBreak) {
+            def * (1.0 - DEF_BREAK)
+        } else {
+            def
+        }
+    }
+
+    /// Le combattant tel qu'il frappe : ATK↑ compris. Sans ses skills, inutiles pour le calcul.
+    fn striker(&self) -> Fighter {
+        let atk = if self.has(EffectKind::AtkUp) {
+            f64::from(self.f.atk) * (1.0 + ATK_UP)
+        } else {
+            f64::from(self.f.atk)
+        };
+        Fighter {
+            atk: atk.floor() as u32,
+            ..self.f.clone()
+        }
+    }
+
+    /// DEF↓ posé sur lui.
     fn has_def_break(&self) -> bool {
-        false
+        self.has(EffectKind::DefBreak)
     }
 }
 
@@ -283,6 +323,7 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
             .collect();
         for u in &mut team {
             u.bar = 0;
+            u.atb = 0;
         }
         let mut battle = Battle {
             plan,
@@ -301,6 +342,7 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
             // Sans séquence, on ne sait pas quels skills ont servi : tout est prêt ensuite.
             for u in &mut team {
                 u.ready = [0; 5];
+                u.effects.clear();
             }
             warnings.push(format!(
                 "wave {} has no sequence: not computed, all skills ready for the next wave",
@@ -322,16 +364,16 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
 }
 
 /// Une vague en cours.
-struct Battle<'a> {
+pub(super) struct Battle<'a> {
     plan: &'a CombatPlan,
     wave: &'a WavePlan,
-    allies: &'a mut [Unit],
-    foes: Vec<Unit>,
+    pub(super) allies: &'a mut [Unit],
+    pub(super) foes: Vec<Unit>,
     tick: u32,
     /// Prochaine entrée de la séquence.
     next: usize,
     turns: Vec<TurnLog>,
-    warnings: Vec<String>,
+    pub(super) warnings: Vec<String>,
 }
 
 impl Battle<'_> {
@@ -382,7 +424,9 @@ impl Battle<'_> {
                 if last == Some(i) {
                     u.bar = 0;
                 }
-                u.bar += 7 * u64::from(u.f.speed);
+                // Le boost donné au tour précédent s'ajoute ici, comme un full boost de
+                // `turns.rs`.
+                u.bar += 7 * u64::from(u.f.speed) + std::mem::take(&mut u.atb);
             }
             let ready = self
                 .allies
@@ -422,6 +466,7 @@ impl Battle<'_> {
     }
 
     fn snapshot(&self, mut log: TurnLog) -> TurnLog {
+        log.active = self.active_effects();
         log.allies_hp = self.allies.iter().map(|u| u.f.hp).collect();
         log.enemies_hp = self.foes.iter().map(|u| u.f.hp).collect();
         log
@@ -430,6 +475,7 @@ impl Battle<'_> {
     /// Un tour d'ennemi : pas encore de skill ni de dégâts (tâche 7).
     fn enemy_turn(&mut self, foe: usize) {
         self.foes[foe].turns += 1;
+        self.end_turn(Target::Enemy(foe));
         let log = TurnLog {
             tick: self.tick,
             actor: Target::Enemy(foe),
@@ -438,6 +484,11 @@ impl Battle<'_> {
             skill: None,
             target: None,
             hits: Vec::new(),
+            passive: None,
+            applied: Vec::new(),
+            atb: Vec::new(),
+            active: Vec::new(),
+            warnings: Vec::new(),
             allies_hp: Vec::new(),
             enemies_hp: Vec::new(),
         };
@@ -461,23 +512,29 @@ impl Battle<'_> {
             .f
             .skills
             .iter()
-            .find(|(s, _)| !s.passive && i16::from(s.slot) == i16::from(slot))
+            .find(|(s, _)| !passives::is_passive(s) && i16::from(s.slot) == i16::from(slot))
             .map(|(s, l)| (s.clone(), *l))
             .ok_or_else(|| Failure::NoSkill {
                 actor: unit.f.name.clone(),
                 slot,
             })?;
-        let cooltime = if level >= skill.max_level() {
-            skill.cooltime_at_max()
-        } else {
-            skill.cooltime
-        };
-        if let Some(cd) = cooltime {
+        if let Some(cd) = passives::cooldown(&skill, level) {
             unit.ready[usize::from(slot)] = unit.turns + u32::from(cd);
         }
         let actor_name = unit.f.name.clone();
-        // Ici se branchent les effets du skill (tâche 6).
-        let hits = self.strike(actor, &skill, target);
+        let foes_alive = self.foes.iter().filter(|u| u.alive()).count();
+        let plan = self.plan_effects(actor, &skill);
+        let hits = self.strike(actor, &skill, target, plan.ignore_def);
+        let (applied, atb, mut warnings) = self.apply_effects(actor, target, plan);
+        let passive = if hits.is_empty() {
+            None
+        } else {
+            self.trigger_passive(actor, &mut warnings)
+        };
+        // Un passif déclenché qui tue fait aussi repartir le compteur : voir `passives.rs`.
+        let killed = self.foes.iter().filter(|u| u.alive()).count() < foes_alive;
+        self.reset_passive_on_kill(actor, killed);
+        self.end_turn(Target::Ally(actor));
         let log = self.snapshot(TurnLog {
             tick: self.tick,
             actor: Target::Ally(actor),
@@ -486,6 +543,11 @@ impl Battle<'_> {
             skill: Some(skill.name),
             target: Some(target),
             hits,
+            passive,
+            applied,
+            atb,
+            active: Vec::new(),
+            warnings,
             allies_hp: Vec::new(),
             enemies_hp: Vec::new(),
         });
@@ -495,7 +557,13 @@ impl Battle<'_> {
 
     /// Les dégâts du skill : sa cible (ou tous les ennemis vivants pour une AoE), chacune avec
     /// son propre calcul. Un skill sans formule, ou visant un allié, ne frappe pas.
-    fn strike(&mut self, actor: usize, skill: &Skill, target: Target) -> Vec<HitLog> {
+    pub(super) fn strike(
+        &mut self,
+        actor: usize,
+        skill: &Skill,
+        target: Target,
+        ignore_def: bool,
+    ) -> Vec<HitLog> {
         // Un skill visant un allié (soin, bouclier, même en AoE) ne frappe personne.
         if matches!(target, Target::Ally(_)) {
             return Vec::new();
@@ -529,9 +597,18 @@ impl Battle<'_> {
             }
         };
         let mut hits = Vec::new();
+        let striker = self.allies[actor].striker();
         for i in targets {
             let foe = &self.foes[i];
-            let s = attack.strike(&self.allies[actor].f, &foe.f, foe.defense());
+            let def = if ignore_def {
+                IGNORE_DEF
+            } else {
+                foe.defense()
+            };
+            let mut s = attack.strike(&striker, &foe.f, def);
+            if foe.has(EffectKind::Brand) {
+                s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
+            }
             let foe = &mut self.foes[i];
             foe.f.hp = foe.f.hp.saturating_sub(s.damage);
             let alert = (!s.crit).then(|| {

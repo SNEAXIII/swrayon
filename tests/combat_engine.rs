@@ -631,3 +631,492 @@ fn a_not_computed_wave_resets_the_cooldowns() {
     assert_eq!(run.waves[2].status, WaveStatus::Cleared);
     assert!(run.failure().is_none());
 }
+
+// ---- Effets et passifs (tâche 6) ----
+
+use swrayon::combat::{ActiveEffect, EffectKind};
+use swrayon::config::Boost;
+
+/// Un skill du cache `data/skills.json` (forme à plat), copié à la main.
+fn cached(json: serde_json::Value) -> Skill {
+    serde_json::from_value(json).expect("skill JSON")
+}
+
+/// Prilea S3 : DEF↓ 2 tours sur la cible (formule et cooldown d'un skill du cache).
+fn prilea_s3() -> Skill {
+    cached(serde_json::json!({
+        "com2us_id": 10312, "name": "Wave Harpoon", "slot": 3, "passive": false, "hits": 3,
+        "multiplier_formula": "2.5*{ATK}", "multiplier_formula_raw": [["ATK", "*", 2.5]],
+        "upgrades": [], "id": 1, "cooltime": 4, "aoe": false,
+        "effects": [{"name": "Decrease DEF", "chance": 75.0, "quantity": 2.0,
+            "single_target": true, "aoe": false, "self_effect": false, "all": false,
+            "on_death": false, "note": ""}]
+    }))
+}
+
+/// Teon et Konamiya S2 *Resurge* : barre à 100 % (`all`) et ATK↑ 1 tour sur un allié.
+fn resurge() -> Skill {
+    cached(serde_json::json!({
+        "com2us_id": 1906, "name": "Resurge", "slot": 2, "passive": false, "hits": 0,
+        "multiplier_formula": "", "multiplier_formula_raw": [],
+        "upgrades": [], "id": 81, "cooltime": 4, "aoe": false,
+        "effects": [
+            {"name": "Increase ATB", "chance": 0.0, "quantity": 0.0, "single_target": true,
+             "aoe": false, "self_effect": false, "all": true, "on_death": false, "note": ""},
+            {"name": "Increase ATK", "chance": 0.0, "quantity": 1.0, "single_target": true,
+             "aoe": false, "self_effect": false, "all": false, "on_death": false, "note": ""}
+        ]
+    }))
+}
+
+/// Teshar S3 *Tempest (Passive)*, celui des deux du cache qui a la formule 3,7 × ATK.
+fn tempest() -> Skill {
+    cached(serde_json::json!({
+        "com2us_id": 3218, "name": "Tempest (Passive)", "slot": 3, "passive": false, "hits": 1,
+        "multiplier_formula": "3.7*{ATK}", "multiplier_formula_raw": [["ATK", "*", 3.7]],
+        "upgrades": [
+            {"effect": "Damage +{0}%", "amount": 10.0}, {"effect": "Damage +{0}%", "amount": 10.0},
+            {"effect": "Damage +{0}%", "amount": 10.0},
+            {"effect": "Cooltime Turn -{0}", "amount": 1.0}
+        ],
+        "id": 2982, "cooltime": 4, "aoe": true,
+        "effects": [{"name": "Reduce Cooltime", "chance": 0.0, "quantity": 0.0,
+            "single_target": false, "aoe": false, "self_effect": true, "all": true,
+            "on_death": true, "note": ""}]
+    }))
+}
+
+fn gb12_team() -> Vec<Fighter> {
+    let mut prilea = fighter("Prilea", 0, 205);
+    prilea.skills = vec![(skill(1, None), 1), (prilea_s3(), 1)];
+    let mut teshar = fighter("Teshar", 1, 179);
+    teshar.element = "Wind".into();
+    teshar.crit_rate = 85.0;
+    teshar.crit_dmg = 100.0;
+    teshar.atk = 3_000;
+    teshar.skills = vec![(arcane_blast(), 1), (tempest(), 1)];
+    let mut teon = fighter("Teon", 2, 171);
+    teon.skills = vec![(skill(1, None), 1), (resurge(), 1)];
+    vec![prilea, teshar, teon]
+}
+
+/// Vague 2 de GB12 : (Golem, Kuhn, Golem), l'objectif est Kuhn (indice 1).
+fn gb12_wave_2() -> (Floor, WavePlan) {
+    let dungeons = Dungeons::bundled();
+    let floor = dungeons.floor("Giant's Keep B12").expect("GB12").clone();
+    let mut w = wave(
+        2,
+        false,
+        Some(vec![
+            turn(0, Some(3), 1),
+            turn(1, Some(1), 1),
+            turn(2, Some(2), 1),
+            turn(1, Some(1), 1),
+        ]),
+    );
+    w.objective = vec![1];
+    // Teon cible Teshar, pas un ennemi.
+    if let Some(seq) = &mut w.sequence {
+        seq[2].target = Target::Ally(1);
+    }
+    (floor, w)
+}
+
+#[test]
+fn gb12_wave_2_def_break_tempest_and_atk_up() {
+    let (floor, w) = gb12_wave_2();
+    let run = simulate(&plan(vec![w], 3), &gb12_team(), &floor, &no_skills());
+    let turns = &run.waves[0].turns;
+    let mine: Vec<&swrayon::combat::TurnLog> = turns
+        .iter()
+        .filter(|t| matches!(t.actor, Target::Ally(_)))
+        .collect();
+    assert_eq!(mine.len(), 4);
+    let names: Vec<&str> = mine.iter().map(|t| t.actor_name.as_str()).collect();
+    assert_eq!(names, ["Prilea", "Teshar", "Teon", "Teshar"]);
+
+    // Prilea pose DEF↓ sur Kuhn pour 2 tours, et il reste actif.
+    let kuhn = Target::Enemy(1);
+    let def_break = ActiveEffect {
+        holder: kuhn,
+        kind: EffectKind::DefBreak,
+        turns: 2,
+    };
+    assert_eq!(mine[0].applied, vec![def_break.clone()]);
+    assert!(mine[0].active.contains(&def_break));
+    assert!(mine[1].active.contains(&def_break));
+
+    // Tempest part après le premier coup de Teshar, sur les trois ennemis ; le deuxième tour
+    // (cooldown 4) n'en a pas.
+    let passive = mine[1]
+        .passive
+        .as_ref()
+        .expect("Tempest after the first hit");
+    assert_eq!(passive.skill, "Tempest (Passive)");
+    assert_eq!(passive.hits.len(), 3);
+    assert!(mine[3].passive.is_none());
+
+    // Teon : barre de Teshar +100 %, ATK↑ 1 tour sur lui, qui disparaît après son tour.
+    assert_eq!(mine[2].atb.len(), 1);
+    assert_eq!(
+        (mine[2].atb[0].holder, mine[2].atb[0].percent),
+        (Target::Ally(1), 100)
+    );
+    let atk_up = ActiveEffect {
+        holder: Target::Ally(1),
+        kind: EffectKind::AtkUp,
+        turns: 1,
+    };
+    assert!(mine[2].active.contains(&atk_up));
+    assert!(mine[3].active.iter().all(|e| e.kind != EffectKind::AtkUp));
+
+    // Teshar rejoue tout de suite, ATK × 1,5 : ses dégâts sur Kuhn × 1,5 (formule en ATK seule).
+    assert_eq!(mine[3].tick, mine[2].tick + 1);
+    let before = f64::from(mine[1].hits[0].damage);
+    let after = f64::from(mine[3].hits[0].damage);
+    assert!((after / before - 1.5).abs() < 0.001, "{before} -> {after}");
+    // Et DEF↓ comptait bien : sans, le coup serait plus faible.
+    let k = &floor.waves[1][1];
+    let plain = 4.2 * 1.2 * 3_000.0 * 2.0 * 0.972 * 1_000.0 / (1_140.0 + 3.5 * f64::from(k.def));
+    assert!(before > plain * 1.5, "{before} vs {plain}");
+}
+
+#[test]
+fn turn_order_with_a_boost_matches_turns_simulate() {
+    let (floor, w) = gb12_wave_2();
+    let allies = gb12_team();
+    let run = simulate(&plan(vec![w], 3), &allies, &floor, &no_skills());
+    let team = Team {
+        name: "gb12".into(),
+        members: vec![1, 2, 3],
+        enemies: vec![169, 164, 169],
+        boosts: vec![Boost {
+            booster: 3,
+            target: Some(2),
+        }],
+    };
+    let speeds: Vec<(String, u32)> = allies.iter().map(|a| (a.name.clone(), a.speed)).collect();
+    let order = turns::simulate(&team, &speeds);
+    let played: Vec<(u32, String)> = run.waves[0]
+        .turns
+        .iter()
+        .filter(|t| matches!(t.actor, Target::Ally(_)))
+        .map(|t| (t.tick, t.actor_name.clone()))
+        .collect();
+    assert_eq!(played, order.turns);
+}
+
+#[test]
+fn priority_def_break_reads_the_effect_on_the_target() {
+    let (floor, mut w) = gb12_wave_2();
+    // Prilea joue deux fois d'affilée (vitesse énorme) : S3 tant que Kuhn n'a pas DEF↓.
+    w.sequence = Some(vec![turn(0, None, 1), turn(0, None, 1)]);
+    let mut team = gb12_team();
+    team[0].speed = 400;
+    team[0].skills[1].0.cooltime = None;
+    let mut p = plan(vec![w], 3);
+    p.priorities[0] = vec![
+        Priority {
+            slot: 3,
+            target: None,
+            condition: Some(Condition::NoDefBreak),
+        },
+        Priority {
+            slot: 1,
+            target: None,
+            condition: None,
+        },
+    ];
+    let run = simulate(&p, &team, &floor, &no_skills());
+    let slots: Vec<Option<u8>> = run.waves[0].turns.iter().map(|t| t.slot).collect();
+    assert_eq!(&slots[..2], [Some(3), Some(1)]);
+}
+
+#[test]
+fn a_passive_is_never_an_active_skill() {
+    let (floor, mut w) = gb12_wave_2();
+    w.sequence = Some(vec![turn(1, Some(3), 1)]);
+    let mut team = gb12_team();
+    team[1].speed = 400;
+    let run = simulate(&plan(vec![w], 3), &team, &floor, &no_skills());
+    // Teshar n'a qu'un S3 passif (flag SWARFARM faux compris) : il n'a pas de S3 actif.
+    assert!(matches!(
+        run.failure(),
+        Some(Failure::NoSkill { slot: 3, .. })
+    ));
+}
+
+fn luna_s3() -> Skill {
+    cached(serde_json::json!({
+        "com2us_id": 1, "name": "Dark Force", "slot": 3, "passive": false, "hits": 1,
+        "multiplier_formula": "2.0*{ATK}", "multiplier_formula_raw": [["ATK", "*", 2.0]],
+        "upgrades": [], "id": 1, "cooltime": 5, "aoe": false,
+        "effects": [
+            {"name": "Decrease ATB", "chance": 100.0, "quantity": 50.0, "single_target": true,
+             "aoe": false, "self_effect": false, "all": false, "on_death": false, "note": ""},
+            {"name": "Increase ATB", "chance": 0.0, "quantity": 100.0, "single_target": false,
+             "aoe": false, "self_effect": true, "all": false, "on_death": false,
+             "note": "If at full HP"}
+        ]
+    }))
+}
+
+fn luna_run(hp: u32) -> swrayon::combat::WaveRun {
+    let mut luna = fighter("Luna", 0, 170);
+    luna.hp = hp;
+    luna.skills = vec![(skill(1, None), 1), (luna_s3(), 1)];
+    let floor = floor(vec![vec![enemy("Golem", 1_000_000, 100)]]);
+    let w = wave(
+        1,
+        false,
+        Some(vec![turn(0, Some(3), 0), turn(0, Some(1), 0)]),
+    );
+    simulate(&plan(vec![w], 1), &[luna], &floor, &no_skills())
+        .waves
+        .remove(0)
+}
+
+#[test]
+fn luna_s3_boosts_herself_only_at_full_hp() {
+    let full = luna_run(10_000);
+    let first = &full.turns[0];
+    let percents: Vec<(Target, u32)> = first.atb.iter().map(|a| (a.holder, a.percent)).collect();
+    assert_eq!(percents, vec![(Target::Ally(0), 100)]);
+    // Elle rejoue au tick suivant.
+    assert_eq!(full.turns[1].tick, first.tick + 1);
+
+    let hurt = luna_run(9_000);
+    let percents: Vec<(Target, u32)> = hurt.turns[0]
+        .atb
+        .iter()
+        .map(|a| (a.holder, a.percent))
+        .collect();
+    assert_eq!(percents, Vec::<(Target, u32)>::new());
+    assert!(hurt.turns[1].tick > hurt.turns[0].tick + 1);
+}
+
+fn with_effects(effects: serde_json::Value) -> Skill {
+    cached(serde_json::json!({
+        "com2us_id": 2, "name": "Odd", "slot": 1, "passive": false, "hits": 1,
+        "multiplier_formula": "", "multiplier_formula_raw": [], "upgrades": [],
+        "id": 2, "cooltime": null, "aoe": false, "effects": effects
+    }))
+}
+
+fn effect(name: &str, note: &str) -> serde_json::Value {
+    serde_json::json!({"name": name, "chance": 100.0, "quantity": 1.0, "single_target": true,
+        "aoe": false, "self_effect": false, "all": false, "on_death": false, "note": note})
+}
+
+#[test]
+fn unknown_effects_warn_and_silent_ones_do_not() {
+    let mut a = fighter("Odd", 0, 100);
+    a.skills = vec![(
+        with_effects(serde_json::json!([
+            effect("Absorb ATB", ""),
+            effect("Stun", ""),
+            effect("Heal", ""),
+            effect("Cleanse", ""),
+            effect("Decrease DEF", "when it rains"),
+        ])),
+        1,
+    )];
+    let floor = floor(vec![vec![enemy("Golem", 1_000, 1)]]);
+    let w = wave(1, false, Some(vec![turn(0, Some(1), 0)]));
+    let run = simulate(&plan(vec![w], 1), &[a], &floor, &no_skills());
+    let log = &run.waves[0].turns[0];
+    assert_eq!(
+        log.warnings,
+        vec![
+            "unhandled effect: Absorb ATB".to_string(),
+            "unknown condition \"when it rains\" on Decrease DEF: effect not applied".to_string(),
+        ]
+    );
+    assert!(log.applied.is_empty());
+}
+
+#[test]
+fn ignore_def_treats_the_target_def_as_zero() {
+    let strike = |effects: serde_json::Value| {
+        let mut s = striking(1, None, 3.0, false);
+        s.effects = serde_json::from_value(effects).expect("effects");
+        let allies = [hitter("Wind", 15.0, vec![s])];
+        let floor = floor(vec![vec![foe("Golem", "Wind", 1_000_000, 1_500)]]);
+        let w = wave(1, false, Some(vec![turn(0, Some(1), 0)]));
+        let run = simulate(&plan(vec![w], 1), &allies, &floor, &no_skills());
+        run.waves[0].turns[0].hits[0].damage
+    };
+    assert_eq!(
+        strike(serde_json::json!([])),
+        by_hand(1_500.0).floor() as u32
+    );
+    let ignoring = strike(serde_json::json!([effect("Ignore DEF", "")]));
+    assert_eq!(ignoring, by_hand(0.0).floor() as u32);
+}
+
+#[test]
+fn brand_adds_25_percent_and_def_break_cuts_70_percent_of_the_def() {
+    let hit = |effects: serde_json::Value| {
+        let mut setter = skill(2, None);
+        setter.effects = serde_json::from_value(effects).expect("effects");
+        let allies = [
+            hitter("Wind", 15.0, vec![setter]),
+            hitter("Wind", 15.0, vec![striking(1, None, 3.0, false)]),
+        ];
+        let floor = floor(vec![vec![foe("Golem", "Wind", 1_000_000, 1_500)]]);
+        let mut a = allies.to_vec();
+        a[0].speed = 200;
+        a[1].speed = 100;
+        let w = wave(
+            1,
+            false,
+            Some(vec![turn(0, Some(2), 0), turn(1, Some(1), 0)]),
+        );
+        let run = simulate(&plan(vec![w], 2), &a, &floor, &no_skills());
+        run.waves[0].turns[1].hits[0].damage
+    };
+    let base = hit(serde_json::json!([]));
+    let brand = hit(serde_json::json!([serde_json::json!({
+        "name": "Brand", "chance": 100.0, "quantity": 2.0, "single_target": true, "aoe": false,
+        "self_effect": false, "all": false, "on_death": false, "note": ""})]));
+    assert_eq!(brand, (f64::from(base) * 1.25).floor() as u32);
+    let broken = hit(serde_json::json!([effect("Decrease DEF", "")]));
+    assert_eq!(broken, by_hand(450.0).floor() as u32);
+}
+
+#[test]
+fn increase_atb_uses_the_quantity_even_with_all() {
+    let eff = |all: bool, quantity: f64| {
+        serde_json::json!([{"name": "Increase ATB", "chance": 0.0, "quantity": quantity,
+            "single_target": false, "aoe": true, "self_effect": false, "all": all,
+            "on_death": false, "note": ""}])
+    };
+    let atb = |all: bool, quantity: f64| {
+        let mut a = fighter("A", 0, 100);
+        a.skills = vec![(with_effects(eff(all, quantity)), 1)];
+        let b = fighter("B", 1, 50);
+        let floor = floor(vec![vec![enemy("Golem", 1_000, 1)]]);
+        let w = wave(1, false, Some(vec![turn(0, Some(1), 0)]));
+        let run = simulate(&plan(vec![w], 2), &[a, b], &floor, &no_skills());
+        run.waves[0].turns[0]
+            .atb
+            .iter()
+            .map(|c| c.percent)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(atb(true, 20.0), vec![20, 20]);
+    assert_eq!(atb(true, 0.0), vec![100, 100]);
+    assert_eq!(atb(false, 15.0), vec![15, 15]);
+}
+
+#[test]
+fn a_buff_aimed_at_an_enemy_warns() {
+    let mut a = fighter("A", 0, 100);
+    a.skills = vec![(
+        with_effects(serde_json::json!([effect("Increase ATK", "")])),
+        1,
+    )];
+    let floor = floor(vec![vec![enemy("Golem", 1_000, 1)]]);
+    let w = wave(1, false, Some(vec![turn(0, Some(1), 0)]));
+    let run = simulate(&plan(vec![w], 1), &[a], &floor, &no_skills());
+    let log = &run.waves[0].turns[0];
+    assert_eq!(
+        log.warnings,
+        vec!["ATK↑: no valid holder (targets an ally)".to_string()]
+    );
+    assert!(log.applied.is_empty());
+}
+
+#[test]
+fn a_longer_effect_already_there_is_the_one_reported() {
+    let mut a = fighter("A", 0, 100);
+    let mut long = effect("Decrease DEF", "");
+    long["quantity"] = 3.0.into();
+    let short = effect("Decrease DEF", "");
+    let mut s2 = with_effects(serde_json::json!([long]));
+    s2.slot = 2;
+    a.skills = vec![(with_effects(serde_json::json!([short])), 1), (s2, 1)];
+    a.speed = 400;
+    let floor = floor(vec![vec![enemy("Golem", 1_000, 1)]]);
+    let w = wave(
+        1,
+        false,
+        Some(vec![turn(0, Some(2), 0), turn(0, Some(1), 0)]),
+    );
+    let run = simulate(&plan(vec![w], 1), &[a], &floor, &no_skills());
+    let turns = &run.waves[0].turns;
+    assert_eq!(turns[0].applied[0].turns, 3);
+    assert_eq!(turns[1].applied[0].turns, 3);
+}
+
+fn tempest_team(passive: Skill) -> Vec<Fighter> {
+    let mut t = gb12_team().remove(1);
+    t.speed = 100;
+    t.skills = vec![(arcane_blast(), 1), (passive, 1)];
+    vec![t]
+}
+
+fn tempest_floor() -> Floor {
+    floor(vec![vec![
+        foe("Golem", "Water", 10, 0),
+        foe("Boss", "Water", 10_000_000, 1_000),
+    ]])
+}
+
+fn tempest_plan() -> CombatPlan {
+    let mut w = wave(
+        1,
+        false,
+        Some(vec![turn(0, Some(1), 0), turn(0, Some(1), 1)]),
+    );
+    w.objective = vec![1];
+    plan(vec![w], 1)
+}
+
+#[test]
+fn tempest_comes_back_when_an_enemy_dies_despite_its_cooldown() {
+    let run = simulate(
+        &tempest_plan(),
+        &tempest_team(tempest()),
+        &tempest_floor(),
+        &no_skills(),
+    );
+    let mine: Vec<_> = run.waves[0]
+        .turns
+        .iter()
+        .filter(|t| matches!(t.actor, Target::Ally(_)))
+        .collect();
+    assert!(mine[0].passive.is_some());
+    assert!(
+        mine[1].passive.is_some(),
+        "reset by the kill, not on cooldown"
+    );
+}
+
+#[test]
+fn tempest_without_a_formula_falls_back_to_3_7_atk() {
+    let mut empty = tempest();
+    empty.com2us_id = 3213;
+    empty.passive = true;
+    empty.multiplier_formula.clear();
+    empty.multiplier_formula_raw.clear();
+    let damage = |s: Skill| {
+        let run = simulate(
+            &tempest_plan(),
+            &tempest_team(s),
+            &tempest_floor(),
+            &no_skills(),
+        );
+        run.waves[0].turns[0]
+            .passive
+            .as_ref()
+            .expect("Tempest fires")
+            .hits
+            .iter()
+            .map(|h| h.damage)
+            .collect::<Vec<_>>()
+    };
+    let full = damage(tempest());
+    assert!(!full.is_empty() && full[0] > 0);
+    assert_eq!(damage(empty), full);
+}

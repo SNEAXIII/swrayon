@@ -163,7 +163,7 @@ Lire les `SkillEffect` du skill joué et appliquer, à 100 %, les effets de la f
 - **Debuffs et buffs** : `Decrease DEF`, `Increase ATK`, marque, ignore DEF. Prendre les noms
   exacts dans `/api/v2/skill-effects/`. Leur durée est `quantity` tours, et elle baisse à la fin de
   chaque tour du porteur.
-- **Barre d'attaque** : `Increase ATB` et `Decrease ATB`, de `quantity` %, ou 100 % avec `all`.
+- **Barre d'attaque** : `Increase ATB`, de `quantity` %, ou 100 % avec `all` (les retraits, `Decrease ATB`, sont ignorés : décision du 2026-12-10).
   Elle s'applique au tick suivant, comme un full boost de `turns.rs`.
 - **Cible** : `self_effect`, l'allié visé ou tous (`aoe`), selon les champs.
 - **Ignorés sans bruit** : soins, boucliers, contrôles (stun, gel, sommeil), purge, résurrection.
@@ -184,6 +184,8 @@ La condition de priorité `def_break` lit l'effet DEF↓ de la cible.
 → Kuhn) montre DEF↓ sur Kuhn, *Tempest* après le premier coup de Teshar, et Teshar qui rejoue
 tout de suite après Teon avec ATK↑ et des dégâts × 1,5 sur la part ATK ; un test sur Luna S3
 vérifie le boost « si PV pleins » ; un effet inconnu donne bien l'avertissement.
+
+**Departures:** `EffectKind::{DefBreak, AtkUp, Brand}` (`label()`, `harmful()`), `ActiveEffect { holder: Target, kind, turns }` (l'unité des pastilles), `AtbChange { holder, percent: u32 }`, `PassiveLog { skill, hits }`, `is_passive(&Skill)` (drapeau SWARFARM **ou** nom `Tempest (Passive)` : l'entrée 3218 a le drapeau faux), `passives::TEMPEST`. `TurnLog` gagne `passive`, `applied` (durée réellement gardée), `atb`, `active` (alliés puis ennemis) et `warnings`. `Battle::strike` prend `ignore_def`. Chances ignorées (tout passe, y compris un Ignore DEF à 25 %). Ignore DEF = effet porté par le skill, pour sa propre frappe. Un effet posé sur soi à son tour saute la première décrémentation ; une réapplication garde la plus longue durée, sans cumul ; une vague non calculée efface les effets. Un effet visant le mauvais camp donne « no valid holder » ; `Mark` n'est pas géré (avertissement), seul `Brand` vaut +25 %. **Retraits de barre (`Decrease ATB`) ignorés** sur décision de l'utilisateur. *Tempest* : le vrai skill de Teshar (3213) n'a pas de formule, repli sur 3,7 × ATK (`TEMPEST_MULTIPLIER`, celle de 3218) ; il se déclenche après un skill actif qui a touché, et revient prêt si un ennemi meurt de l'un de ses coups du tour (skill actif ou *Tempest*).
 
 ### Task 7: Ennemis qui jouent et tapent
 
