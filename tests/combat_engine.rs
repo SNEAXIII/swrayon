@@ -1359,3 +1359,169 @@ fn the_gb12_wave_4_giant_opens_with_its_s2_on_the_tank_then_s1() {
             .any(|m| m.contains("passives are not modeled"))
     );
 }
+
+/// Prilea S3 telle que le cache la donne (com2us 1613) : DEF↓ avec une note informative.
+fn prilea_s3_real() -> Skill {
+    cached(serde_json::json!({
+        "com2us_id": 1613, "name": "Boar Hunt", "slot": 3, "passive": false, "hits": 1,
+        "multiplier_formula": "7.0*{ATK}", "multiplier_formula_raw": [["ATK", "*", 7.0]],
+        "upgrades": [], "id": 449, "cooltime": 4, "aoe": false,
+        "effects": [
+            {"name": "Decrease DEF", "chance": 100.0, "quantity": 2.0, "single_target": true,
+             "aoe": false, "self_effect": false, "all": false, "on_death": false,
+             "note": "Guaranteed to immune to stun"},
+            {"name": "Stun", "chance": 100.0, "quantity": 0.0, "single_target": true,
+             "aoe": false, "self_effect": false, "all": false, "on_death": false, "note": ""}
+        ]
+    }))
+}
+
+#[test]
+fn an_informative_note_does_not_gate_the_effect() {
+    let (floor, mut w) = gb12_wave_2();
+    w.sequence = Some(vec![turn(0, Some(3), 1)]);
+    let mut team = gb12_team();
+    team[0].skills = vec![(skill(1, None), 1), (prilea_s3_real(), 1)];
+    let run = simulate(&plan(vec![w], 3), &team, &floor, &no_skills());
+    let first = &run.waves[0].turns[0];
+    let def_break = ActiveEffect {
+        holder: Target::Enemy(1),
+        kind: EffectKind::DefBreak,
+        turns: 2,
+    };
+    assert_eq!(first.applied, vec![def_break]);
+    assert!(first.warnings.is_empty(), "{:?}", first.warnings);
+}
+
+#[test]
+fn an_unknown_condition_warns_and_skips_the_effect() {
+    let (floor, mut w) = gb12_wave_2();
+    w.sequence = Some(vec![turn(0, Some(3), 1)]);
+    let mut s3 = prilea_s3_real();
+    s3.effects[0].note = Some("If the target is stunned".into());
+    let mut team = gb12_team();
+    team[0].skills = vec![(skill(1, None), 1), (s3, 1)];
+    let run = simulate(&plan(vec![w], 3), &team, &floor, &no_skills());
+    let first = &run.waves[0].turns[0];
+    assert!(first.applied.is_empty());
+    assert!(
+        first
+            .warnings
+            .iter()
+            .any(|w| w.contains("unknown condition"))
+    );
+}
+
+#[test]
+fn a_def_break_lands_after_the_whole_skill() {
+    let foes = floor(vec![vec![foe("Dummy", "", 10_000_000, 1_000)]]);
+    let multi = |with_break: bool| {
+        let mut s = striking(1, None, 1.0, false);
+        s.hits = 3;
+        if with_break {
+            s.effects = prilea_s3_real().effects[..1].to_vec();
+        }
+        s
+    };
+    let run = |with_break| {
+        let p = plan(
+            vec![wave(
+                1,
+                false,
+                Some(vec![turn(0, Some(1), 0), turn(0, Some(1), 0)]),
+            )],
+            1,
+        );
+        let mut me = hitter("", 0.0, vec![multi(with_break)]);
+        me.speed = 1_000;
+        let run = simulate(&p, &[me], &foes, &no_skills());
+        let turns = run.waves[0].turns.clone();
+        let mine: Vec<u32> = turns
+            .iter()
+            .filter(|t| matches!(t.actor, Target::Ally(_)))
+            .map(|t| t.hits[0].damage)
+            .collect();
+        (mine, turns[0].applied.len())
+    };
+    let (plain, none) = run(false);
+    let (broken, applied) = run(true);
+    assert_eq!((none, applied), (0, 1));
+    // Les coups du skill qui pose DEF↓ valent ceux du même skill sans effet ; le suivant en profite.
+    assert_eq!(broken[0], plain[0]);
+    assert_eq!(plain[1], plain[0]);
+    assert!(broken[1] > broken[0] * 2, "{broken:?}");
+}
+
+/// Un skill de dégâts dont l'unique effet est `name` avec la note `note`.
+fn noted(name: &str, note: &str) -> Skill {
+    let mut s = striking(1, None, 1.0, false);
+    s.effects = vec![
+        serde_json::from_value(serde_json::json!({
+            "name": name, "chance": 100.0, "quantity": 2.0, "single_target": true,
+            "aoe": false, "self_effect": false, "all": false, "on_death": false, "note": note
+        }))
+        .expect("effect JSON"),
+    ];
+    s
+}
+
+/// Le premier tour de Teshar (Vent) avec `skill` sur un ennemi d'élément `element`.
+fn first_turn(skill: Skill, element: &str) -> swrayon::combat::TurnLog {
+    let foes = floor(vec![vec![foe("Dummy", element, 10_000_000, 1_000)]]);
+    let p = plan(vec![wave(1, false, Some(vec![turn(0, Some(1), 0)]))], 1);
+    let mut me = hitter("Wind", 0.0, vec![skill]);
+    me.speed = 1_000;
+    simulate(&p, &[me], &foes, &no_skills()).waves[0].turns[0].clone()
+}
+
+#[test]
+fn elemental_advantage_note_needs_the_advantage() {
+    // Magic Arrow (6801) : DEF↓ « Elemental Advantage ».
+    let with = first_turn(noted("Decrease DEF", "Elemental Advantage"), "Water");
+    assert_eq!(with.applied.len(), 1);
+    let neutral = first_turn(noted("Decrease DEF", "Elemental Advantage"), "Wind");
+    let against = first_turn(noted("Decrease DEF", "Elemental Advantage"), "Fire");
+    for t in [neutral, against] {
+        assert!(t.applied.is_empty());
+        assert!(t.warnings.is_empty(), "{:?}", t.warnings);
+    }
+}
+
+#[test]
+fn a_per_note_on_ignore_def_is_an_unknown_condition() {
+    // Start of Attacking (13611).
+    let t = first_turn(
+        noted(
+            "Ignore DEF",
+            "Ignore 15% per Knowledge. All if 5 Knowledge.",
+        ),
+        "Water",
+    );
+    assert!(t.warnings.iter().any(|w| w.contains("unknown condition")));
+    // Sans l'effet, la DEF compte : même dégât que sans la note ignorée.
+    let plain = first_turn(striking(1, None, 1.0, false), "Water");
+    assert_eq!(t.hits[0].damage, plain.hits[0].damage);
+}
+
+#[test]
+fn hit_position_and_guaranteed_notes_apply() {
+    // Fatal Mortar Bullet (13312) : Brand « Only first hit ».
+    for note in [
+        "Only first hit",
+        "First hit",
+        "1st hit",
+        "2nd and 3rd hit",
+        "First 3 hits",
+        "Last hit",
+        "one random per hit",
+        "Guaranteed on enemy target",
+        "After attacking.",
+        "100% Chance if enemy has buffs",
+    ] {
+        let t = first_turn(noted("Brand", note), "Water");
+        assert_eq!(t.applied.len(), 1, "{note}");
+        assert!(t.warnings.is_empty(), "{note}");
+    }
+    let t = first_turn(noted("Brand", "If the target is stunned"), "Water");
+    assert!(t.applied.is_empty() && t.warnings.len() == 1);
+}

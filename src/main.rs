@@ -8,8 +8,12 @@ use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Sheet};
 
 const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--export <file>] [--debug] \
-                     | swrayon current <criteria.toml> [--export <file>] [--debug]                      | swrayon coherence [--export <file>] [--sell <percent>] [--fast <count>]";
+                     | swrayon current <criteria.toml> [--export <file>] [--debug]                      | swrayon coherence [--export <file>] [--sell <percent>] [--fast <count>] \
+                     | swrayon combat <criteria.toml> [--team <name>] [--build] [--export <file>] \
+                     (--build reruns the optimizer and rewrites result.json; without it, the runes \
+                     in place are used)";
 const BESTIARY: &str = "data/bestiary.json";
+const SKILLS: &str = "data/skills.json";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,6 +28,7 @@ fn main() {
         Some("run") => run(&args[1..], false),
         Some("current" | "actuel") => run(&args[1..], true),
         Some("coherence") => coherence(&args[1..]),
+        Some("combat") => combat(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     if let Err(e) = result {
@@ -39,6 +44,97 @@ fn bestiary_command() -> Result<(), String> {
         bestiary.0.len(),
         skills.0.len()
     );
+    Ok(())
+}
+
+/// `combat` déroule le donjon d'une équipe du TOML. Sans `--build`, avec les runes en place de
+/// l'export ; avec, après l'optimisation (la même que `run`, `result.json` est réécrit).
+// ponytail: --build relance la recherche, `result.json` n'étant pas relisible (Report ne se
+// désérialise pas) ; un cache du rapport viendra si c'est trop lent.
+fn combat(args: &[String]) -> Result<(), String> {
+    let (mut criteria, mut export, mut team, mut build) = (None, None, None, false);
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--build" => build = true,
+            "--team" => team = Some(it.next().ok_or(USAGE)?),
+            "--export" => export = Some(it.next().ok_or(USAGE)?.into()),
+            _ if criteria.is_none() && !arg.starts_with("--") => criteria = Some(arg),
+            _ => return Err(USAGE.to_string()),
+        }
+    }
+    let criteria = criteria.ok_or(USAGE)?;
+    let export = match export {
+        Some(e) => e,
+        None => swrayon::default_export()?,
+    };
+    let account = swrayon::export::load(&export)?;
+    let bestiary = swrayon::bestiary::Bestiary::load(BESTIARY)?;
+    let skills = swrayon::skills::Skills::load(SKILLS)?;
+    let dungeons = swrayon::dungeons::Dungeons::bundled();
+    let raw = swrayon::config::read(criteria)?;
+    let config =
+        swrayon::config::resolve(&raw, &account, &bestiary, Some(&skills), Some(&dungeons))
+            .map_err(|e| format!("{criteria} : {e}"))?;
+    for w in &config.warnings {
+        println!("Warning: {w}");
+    }
+    let entry = match (&team, &raw.teams[..]) {
+        (Some(name), teams) => teams
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name.trim()))
+            .ok_or_else(|| format!("No team named {name} in {criteria}"))?,
+        (None, [only]) => only,
+        (None, []) => return Err(format!("No [[team]] in {criteria}")),
+        (None, teams) => {
+            let names: Vec<&str> = teams.iter().map(|t| t.name.as_str()).collect();
+            return Err(format!("Pick a team with --team: {}", names.join(", ")));
+        }
+    };
+    let dungeon = entry
+        .dungeon
+        .as_deref()
+        .ok_or_else(|| format!("Team {} has no dungeon", entry.name))?;
+    let floor = dungeons
+        .floor(dungeon)
+        .ok_or_else(|| format!("Unknown dungeon: {dungeon}"))?;
+    let done = build
+        .then(|| {
+            println!("--build: running the optimizer (result.json will be rewritten)...");
+            let start = Instant::now();
+            with_progress(start, || {
+                swrayon::compute(criteria, &export, BESTIARY, false)
+            })
+        })
+        .transpose()?;
+    let allies = swrayon::combat::fighters(
+        &config,
+        entry,
+        &account,
+        &bestiary,
+        &skills,
+        done.as_ref().map(|d| &d.report),
+    )?;
+    for a in &allies {
+        println!(
+            "{}: HP {} ATK {} DEF {} SPD {} CR {} CD {}",
+            a.name, a.max_hp, a.atk, a.def, a.speed, a.crit_rate, a.crit_dmg
+        );
+    }
+    let plan = swrayon::combat::plan(entry, Some(floor), &entry.members)?;
+    let run = swrayon::combat::simulate(&plan, &allies, floor, &skills);
+    print!("{}", swrayon::combat::render(&run, &allies, floor));
+    match run.failure() {
+        Some(f) => println!("Failure: {f}"),
+        None if run
+            .waves
+            .iter()
+            .all(|w| w.status == swrayon::combat::WaveStatus::Cleared) =>
+        {
+            println!("Every wave cleared")
+        }
+        None => println!("Some waves are not computed (no sequence)"),
+    }
     Ok(())
 }
 

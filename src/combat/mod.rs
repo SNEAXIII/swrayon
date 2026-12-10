@@ -4,15 +4,19 @@
 pub mod damage;
 pub mod effects;
 pub mod engine;
+pub mod fighters;
 pub mod passives;
 pub mod plan;
+pub mod render;
 
 pub use engine::{
     Failure, Fighter, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy, simulate,
 };
 
 pub use effects::{ActiveEffect, AtbChange, EffectKind};
+pub use fighters::fighters;
 pub use passives::{PassiveLog, is_passive};
+pub use render::{enemy_labels, render};
 
 pub use plan::{
     CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan, plan,

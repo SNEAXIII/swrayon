@@ -49,3 +49,9 @@ y compris ce qui n'est pas encore codé.
 |---|---|---|
 | Recherche linéaire sur ~3 000 monstres et ~5 400 skills | négligeable aujourd'hui | si le chargement ralentit |
 | Skills : une entrée de SWARFARM de forme inattendue est écartée sans message | son monstre n'a pas de formule pour ce slot | si un skill attendu manque ; compter les rejets |
+
+## Simulateur de combat
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Les debuffs d'un skill (brise-armure surtout) s'appliquent à la fin du skill, à 100 % : pour un multi-coups, comme posés au dernier coup | en jeu, le debuff peut tomber sur un coup du milieu et renforcer les coups suivants du même skill : dégâts du skill un peu pessimistes | si un one-shot passe en jeu alors que le simulateur dit « il manque » |

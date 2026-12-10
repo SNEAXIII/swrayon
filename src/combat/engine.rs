@@ -569,7 +569,7 @@ impl Battle<'_> {
         } else {
             vec![tank.unwrap_or(first)]
         };
-        let plan = self.plan_effects(Target::Enemy(foe), &skill);
+        let plan = self.plan_effects(Target::Enemy(foe), aimed, &skill);
         log.hits = self.enemy_strike(foe, &skill, level, &hit, plan.ignore_def);
         let (applied, atb, warnings) = self.apply_effects(Target::Enemy(foe), aimed, plan);
         log.slot = Some(skill.slot as u8);
@@ -655,7 +655,10 @@ impl Battle<'_> {
         }
         let actor_name = unit.f.name.clone();
         let foes_alive = self.foes.iter().filter(|u| u.alive()).count();
-        let plan = self.plan_effects(Target::Ally(actor), &skill);
+        let plan = self.plan_effects(Target::Ally(actor), target, &skill);
+        // ponytail: les effets (DEF↓ surtout) se posent à la fin du skill, après tous ses coups :
+        // aucun coup du skill n'en profite. Dans le jeu, le debuff peut tomber sur un coup
+        // précoce et les suivants du même skill en profitent ; on garde le pire cas.
         let hits = self.strike(actor, &skill, target, plan.ignore_def);
         let (applied, atb, mut warnings) = self.apply_effects(Target::Ally(actor), target, plan);
         let passive = if hits.is_empty() {

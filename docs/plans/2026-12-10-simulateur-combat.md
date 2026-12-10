@@ -227,6 +227,8 @@ prête.
 que donne `DerivedCriteria` pour le même monstre ; `cargo run -- combat data/criteria-gb12teshar.toml`
 tourne sur le compte local.
 
+**Departures:** `combat::fighters(config: &Config, entry: &TeamEntry, account: &Account, bestiary: &Bestiary, skills: &Skills, report: Option<&Report>) -> Result<Vec<Fighter>, String>` (`report: Some` = le build ; un membre absent du rapport ou avec un `problem` est une erreur) ; `Fighter.name` = le nom écrit dans `entry.members` (passer `&entry.members` à `combat::plan`). Skills au **niveau réel** de l'export : cooldown au niveau réel, dégâts au niveau max comme `DMG`. `atk_buff` du TOML non compté (l'ATK↑ est un effet). Lead CR recalculé avec `lead_pct` (un lead de raid d'une autre équipe n'est pas vu). `combat::render(run, allies, floor) -> String` et `combat::enemy_labels(names) -> Vec<String>` (doublons numérotés `Golem 1`, `Golem 2`), à réutiliser dans la GUI. `swrayon combat <toml> [--team <nom>] [--build] [--export <file>]`, alias `cargo combat` ; `--build` relance l'optimiseur et réécrit `result.json` (le `Report` ne se relit pas). Hors tâche, corrigé ici : **notes SWARFARM en liste blanche, pire cas** (décision utilisateur) : s'appliquent les positions de coup, « Guaranteed… », « After attacking », « 100% chance if… » ; s'évaluent « If at full HP » et « Elemental Advantage » (contre la cible choisie, `plan_effects` prend la cible) ; tout le reste avertit et n'est pas appliqué. `Remove Buff` ignoré sans bruit. Debuffs d'un skill posés à la fin du skill (`ponytail`, dette technique).
+
 ### Task 9: Onglet « Combat » de la GUI
 
 **Files:** `gui/src/main.rs`, `gui/src/combat/mod.rs` (nouveau), `gui/src/combat/timeline.rs` (nouveau)

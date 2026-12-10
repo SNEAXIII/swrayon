@@ -4,6 +4,7 @@
 
 use super::engine::Battle;
 use super::plan::Target;
+use crate::config;
 use crate::skills::{Skill, SkillEffect};
 
 /// Un effet durable que le moteur sait jouer.
@@ -113,18 +114,62 @@ fn classify(name: &str) -> Class {
         | "Unrecoverable"
         | "Cleanse"
         | "Remove inability effect"
+        | "Remove Buff"
         | "Revive" => Class::Silent,
         _ => Class::Unhandled,
     }
 }
 
-/// `Some(vrai)` : la condition tient ; `None` : note inconnue.
-fn note_holds(note: &str, full_hp: bool) -> Option<bool> {
-    let note = note.trim().to_lowercase();
+/// Ce qu'une note d'effet décide.
+enum Note {
+    /// L'effet s'applique.
+    Applies,
+    /// Condition connue qui ne tient pas.
+    Skipped,
+    /// Condition inconnue : avertissement, effet ignoré (pire cas).
+    Unknown,
+}
+
+/// Note de position de coup (« 1st hit », « First 3 hits », « Only first hit »…) : informative.
+fn is_hit_position(note: &str) -> bool {
+    let words: Vec<&str> = note.split_whitespace().collect();
+    let number = |w: &str| {
+        let digits = w.trim_end_matches(|c: char| c.is_alphabetic());
+        !digits.is_empty()
+            && digits.bytes().all(|b| b.is_ascii_digit())
+            && matches!(&w[digits.len()..], "st" | "nd" | "rd" | "th")
+    };
+    match words[..] {
+        ["first" | "last", "hit"] | ["first", "hit", "only"] => true,
+        ["only", "first", "hit"] | ["one", "random", "per", "hit"] => true,
+        ["first", n, "hits"] => n.bytes().all(|b| b.is_ascii_digit()),
+        [n, "hit"] => number(n),
+        [a, "and", b, "hit"] => number(a) && number(b),
+        _ => false,
+    }
+}
+
+/// Liste blanche des notes (insensible à la casse) :
+/// - informatives, l'effet s'applique : positions de coup, « Guaranteed… », « After attacking »,
+///   « 100% Chance if… » (les chances sont ignorées) ;
+/// - évaluées : les deux conditions de PV pleins et « Elemental Advantage » (le lanceur a
+///   l'avantage d'élément sur la cible) ;
+/// - tout le reste est une condition inconnue.
+fn note_holds(note: &str, full_hp: bool, advantage: bool) -> Note {
+    let note = note.trim().trim_end_matches('.').to_lowercase();
+    let verdict = |ok: bool| if ok { Note::Applies } else { Note::Skipped };
     match note.as_str() {
-        "" => Some(true),
-        "if at full hp" | "if your hp is full after the attack" => Some(full_hp),
-        _ => None,
+        "" => Note::Applies,
+        "if at full hp" | "if your hp is full after the attack" => verdict(full_hp),
+        "elemental advantage" => verdict(advantage),
+        _ if is_hit_position(&note)
+            || note.starts_with("guaranteed")
+            || note.starts_with("after attacking")
+            || note.starts_with("100% chance if") =>
+        {
+            Note::Applies
+        }
+        _ => Note::Unknown,
     }
 }
 
@@ -141,8 +186,9 @@ fn scope(e: &SkillEffect) -> Scope {
 
 impl Battle<'_> {
     /// Lit les effets du skill joué par `actor` (allié ou ennemi).
-    pub(super) fn plan_effects(&self, actor: Target, skill: &Skill) -> EffectPlan {
+    pub(super) fn plan_effects(&self, actor: Target, target: Target, skill: &Skill) -> EffectPlan {
         let who = &self.unit(actor).f;
+        let advantage = config::element_beats(&who.element, &self.unit(target).f.element);
         let full_hp = who.hp >= who.max_hp;
         let mut plan = EffectPlan {
             ignore_def: false,
@@ -159,10 +205,10 @@ impl Battle<'_> {
                 continue;
             }
             let note = e.note.as_deref().unwrap_or("");
-            match note_holds(note, full_hp) {
-                Some(true) => {}
-                Some(false) => continue,
-                None => {
+            match note_holds(note, full_hp, advantage) {
+                Note::Applies => {}
+                Note::Skipped => continue,
+                Note::Unknown => {
                     plan.warnings.push(format!(
                         "unknown condition \"{}\" on {}: effect not applied",
                         note.trim(),
