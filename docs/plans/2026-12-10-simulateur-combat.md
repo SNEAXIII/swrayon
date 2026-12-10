@@ -153,6 +153,8 @@ de la cible (`1000 / (1140 + 3,5 × DEF)`), × 0,972. Reprendre le calcul de
 la valeur de `HitLog` ; d'autres tests couvrent le crit non capé contre une cible sans avantage,
 une AoE à deux cibles d'éléments différents, et `Failure::Missing` avec le bon reste de PV.
 
+**Departures:** `combat::damage::{Attack, Strike, def_factor, element_cr}` : `Attack::new(&Skill) -> Result<Option<Attack>, String>` (`None` : pas de formule), `Attack::strike(&self, attacker: &Fighter, target: &Fighter, target_def: f64) -> Strike { damage, crit, crit_rate, glancing }` ; `config::element_beats(attacker, defender)` (partagé avec `cap_crit`). `HitLog { target, target_name, damage, crit, crit_rate, glancing, hp_left, alert }`. `Fighter::crit_dmg` en points (%). Un `HitLog` par cible et par tour (crit tout ou rien sur les coups multiples). Un skill visant un allié ne frappe jamais, même en AoE. Cible unique déjà morte ou formule illisible : avertissement de vague. `LEVEL` vaut 0 (seuls des boucliers et soins en dépendent). `derived.rs` non modifié : le facteur de DEF est réécrit dans `damage.rs`. Les tests du report des cooldowns et de la remise à zéro (reportés de la tâche 4) sont faits. Point d'accroche pour la tâche 6 : `Unit::defense()`, et les effets s'appliquent juste après `Battle::strike` dans `ally_turn`.
+
 ### Task 6: Effets et passifs
 
 **Files:** `src/combat/effects.rs` (nouveau), `src/combat/passives.rs` (nouveau), `src/combat/engine.rs`, `tests/combat_engine.rs`

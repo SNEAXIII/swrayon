@@ -1165,8 +1165,14 @@ pub fn element_name(id: u8) -> &'static str {
 /// Un monstre d'élément `attacker` (id de l'export) a l'avantage sur un ennemi d'élément `enemy`
 /// (nom SWARFARM) : Feu > Vent > Eau > Feu, Lumière et Ténèbres l'un sur l'autre.
 fn has_advantage(attacker: u8, enemy: &str) -> bool {
+    element_beats(element_name(attacker), enemy)
+}
+
+/// `attacker` a l'avantage d'élément sur `defender` (noms SWARFARM) : Feu > Vent > Eau > Feu,
+/// Lumière et Ténèbres l'un sur l'autre ; Pure et les noms inconnus sont neutres.
+pub fn element_beats(attacker: &str, defender: &str) -> bool {
     matches!(
-        (element_name(attacker), enemy),
+        (attacker, defender),
         ("Fire", "Wind")
             | ("Wind", "Water")
             | ("Water", "Fire")

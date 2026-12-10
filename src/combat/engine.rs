@@ -2,13 +2,14 @@
 //! pleine à `FULL`, égalité au plus à gauche, alliés avant ennemis, barre remise à 0 après le
 //! tour, surplus perdu), vague par vague, avec cooldowns et séquences.
 //!
-//! Pas encore de dégâts ni d'effets : un skill ne fait que consommer son tour. Les tâches
-//! suivantes se branchent sur `Battle::ally_turn` (dégâts, effets) et `Battle::enemy_turn`
-//! (les ennemis qui jouent), et ajoutent des champs à [`HitLog`] et [`TurnLog`].
+//! Les skills alliés font leurs dégâts (`damage.rs`) ; pas encore d'effets. Les tâches suivantes
+//! se branchent sur `Battle::ally_turn` (effets) et `Battle::enemy_turn` (les ennemis qui
+//! jouent).
 
 use std::fmt;
 
 use super::ENEMY_BASE_CD;
+use super::damage::Attack;
 use super::plan::{CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan};
 use crate::dungeons::{Enemy, Floor};
 use crate::skills::{Skill, Skills};
@@ -73,9 +74,22 @@ impl Fighter {
     }
 }
 
-/// Un coup porté. Vide pour l'instant : les dégâts arrivent avec la tâche 5.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct HitLog {}
+/// Un skill sur une cible : tous ses coups ensemble, un seul `HitLog` par cible et par tour.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HitLog {
+    pub target: Target,
+    pub target_name: String,
+    pub damage: u32,
+    pub crit: bool,
+    /// CR atteint contre cette cible, élément compris.
+    pub crit_rate: f64,
+    /// Coup écrasé (désavantage d'élément, −30 %).
+    pub glancing: bool,
+    /// PV de la cible après le coup.
+    pub hp_left: u32,
+    /// Pas de crit : le CR atteint est sous 100.
+    pub alert: Option<String>,
+}
 
 /// Un tour joué.
 #[derive(Debug, Clone, PartialEq)]
@@ -207,6 +221,11 @@ impl Unit {
         self.f.hp > 0
     }
 
+    /// DEF de combat : la fiche ; DEF↓ et ignore DEF s'y brancheront (tâche 6).
+    fn defense(&self) -> f64 {
+        f64::from(self.f.def)
+    }
+
     /// DEF↓ posé sur lui ; les effets arrivent avec la tâche 6.
     // ponytail: toujours faux tant que les effets ne sont pas simulés.
     fn has_def_break(&self) -> bool {
@@ -273,8 +292,10 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
             tick: 0,
             next: 0,
             turns: Vec::new(),
+            warnings: Vec::new(),
         };
-        let (status, mut warnings) = battle.play();
+        let status = battle.play();
+        let mut warnings = std::mem::take(&mut battle.warnings);
         let turns = battle.turns;
         if status == WaveStatus::NotComputed {
             // Sans séquence, on ne sait pas quels skills ont servi : tout est prêt ensuite.
@@ -310,6 +331,7 @@ struct Battle<'a> {
     /// Prochaine entrée de la séquence.
     next: usize,
     turns: Vec<TurnLog>,
+    warnings: Vec<String>,
 }
 
 impl Battle<'_> {
@@ -335,15 +357,14 @@ impl Battle<'_> {
         }
     }
 
-    fn play(&mut self) -> (WaveStatus, Vec<String>) {
-        let none = Vec::new();
+    fn play(&mut self) -> WaveStatus {
         let Some(sequence) = &self.wave.sequence else {
-            return (WaveStatus::NotComputed, none);
+            return WaveStatus::NotComputed;
         };
         let sequence = sequence.clone();
-        let fail = |f| (WaveStatus::Failed(f), Vec::new());
+        let fail = WaveStatus::Failed;
         if self.objective_dead() {
-            return (WaveStatus::Cleared, none);
+            return WaveStatus::Cleared;
         }
         if sequence.is_empty() {
             return fail(self.missing());
@@ -380,7 +401,7 @@ impl Battle<'_> {
                 }
                 self.next += 1;
                 if self.objective_dead() {
-                    return (WaveStatus::Cleared, none);
+                    return WaveStatus::Cleared;
                 }
                 if self.next >= sequence.len() {
                     return fail(self.missing());
@@ -454,21 +475,83 @@ impl Battle<'_> {
         if let Some(cd) = cooltime {
             unit.ready[usize::from(slot)] = unit.turns + u32::from(cd);
         }
-        let log = TurnLog {
+        let actor_name = unit.f.name.clone();
+        // Ici se branchent les effets du skill (tâche 6).
+        let hits = self.strike(actor, &skill, target);
+        let log = self.snapshot(TurnLog {
             tick: self.tick,
             actor: Target::Ally(actor),
-            actor_name: unit.f.name.clone(),
+            actor_name,
             slot: Some(slot),
             skill: Some(skill.name),
             target: Some(target),
-            hits: Vec::new(),
+            hits,
             allies_hp: Vec::new(),
             enemies_hp: Vec::new(),
-        };
-        // Ici se brancheront les dégâts et les effets du skill (tâches 5 et 6).
-        let log = self.snapshot(log);
+        });
         self.turns.push(log);
         Ok(())
+    }
+
+    /// Les dégâts du skill : sa cible (ou tous les ennemis vivants pour une AoE), chacune avec
+    /// son propre calcul. Un skill sans formule, ou visant un allié, ne frappe pas.
+    fn strike(&mut self, actor: usize, skill: &Skill, target: Target) -> Vec<HitLog> {
+        // Un skill visant un allié (soin, bouclier, même en AoE) ne frappe personne.
+        if matches!(target, Target::Ally(_)) {
+            return Vec::new();
+        }
+        let attack = match Attack::new(skill) {
+            Ok(Some(a)) => a,
+            Ok(None) => return Vec::new(),
+            Err(e) => {
+                let who = &self.allies[actor].f.name;
+                self.warnings
+                    .push(format!("{who}'s {}: no damage ({e})", skill.name));
+                return Vec::new();
+            }
+        };
+        let targets: Vec<usize> = if skill.aoe {
+            (0..self.foes.len())
+                .filter(|&i| self.foes[i].alive())
+                .collect()
+        } else {
+            match target {
+                Target::Enemy(i) if self.foes[i].alive() => vec![i],
+                Target::Enemy(i) => {
+                    let name = &self.foes[i].f.name;
+                    self.warnings.push(format!(
+                        "{name} is already dead: {} hits nothing",
+                        skill.name
+                    ));
+                    Vec::new()
+                }
+                Target::Ally(_) => Vec::new(),
+            }
+        };
+        let mut hits = Vec::new();
+        for i in targets {
+            let foe = &self.foes[i];
+            let s = attack.strike(&self.allies[actor].f, &foe.f, foe.defense());
+            let foe = &mut self.foes[i];
+            foe.f.hp = foe.f.hp.saturating_sub(s.damage);
+            let alert = (!s.crit).then(|| {
+                format!(
+                    "no crit: crit rate {} < 100 against {}",
+                    s.crit_rate, foe.f.name
+                )
+            });
+            hits.push(HitLog {
+                target: Target::Enemy(i),
+                target_name: foe.f.name.clone(),
+                damage: s.damage,
+                crit: s.crit,
+                crit_rate: s.crit_rate,
+                glancing: s.glancing,
+                hp_left: foe.f.hp,
+                alert,
+            });
+        }
+        hits
     }
 
     fn target_exists(&self, t: Target) -> bool {

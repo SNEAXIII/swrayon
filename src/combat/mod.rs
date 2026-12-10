@@ -1,6 +1,7 @@
 //! Simulateur de combat : tours, dégâts et effets d'une équipe contre un étage
 //! (règles : `docs/simulateur-combat.md`).
 
+pub mod damage;
 pub mod engine;
 pub mod plan;
 
