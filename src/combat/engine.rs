@@ -305,6 +305,41 @@ pub fn resolve_enemy<'a>(
 /// les skills des alliés sont déjà dans les [`Fighter`]. Les PV et les cooldowns passent d'une
 /// vague à l'autre ; les barres repartent de 0.
 pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &Skills) -> Run {
+    run_waves(plan, allies, floor, skills, None).0
+}
+
+/// Nombre maximal de tours alliés d'une suggestion.
+const SUGGEST_TURNS: usize = 12;
+
+/// Propose l'ordre de jeu de la vague `wave` (à partir de 1) : la vague est rejouée **sans
+/// séquence**. À chaque tour allié, le monstre joue le choix de sa liste de priorités (S1 sans
+/// liste) contre le premier ennemi vivant de l'objectif ; effets et boosts s'appliquent comme
+/// dans [`simulate`]. On s'arrête au premier tour ennemi d'une vague `one_shot`, à la mort de
+/// l'objectif, ou après 12 tours alliés.
+///
+/// Les vagues d'avant sont jouées avec leur séquence (PV et cooldowns reportés) ; si l'une
+/// échoue, l'état reste celui de l'échec. Renvoie les tours alliés dans l'ordre réel, skill non
+/// fixé (`slot: None`) et cible jouée. Vide si la vague n'existe pas.
+pub fn suggest_sequence(
+    plan: &CombatPlan,
+    allies: &[Fighter],
+    floor: &Floor,
+    skills: &Skills,
+    wave: usize,
+) -> Vec<PlannedTurn> {
+    run_waves(plan, allies, floor, skills, Some(wave)).1
+}
+
+/// La boucle commune de [`simulate`] et [`suggest_sequence`] : avec `suggest`, la vague
+/// demandée est jouée en mode suggestion et le déroulé s'arrête là.
+fn run_waves(
+    plan: &CombatPlan,
+    allies: &[Fighter],
+    floor: &Floor,
+    skills: &Skills,
+    suggest: Option<usize>,
+) -> (Run, Vec<PlannedTurn>) {
+    let mut suggested = Vec::new();
     let mut team: Vec<Unit> = allies.iter().cloned().map(Unit::new).collect();
     let mut run = Run::default();
     for wave in &plan.waves {
@@ -338,8 +373,10 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
             next: 0,
             turns: Vec::new(),
             warnings: Vec::new(),
+            suggest: (suggest == Some(wave.wave)).then(Vec::new),
         };
         let status = battle.play();
+        let planned = battle.suggest.take();
         let mut warnings = std::mem::take(&mut battle.warnings);
         let turns = battle.turns;
         if status == WaveStatus::NotComputed {
@@ -353,6 +390,10 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
                 wave.wave
             ));
         }
+        if let Some(planned) = planned {
+            suggested = planned;
+            break;
+        }
         let failed = matches!(status, WaveStatus::Failed(_));
         run.waves.push(WaveRun {
             wave: wave.wave,
@@ -360,11 +401,12 @@ pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &S
             turns,
             warnings,
         });
+        // Une vague ratée avant la vague visée : pas de suggestion (l'état serait faux).
         if failed {
             break;
         }
     }
-    run
+    (run, suggested)
 }
 
 /// Une vague en cours.
@@ -378,6 +420,8 @@ pub(super) struct Battle<'a> {
     next: usize,
     turns: Vec<TurnLog>,
     pub(super) warnings: Vec<String>,
+    /// Mode suggestion : pas de séquence, les tours alliés joués s'accumulent ici.
+    suggest: Option<Vec<PlannedTurn>>,
 }
 
 impl Battle<'_> {
@@ -404,15 +448,17 @@ impl Battle<'_> {
     }
 
     fn play(&mut self) -> WaveStatus {
-        let Some(sequence) = &self.wave.sequence else {
-            return WaveStatus::NotComputed;
+        let suggest = self.suggest.is_some();
+        let sequence = match &self.wave.sequence {
+            _ if suggest => Vec::new(),
+            Some(sequence) => sequence.clone(),
+            None => return WaveStatus::NotComputed,
         };
-        let sequence = sequence.clone();
         let fail = WaveStatus::Failed;
         if self.objective_dead() {
             return WaveStatus::Cleared;
         }
-        if sequence.is_empty() {
+        if sequence.is_empty() && !suggest {
             return fail(self.missing());
         }
         let n = self.allies.len();
@@ -443,15 +489,28 @@ impl Battle<'_> {
                 .map(|(i, _)| i);
             let Some(actor) = last else { continue };
             if actor < n {
-                let turn = &sequence[self.next];
-                if let Err(f) = self.ally_turn(actor, turn) {
+                let turn = if suggest {
+                    self.suggested_turn(actor)
+                } else {
+                    sequence[self.next].clone()
+                };
+                if let Err(f) = self.ally_turn(actor, &turn) {
                     return fail(f);
                 }
                 self.next += 1;
+                // La cible réellement jouée (celle d'une priorité l'emporte), skill non fixé.
+                let played = self.turns.last().and_then(|t| t.target);
+                if let (Some(planned), Some(target)) = (self.suggest.as_mut(), played) {
+                    planned.push(PlannedTurn {
+                        actor,
+                        slot: None,
+                        target,
+                    });
+                }
                 if self.objective_dead() {
                     return WaveStatus::Cleared;
                 }
-                if self.next >= sequence.len() {
+                if self.next >= sequence.len().max(if suggest { SUGGEST_TURNS } else { 0 }) {
                     return fail(self.missing());
                 }
             } else {
@@ -469,6 +528,25 @@ impl Battle<'_> {
             }
         }
         fail(Failure::Stalled)
+    }
+
+    /// Le tour proposé en mode suggestion : le premier ennemi vivant de l'objectif, sinon le
+    /// premier ennemi vivant.
+    fn suggested_turn(&self, actor: usize) -> PlannedTurn {
+        let alive = |i: &usize| self.foes.get(*i).is_some_and(Unit::alive);
+        let target = self
+            .wave
+            .objective
+            .iter()
+            .copied()
+            .find(alive)
+            .or_else(|| (0..self.foes.len()).find(alive))
+            .unwrap_or(0);
+        PlannedTurn {
+            actor,
+            slot: None,
+            target: Target::Enemy(target),
+        }
     }
 
     fn snapshot(&self, mut log: TurnLog) -> TurnLog {

@@ -11,6 +11,7 @@ pub mod render;
 
 pub use engine::{
     Failure, Fighter, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy, simulate,
+    suggest_sequence,
 };
 
 pub use effects::{ActiveEffect, AtbChange, EffectKind};
@@ -19,7 +20,8 @@ pub use passives::{PassiveLog, is_passive};
 pub use render::{enemy_labels, render};
 
 pub use plan::{
-    CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan, plan,
+    CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan,
+    format_priority, format_turn, plan,
 };
 
 /// DEF↓ : la DEF de la cible perd 70 %.

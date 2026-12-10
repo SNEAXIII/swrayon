@@ -305,6 +305,8 @@ GB12 de la fiche (tours et priorités) ; un test sur `suggest_sequence` pour GB1
 Prilea, Teshar, Teon, Teshar dans cet ordre (le boost de Teon compris), avec les vitesses du
 test d'ordre de la tâche 4.
 
+**Departures:** `suggest_sequence(plan, allies, floor, skills, wave: usize /* à partir de 1 */) -> Vec<PlannedTurn>` (vide si la vague n'existe pas ou si une vague précédente échoue) ; `format_turn(turn, members: &[String], wave_enemies: &[Enemy]) -> String` ; `format_priority(priority, members) -> String`. `simulate` et `suggest_sequence` partagent `run_waves` ; les vagues d'avant sont rejouées avec leur séquence (PV et cooldowns reportés) ; la séquence déjà écrite de la vague visée est ignorée. Un échec de `ally_turn` arrête la suggestion avec les tours déjà trouvés.
+
 ### Task 12: Éditeur dans l'onglet Combat
 
 **Files:** `gui/src/combat/mod.rs`, `gui/src/combat/editor.rs` (nouveau), `gui/src/combat/timeline.rs`

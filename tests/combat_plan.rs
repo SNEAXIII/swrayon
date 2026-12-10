@@ -114,3 +114,57 @@ members = ["Prilea"]
     let again: CriteriaFile = toml::from_str(&toml::to_string(&file).unwrap()).unwrap();
     assert_eq!(file.teams, again.teams);
 }
+
+#[test]
+fn formatting_round_trips_with_the_parser() {
+    let entry = parse(TOML);
+    let floor = floor();
+    let members = &entry.members;
+    let plan = combat::plan(&entry, Some(&floor), members).unwrap();
+
+    // Les tours de la vague 2 reviennent à l'identique, `Golem 2` compris.
+    let enemies = &floor.waves[1];
+    let turns = plan.waves[1].sequence.as_ref().unwrap();
+    let written: Vec<String> = turns
+        .iter()
+        .map(|t| combat::format_turn(t, members, enemies))
+        .collect();
+    assert_eq!(written, entry.wave[0].turns);
+    let written = combat::format_turn(&turns[3], members, enemies);
+    assert_eq!(written, "Teshar S1 -> Golem 2");
+
+    // Les priorités aussi, avec leur condition.
+    let list: Vec<String> = plan.priorities[0]
+        .iter()
+        .map(|p| combat::format_priority(p, members))
+        .collect();
+    assert_eq!(list, entry.script["Prilea"]);
+
+    // Aller-retour complet : un TOML réécrit à partir du plan donne le même plan.
+    let mut again = entry.clone();
+    again.script.insert("Prilea".into(), list);
+    again.wave[0].turns = turns
+        .iter()
+        .map(|t| combat::format_turn(t, members, enemies))
+        .collect();
+    let plan2 = combat::plan(&again, Some(&floor), members).unwrap();
+    assert_eq!(plan2, plan);
+
+    // Cas que le TOML de la fiche n'a pas : cible alliée, cible numérotée, `def_break`.
+    for text in [
+        "S3 -> Teshar if !def_break",
+        "S1 -> Golem 2 if def_break",
+        "S2 -> Kuhn",
+    ] {
+        let p = combat::plan(
+            &config::TeamEntry {
+                script: [("Prilea".to_string(), vec![text.to_string()])].into(),
+                ..entry.clone()
+            },
+            Some(&floor),
+            members,
+        )
+        .unwrap();
+        assert_eq!(combat::format_priority(&p.priorities[0][0], members), text);
+    }
+}

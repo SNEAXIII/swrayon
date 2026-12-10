@@ -1,6 +1,6 @@
 use swrayon::combat::{
     CombatPlan, Condition, Failure, Fighter, PlannedTurn, Priority, PriorityTarget, Target,
-    WavePlan, WaveStatus, simulate,
+    WavePlan, WaveStatus, simulate, suggest_sequence,
 };
 use swrayon::config::Team;
 use swrayon::dungeons::{Dungeons, Enemy, Floor};
@@ -1524,4 +1524,58 @@ fn hit_position_and_guaranteed_notes_apply() {
     }
     let t = first_turn(noted("Brand", "If the target is stunned"), "Water");
     assert!(t.applied.is_empty() && t.warnings.len() == 1);
+}
+
+#[test]
+fn suggest_sequence_gives_the_game_order_of_gb12_wave_2() {
+    let (floor, mut w) = gb12_wave_2();
+    w.sequence = None;
+    w.one_shot = true;
+    let mut p = plan(vec![w], 3);
+    // Teon boost Teshar ; Prilea pose DEF↓ d'abord ; les autres jouent S1.
+    p.priorities[0] = vec![
+        Priority {
+            slot: 3,
+            target: None,
+            condition: Some(Condition::NoDefBreak),
+        },
+        Priority {
+            slot: 1,
+            target: None,
+            condition: None,
+        },
+    ];
+    p.priorities[2] = vec![
+        Priority {
+            slot: 2,
+            target: Some(PriorityTarget::Ally(1)),
+            condition: None,
+        },
+        Priority {
+            slot: 1,
+            target: None,
+            condition: None,
+        },
+    ];
+    let planned = suggest_sequence(&p, &gb12_team(), &floor, &no_skills(), 2);
+    let actors: Vec<usize> = planned.iter().map(|t| t.actor).collect();
+    // Prilea, Teshar, Teon, puis Teshar grâce au boost de Teon.
+    assert_eq!(&actors[..4], [0, 1, 2, 1]);
+    assert!(planned.iter().all(|t| t.slot.is_none()));
+    assert_eq!(planned[0].target, Target::Enemy(1));
+    // La cible de la priorité de Teon l'emporte.
+    assert_eq!(planned[2].target, Target::Ally(1));
+    assert_eq!(planned[3].target, Target::Enemy(1));
+    // Vague en trop : rien.
+    assert!(suggest_sequence(&p, &gb12_team(), &floor, &no_skills(), 9).is_empty());
+}
+
+#[test]
+fn suggest_sequence_stops_after_twelve_allied_turns() {
+    let floor = floor(vec![vec![enemy("Wall", 1_000_000_000, 1)]]);
+    let mut team = vec![fighter("A", 0, 100)];
+    team[0].skills = vec![(skill(1, None), 1)];
+    let w = wave(1, false, None);
+    let planned = suggest_sequence(&plan(vec![w], 1), &team, &floor, &no_skills(), 1);
+    assert_eq!(planned.len(), 12);
 }

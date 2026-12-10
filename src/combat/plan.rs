@@ -212,6 +212,54 @@ fn parse_priority(members: &[String], text: &str) -> Result<Priority, String> {
     })
 }
 
+fn member_name(members: &[String], i: usize) -> &str {
+    members.get(i).map_or("?", String::as_str)
+}
+
+/// Écrit un tour comme le parseur le lit : `Prilea S3 -> Kuhn`, `Teshar -> Golem 2`.
+///
+/// `wave_enemies` : les ennemis de la vague, dont les homonymes sont numérotés comme
+/// [`enemy_labels`](super::enemy_labels).
+pub fn format_turn(turn: &PlannedTurn, members: &[String], wave_enemies: &[Enemy]) -> String {
+    let actor = member_name(members, turn.actor);
+    let target = match turn.target {
+        Target::Ally(i) => member_name(members, i).to_string(),
+        Target::Enemy(i) => super::enemy_labels(wave_enemies.iter().map(|e| e.name.as_str()))
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| "?".to_string()),
+    };
+    match turn.slot {
+        Some(slot) => format!("{actor} S{slot} -> {target}"),
+        None => format!("{actor} -> {target}"),
+    }
+}
+
+/// Écrit une entrée de priorité comme le parseur la lit : `S3 -> Teshar if !def_break`.
+pub fn format_priority(priority: &Priority, members: &[String]) -> String {
+    let mut text = format!("S{}", priority.slot);
+    match &priority.target {
+        None => {}
+        Some(PriorityTarget::Ally(i)) => {
+            text.push_str(" -> ");
+            text.push_str(member_name(members, *i));
+        }
+        Some(PriorityTarget::Enemy { name, number }) => {
+            text.push_str(" -> ");
+            text.push_str(name);
+            if let Some(n) = number {
+                text.push_str(&format!(" {n}"));
+            }
+        }
+    }
+    match priority.condition {
+        None => {}
+        Some(Condition::DefBreak) => text.push_str(" if def_break"),
+        Some(Condition::NoDefBreak) => text.push_str(" if !def_break"),
+    }
+    text
+}
+
 /// Les ennemis à tuer dans la vague `index` (0-based) : le boss pour la dernière, sinon le
 /// mini-boss de [`Floor::summary`] s'il y est, sinon tous.
 fn objective(floor: &Floor, index: usize) -> Vec<usize> {
