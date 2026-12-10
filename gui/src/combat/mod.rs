@@ -1,5 +1,6 @@
 //! L'onglet Combat : le déroulé du donjon d'une équipe, vague par vague (`swrayon::combat`).
 
+mod editor;
 mod timeline;
 
 use eframe::egui::{self, RichText};
@@ -37,12 +38,19 @@ pub struct CombatTab {
     team: usize,
     use_build: bool,
     cache: Option<(Key, Result<Sim, String>)>,
+    /// Ce que l'éditeur lit de l'équipe sans le run (skills des membres, ennemis des vagues).
+    setup: Option<editor::Setup>,
+    /// Change quand l'export ou un cache est rechargé : refait `setup`.
+    generation: u64,
+    edit: editor::EditorState,
 }
 
 impl CombatTab {
     /// Oublie le run : l'export ou les caches ont changé.
     pub fn invalidate(&mut self) {
         self.cache = None;
+        self.generation += 1;
+        self.edit.clear();
     }
 }
 
@@ -53,7 +61,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     app.combat = tab;
 }
 
-fn show(ui: &mut egui::Ui, app: &App, tab: &mut CombatTab) {
+fn show(ui: &mut egui::Ui, app: &mut App, tab: &mut CombatTab) {
     let teams = &app.criteria.teams;
     if teams.is_empty() {
         ui.label("Add a team in the Teams tab");
@@ -91,20 +99,42 @@ fn show(ui: &mut egui::Ui, app: &App, tab: &mut CombatTab) {
     let Some((_, result)) = &tab.cache else {
         return;
     };
-    match result {
-        Err(e) => {
-            ui.colored_label(RED, e);
+    let team = tab.team;
+    let setup = editor::Setup::refresh(&mut tab.setup, app, team, tab.generation);
+    let mut changed = false;
+    egui::ScrollArea::both().show(ui, |ui| {
+        changed |= editor::team_setup(ui, &mut app.criteria.teams[team], setup);
+        match result {
+            Err(e) => _ = ui.colored_label(RED, e),
+            Ok(sim) => verdict(ui, &sim.run),
         }
-        Ok(sim) => {
-            verdict(ui, &sim.run);
-            ui.separator();
-            egui::ScrollArea::both().show(ui, |ui| {
-                for w in &sim.run.waves {
-                    timeline::wave(ui, app, sim, w);
-                    ui.add_space(6.0);
-                }
-            });
+        ui.separator();
+        changed |= editor::stray_waves(ui, &mut app.criteria.teams[team], setup);
+        for n in 1..=setup.wave_count() {
+            let fill = match (result, &app.skills) {
+                (Ok(sim), Some(skills)) => Some(editor::Fill { sim, skills }),
+                _ => None,
+            };
+            changed |= editor::sequence(
+                ui,
+                &mut app.criteria.teams[team],
+                setup,
+                &mut tab.edit,
+                team,
+                n,
+                fill.as_ref(),
+            );
+            if let Ok(sim) = result
+                && let Some(w) = sim.run.waves.iter().find(|w| w.wave == n)
+            {
+                timeline::wave(ui, app, sim, w);
+            }
+            ui.add_space(6.0);
         }
+    });
+    if changed {
+        // Le run se recalcule à la frame suivante (la clé contient les critères).
+        ui.ctx().request_repaint();
     }
 }
 

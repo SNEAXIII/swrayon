@@ -168,3 +168,54 @@ fn formatting_round_trips_with_the_parser() {
         assert_eq!(combat::format_priority(&p.priorities[0][0], members), text);
     }
 }
+
+#[test]
+fn single_entries_parse_like_the_plan() {
+    let entry = parse(TOML);
+    let floor = floor();
+    let members = &entry.members;
+    let turn = combat::parse_turn_entry("Teshar S1 -> Golem 2", members, &floor.waves[1]).unwrap();
+    assert_eq!(
+        (turn.actor, turn.slot, turn.target),
+        (1, Some(1), Target::Enemy(2))
+    );
+    let err = combat::parse_turn_entry("Teshar S1 -> Nobody", members, &floor.waves[1]);
+    assert!(err.unwrap_err().contains("unknown target"));
+
+    let p = combat::parse_priority_entry("S2 -> Kuhn if def_break", members, Some(&floor)).unwrap();
+    assert_eq!((p.slot, p.condition), (2, Some(Condition::DefBreak)));
+    let err = combat::parse_priority_entry("S2 -> Nobody", members, Some(&floor));
+    assert!(err.unwrap_err().contains("unknown target"));
+    // Sans étage, une cible ennemie n'est pas vérifiée.
+    assert!(combat::parse_priority_entry("S2 -> Nobody", members, None).is_ok());
+}
+
+#[test]
+fn edited_entries_survive_write_and_read() {
+    let mut file: CriteriaFile = toml::from_str(TOML).unwrap();
+    let floor = floor();
+    // Ce que l'éditeur de la GUI écrit : tank, liste de priorités, séquence ajoutée.
+    let entry = &mut file.teams[0];
+    entry.tank = Some("Teon".into());
+    entry
+        .script
+        .insert("Teshar".into(), vec!["S1 -> Golem 2".into()]);
+    entry.wave.insert(
+        0,
+        config::WaveEntry {
+            wave: 1,
+            one_shot: false,
+            turns: vec!["Teshar -> Golem 1".into()],
+        },
+    );
+    let path = std::env::temp_dir().join(format!("swrayon-edit-{}.toml", std::process::id()));
+    config::write(&path, &file).unwrap();
+    let back = config::read(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    assert_eq!(back, file);
+    let (a, b) = (&file.teams[0], &back.teams[0]);
+    let plan_a = combat::plan(a, Some(&floor), &a.members).unwrap();
+    let plan_b = combat::plan(b, Some(&floor), &b.members).unwrap();
+    assert_eq!(plan_a, plan_b);
+    assert!(!plan_b.waves[0].one_shot);
+}

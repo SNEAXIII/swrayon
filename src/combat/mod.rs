@@ -21,7 +21,7 @@ pub use render::{enemy_labels, render};
 
 pub use plan::{
     CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan,
-    format_priority, format_turn, plan,
+    format_priority, format_turn, parse_priority_entry, parse_turn_entry, plan,
 };
 
 /// DEF↓ : la DEF de la cible perd 70 %.

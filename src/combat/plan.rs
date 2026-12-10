@@ -212,6 +212,35 @@ fn parse_priority(members: &[String], text: &str) -> Result<Priority, String> {
     })
 }
 
+/// Lit une entrée de séquence seule, comme [`plan`] : `Prilea S3 -> Kuhn`.
+///
+/// `wave_enemies` : les ennemis de la vague, pour résoudre la cible.
+pub fn parse_turn_entry(
+    text: &str,
+    members: &[String],
+    wave_enemies: &[Enemy],
+) -> Result<PlannedTurn, String> {
+    parse_turn(members, wave_enemies, text)
+}
+
+/// Lit une entrée de liste de priorités seule, comme [`plan`] : `S3 -> Teshar if !def_break`.
+///
+/// Avec `floor`, une cible ennemie doit être un ennemi de l'étage.
+pub fn parse_priority_entry(
+    text: &str,
+    members: &[String],
+    floor: Option<&Floor>,
+) -> Result<Priority, String> {
+    let p = parse_priority(members, text)?;
+    if let Some(PriorityTarget::Enemy { name: enemy, .. }) = &p.target
+        && let Some(floor) = floor
+        && !floor.waves.iter().flatten().any(|e| same(&e.name, enemy))
+    {
+        return Err(format!("unknown target \"{enemy}\""));
+    }
+    Ok(p)
+}
+
 fn member_name(members: &[String], i: usize) -> &str {
     members.get(i).map_or("?", String::as_str)
 }
@@ -304,13 +333,7 @@ pub fn plan(
         let i = member_index(members, name)
             .ok_or_else(|| format!("team \"{team}\", script {name}: not in the team"))?;
         for text in list {
-            let p = parse_priority(members, text).map_err(|e| at(text, &e))?;
-            if let Some(PriorityTarget::Enemy { name: enemy, .. }) = &p.target
-                && let Some(floor) = floor
-                && !floor.waves.iter().flatten().any(|e| same(&e.name, enemy))
-            {
-                return Err(at(text, &format!("unknown target \"{enemy}\"")));
-            }
+            let p = parse_priority_entry(text, members, floor).map_err(|e| at(text, &e))?;
             priorities[i].push(p);
         }
     }
