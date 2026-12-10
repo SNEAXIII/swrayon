@@ -34,6 +34,7 @@ impl App {
             monster_filter: String::new(),
             selected: None,
             runes: Default::default(),
+            combat: Default::default(),
         };
         match Bestiary::load(BESTIARY) {
             Ok(b) => app.bestiary = Some(b),
@@ -54,9 +55,11 @@ impl App {
             Ok(a) => {
                 self.account = Some(a);
                 self.runes.invalidate();
+                self.combat.invalidate();
             }
             Err(e) => {
                 self.account = None;
+                self.combat.invalidate();
                 self.error = Some(e);
             }
         }

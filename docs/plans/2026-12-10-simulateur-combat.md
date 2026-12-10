@@ -253,6 +253,8 @@ frame. Suivre le style des cartes de l'onglet Result (`gui/src/result/cards.rs`)
 faible montre la vague rouge dépliée avec ses barres de PV ; `cargo build -p swrayon-gui` passe
 sans warning.
 
+**Departures:** `gui::combat::{ui, CombatTab, Sim}` (`Sim { team, allies, floor, run, ally_icons, enemy_icons }`, icônes résolues une fois au calcul) et `timeline::wave(ui, &App, &Sim, &WaveRun)`. Recalcul sur changement de clé (critères, équipe, bascule, rapport) et `CombatTab::invalidate()` appelé au chargement d'un export et après « Update the bestiary ». L'état plié d'une vague dépend de l'équipe et de l'échec : une vague qui devient rouge s'ouvre. Icône ennemie cherchée par nom dans le bestiaire, 3 lettres à défaut. **Pas vu à l'écran** : aucun affichage ni capture sur la machine de dev, la mise en page reste à vérifier à l'œil.
+
 ### Task 10: Exemple GB12 et documentation
 
 **Files:** `data/criteria-gb12teshar.toml`, `criteria.example.toml`, `docs/simulateur-combat.md`, `README.md`, `docs/dette-technique.md`
