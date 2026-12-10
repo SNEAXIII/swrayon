@@ -269,3 +269,73 @@ non vérifiée en jeu, passifs ajoutés à la main).
 en bout ; les liens des docs marchent.
 
 **Departures:** encaisseur GB12 = `Homunculus(Attack)` (meilleurs PV et DEF de combat). Séquences sans skill, dans l'ordre réel du moteur : les listes de priorités choisissent. Run sur le compte local : vague 2 nettoyée en one-shot (Kuhn à 102 PV avant le S3 de Luna), vague 4 nettoyée au tick 12 avant tout tour ennemi (les coups ennemis ne sont donc pas exercés par cet exemple), vagues 1 et 3 non calculées.
+
+---
+
+## Ajout du 2026-12-10 : éditer depuis la GUI
+
+Décisions : on édite dans l'onglet Combat, et la simulation se relance à chaque modification ;
+on sauvegarde avec le bouton Save habituel, dans le TOML. Les tours de séquence se saisissent avec
+des listes déroulantes, plus un bouton « Fill in game order ». Les listes de priorités ont le même
+éditeur en lignes.
+
+### Task 11: Suggestion d'ordre et écriture des entrées
+
+**Files:** `src/combat/plan.rs`, `src/combat/engine.rs`, `src/combat/mod.rs`, `tests/combat_plan.rs`, `tests/combat_engine.rs`
+
+`combat::suggest_sequence(plan, allies, floor, skills, wave) -> Vec<PlannedTurn>` rejoue la vague
+**sans séquence**. À chaque tour allié, le monstre joue le choix de sa liste de priorités (S1
+s'il n'en a pas) contre le premier ennemi vivant de l'objectif, et les effets et boosts
+s'appliquent comme d'habitude (le boost de Teon donne bien un tour en plus à Teshar).
+
+- **Arrêt** : au premier tour ennemi d'une vague `one_shot`, à la mort de l'objectif, ou après
+  12 tours alliés.
+- **Ce qui est renvoyé** : les tours alliés dans l'ordre réel, avec le skill **non fixé**
+  (`slot: None`) et la cible jouée.
+- **Réutilisation** : le moteur de la tâche 4, sans dupliquer sa boucle (par exemple une option
+  interne « mode suggestion »).
+
+Écriture inverse du parseur de la tâche 3 :
+- `combat::format_turn(turn, members, wave_enemies) -> String` donne `Prilea S3 -> Kuhn` ou
+  `Teshar -> Golem 2` (numérotation de `enemy_labels`).
+- `combat::format_priority(priority, members) -> String` donne `S3 -> Teshar if !def_break`.
+
+**Done when:** un test fait l'aller-retour `plan` → `format` → `plan`, identique pour l'exemple
+GB12 de la fiche (tours et priorités) ; un test sur `suggest_sequence` pour GB12 vague 2 donne
+Prilea, Teshar, Teon, Teshar dans cet ordre (le boost de Teon compris), avec les vitesses du
+test d'ordre de la tâche 4.
+
+### Task 12: Éditeur dans l'onglet Combat
+
+**Files:** `gui/src/combat/mod.rs`, `gui/src/combat/editor.rs` (nouveau), `gui/src/combat/timeline.rs`
+
+Tout s'écrit dans `app.criteria.teams[équipe]` (`tank`, `script`, `wave`) avec les formateurs de la
+tâche 11. La clé de cache contient déjà les critères, donc le run se recalcule seul. Le bouton Save
+existant écrit le TOML.
+
+**En haut, une section repliable « Team setup »** :
+- **Encaisseur** : une liste déroulante des membres, plus « none ».
+- **Une liste de priorités par membre**, en lignes réordonnables (↑ ↓ ✕, + entrée) :
+  - *skill* : les skills actifs du monstre avec leur nom (`S3 Boar Hunt`), sans les passifs ;
+  - *cible* : aucune, un membre, ou un ennemi par son nom ;
+  - *condition* : none, `def_break` ou `!def_break`.
+
+**Dans chaque vague, au-dessus de sa frise, un éditeur de séquence** :
+- **Vague sans séquence** : un bouton « Add a sequence ».
+- **Vague avec séquence** : la case `one_shot`, « Fill in game order » (remplace les tours par
+  `suggest_sequence`, après confirmation si la séquence n'est pas vide), « + turn », « Remove the
+  sequence ».
+- **Une ligne par tour**, avec ↑ ↓ ✕ :
+  - *monstre* : les membres ;
+  - *skill* : Auto, ou les skills actifs avec leur nom ;
+  - *cible* : les membres et les ennemis de la vague, numérotés.
+
+**Entrée illisible** : une entrée du TOML que le parseur refuse reste affichée en texte brut,
+en rouge, avec l'erreur et un ✕. L'éditeur ne l'efface jamais en silence.
+
+L'erreur de `combat::plan` reste affichée, et l'éditeur reste utilisable même quand le plan est
+refusé, pour pouvoir corriger.
+
+**Done when:** `cargo build -p swrayon-gui` passe sans warning ; à la main, depuis l'onglet Combat :
+choisir l'encaisseur, ajouter une séquence à la vague 1, la remplir dans l'ordre du jeu, changer
+une cible, et voir la frise changer ; Save écrit un TOML que `cargo combat` relit à l'identique.
