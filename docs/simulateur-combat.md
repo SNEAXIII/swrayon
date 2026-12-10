@@ -42,7 +42,7 @@ l'export et les buffs des skills joués.
 | Chances | ★ tes effets passent à 100 %, sans RES ni chance |
 | Hors V1 | boucliers, soins, retraits de barre d'attaque, contrôles (stun, gel, sommeil : ignorés des deux côtés), effets d'artefacts, reliques |
 | Vitesse | ★ pas d'option à part : le simulateur réutilise le moteur de ticks du speed tune (`turns.rs`), **vague par vague**, face aux vrais ennemis de la vague. Toute l'équipe doit avoir joué, boosts compris, avant le premier tour ennemi ; sinon le cut s'affiche en rouge sur la frise, à son tour. L'optimiseur garde sa référence à l'échelle du donjon (169 / 164 / 90 en GB12), plus stricte |
-| Entre vagues | ★ PV, cooldowns et buffs restants passent à la vague suivante ; la barre d'attaque repart de 0 |
+| Entre vagues | ★ PV, cooldowns et buffs restants passent à la vague suivante ; **changer de salle avance chaque cooldown d'un tour** (passif compris) ; la barre d'attaque repart de 0 |
 | Périmètre V1 | ★ un moteur générique pour tous les donjons de `dungeons.json`, validé d'abord sur la team GB12 Teshar (Prilea, Teshar, Teon ou Konamiya, Luna, Homunculus) |
 | Dégâts manquants | ★ un échec dit ce qui manque : « il manque 4 210 dégâts sur Kuhn ». Pas de conversion en rolls ni en stats : sans les artefacts, elle serait fausse. Le lien avec l'optimiseur reste une [piste](piste-simu-optimiseur.md) |
 | Ennemis | ★ ils jouent **et** tapent. SWARFARM `/api/v2/levels/` donne pour chaque ennemi son monstre (donc ses skills), son ATK, sa DEF, sa SPD et sa RES |

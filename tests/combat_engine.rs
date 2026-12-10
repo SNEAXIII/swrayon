@@ -599,15 +599,38 @@ fn cooldown_carries_over_to_the_next_wave() {
     let p = plan(vec![wave(1, false, seq()), wave(2, false, seq())], 1);
     let run = simulate(&p, &[killer()], &floor, &no_skills());
     assert_eq!(run.waves[0].status, WaveStatus::Cleared);
-    // S2 joué au tour 1 (cooltime 3) : de retour au tour 4 ; la vague 2 est son tour 2.
+    // S2 joué au tour 1 (cooltime 3) : de retour au tour 4, moins 1 au changement de salle ;
+    // la vague 2 est son tour 2.
     assert_eq!(
         run.failure(),
         Some(&Failure::OnCooldown {
             actor: "Teshar".into(),
             slot: 2,
-            ready_turn: 4
+            ready_turn: 3
         })
     );
+}
+
+#[test]
+fn each_room_change_takes_one_turn_off_the_cooldowns() {
+    let floor = floor(vec![
+        vec![foe("A", "Wind", 10, 0)],
+        vec![foe("B", "Wind", 10, 0)],
+        vec![foe("C", "Wind", 10, 0)],
+    ]);
+    // S2 (cooltime 3) au tour 1, S1 au tour 2, S2 au tour 3 : sans les deux changements de salle,
+    // il ne reviendrait qu'au tour 4.
+    let p = plan(
+        vec![
+            wave(1, false, Some(vec![turn(0, Some(2), 0)])),
+            wave(2, false, Some(vec![turn(0, Some(1), 0)])),
+            wave(3, false, Some(vec![turn(0, Some(2), 0)])),
+        ],
+        1,
+    );
+    let run = simulate(&p, &[killer()], &floor, &no_skills());
+    assert!(run.failure().is_none(), "{:?}", run.failure());
+    assert_eq!(run.waves[2].status, WaveStatus::Cleared);
 }
 
 #[test]

@@ -363,6 +363,13 @@ fn run_waves(
         for u in &mut team {
             u.bar = 0;
             u.atb = 0;
+            // Changer de salle avance chaque cooldown d'un tour (passif compris) : `ready` est un
+            // numéro de tour, l'avancer d'un tour revient à le reculer de 1.
+            if wave.wave > 1 {
+                for r in &mut u.ready {
+                    *r = r.saturating_sub(1);
+                }
+            }
         }
         let mut battle = Battle {
             plan,
