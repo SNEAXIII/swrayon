@@ -267,3 +267,5 @@ non vérifiée en jeu, passifs ajoutés à la main).
 
 **Done when:** `cargo run -- combat data/criteria-gb12teshar.toml` donne un run lisible de bout
 en bout ; les liens des docs marchent.
+
+**Departures:** encaisseur GB12 = `Homunculus(Attack)` (meilleurs PV et DEF de combat). Séquences sans skill, dans l'ordre réel du moteur : les listes de priorités choisissent. Run sur le compte local : vague 2 nettoyée en one-shot (Kuhn à 102 PV avant le S3 de Luna), vague 4 nettoyée au tick 12 avant tout tour ennemi (les coups ennemis ne sont donc pas exercés par cet exemple), vagues 1 et 3 non calculées.

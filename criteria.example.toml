@@ -106,3 +106,18 @@ enemies = [169, 90]
 # atk_buff = true
 # Tous les membres jouent après le boss du donjon : vitesse de combat au plus SPD du boss − 1.
 # after_boss = true
+# Simulateur de combat (`cargo combat <toml>`, onglet Combat de la GUI) : voir docs/simulateur-combat.md.
+# L'encaisseur reçoit chaque coup ennemi à cible unique ; les AoE touchent toute l'équipe.
+# tank = "Belladeon"
+# Listes de priorités : le premier skill disponible dont la condition passe (`if !def_break`, `if def_break`).
+# script.Belladeon = ["S3 if !def_break", "S2", "S1"]
+# script.Jamire = ["S2", "S1"]
+# Séquence d'une vague : sans elle, la vague n'est pas calculée. Une entrée sans skill suit la liste de priorités.
+# `one_shot = true` (défaut) : l'objectif doit tomber avant le premier tour ennemi ; `false` : les ennemis jouent.
+# [[team.wave]]
+# wave = 2
+# turns = ["Belladeon S3 -> Kuhn", "Jamire -> Kuhn", "Lushen S2 -> Jamire"]
+# [[team.wave]]
+# wave = 4
+# one_shot = false
+# turns = ["Belladeon -> Ancient Giant", "Jamire -> Ancient Giant"]

@@ -70,3 +70,18 @@ lead = "Teshar"
 members = ["Teshar", "Prilea", "Teon", "Luna", "Homunculus(Attack)"]
 speed_tune = ["Prilea >= Teshar + 1", "Teshar >= Teon + 1", "Teon >= Luna + 1", "Luna >= Homunculus(Attack) + 1", "Prilea >= 174", "Teshar >= 173", "Teon >= 172", "Luna >= 171", "Homunculus(Attack) >= 170"]
 boosts = ["Teon -> Teshar", "Luna -> Luna"]
+tank = "Homunculus(Attack)"
+script.Teshar = ["S3", "S2", "S1"]
+script.Prilea = ["S3 if !def_break", "S2", "S1"]
+script.Teon = ["S2 -> Teshar", "S1"]
+script.Luna = ["S3", "S2", "S1"]
+script."Homunculus(Attack)" = ["S3", "S2", "S1"]
+
+[[team.wave]]
+wave = 2
+turns = ["Prilea -> Kuhn", "Teshar -> Kuhn", "Teon -> Teshar", "Teshar -> Kuhn", "Luna -> Kuhn"]
+
+[[team.wave]]
+wave = 4
+one_shot = false
+turns = ["Prilea -> Ancient Giant", "Teshar -> Ancient Giant", "Teon -> Teshar", "Teshar -> Ancient Giant", "Luna -> Ancient Giant", "Homunculus(Attack) -> Ancient Giant"]

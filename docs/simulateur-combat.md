@@ -2,7 +2,18 @@
 
 [← README](../README.md)
 
-> Statut : **décidé** le 2026-12-09. Rien n'est codé ; la suite passe par `flow:feature`.
+> Statut : **livré le 2026-12-10**. Les décisions du 2026-12-09 ci-dessous restent la référence.
+> Deux entrées : la CLI `cargo combat <toml> [--team <nom>] [--build] [--export <fichier>]` et l'onglet
+> « Combat » de la GUI (`cargo gui`). Exemple complet : [`data/criteria-gb12teshar.toml`](../data/criteria-gb12teshar.toml).
+
+### Pas géré
+
+- passifs de boss (seuls *Tempest* de Teshar et un repli à la main existent), passifs ennemis ;
+- soins, boucliers, contrôles (stun, gel, sommeil), retraits de barre d'attaque (`Decrease ATB`) ;
+- artefacts et reliques ;
+- skills ennemis au niveau 1 (SWARFARM ne donne pas leur niveau) ;
+- notes SWARFARM hors liste blanche : l'effet est signalé, pas appliqué ;
+- chances d'effet, RES, tirage de variance (voir [dette technique](dette-technique.md)).
 
 Objectif : pour une équipe et un donjon, dérouler chaque vague tour par tour, sans rien saisir
 à la main : qui joue, quel skill, sur quelle cible, avec quels buffs et debuffs, et combien de
