@@ -205,6 +205,8 @@ et prêt, parmi ses `Enemy::skills` (il lit le cache `Skills`, de la même faço
 l'encaisseur avec des dégâts calculés à la main ; un autre test donne `AllyDied` avec un encaisseur
 fragile.
 
+**Departures:** `Failure::AllyDied { ally }` (« Luna died ») ; `Attack::at_level(skill, level)` (`Attack::new` = niveau max) ; `Attack::strike_enemy(attacker, target, target_def) -> Strike` : toujours critique, jamais écrasé (pire cas pour nous), × 1,028. `Fighter::from_enemy` : CR 100, CD = 50 + `crit_bonus` (la tâche 4 mettait `crit_bonus` dans le CR). Skills ennemis au **niveau 1** (SWARFARM ne donne pas leur niveau), bonus et cooldown compris. Effets ennemis par la même mécanique (`actor: Target` : buff du côté du lanceur, debuff en face). Avertissements une fois par vague : « enemy passives are not modeled » (vagues où les ennemis attaquent et ont un passif), « has no skill in the cache ». Contrôles ignorés sans bruit élargis : `Provoke`, `Silence`, `Oblivion`, `Unrecoverable`. Le repli « encaisseur mort → premier allié vivant » existe mais n'est pas atteignable (le run s'arrête à la première mort). Tests : Kuhn (vague 2) et Ancient Giant (vague 4 : S2 22 885 puis S1 15 227 sur l'encaisseur à 1 000 DEF).
+
 ### Task 8: Combattants depuis l'export ou le build, et commande CLI
 
 **Files:** `src/combat/fighters.rs` (nouveau), `src/main.rs`, `src/report.rs` si besoin, `tests/combat_fighters.rs` (nouveau)

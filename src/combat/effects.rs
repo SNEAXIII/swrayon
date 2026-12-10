@@ -107,6 +107,10 @@ fn classify(name: &str) -> Class {
         | "Stun"
         | "Freeze"
         | "Sleep"
+        | "Provoke"
+        | "Silence"
+        | "Oblivion"
+        | "Unrecoverable"
         | "Cleanse"
         | "Remove inability effect"
         | "Revive" => Class::Silent,
@@ -136,9 +140,9 @@ fn scope(e: &SkillEffect) -> Scope {
 }
 
 impl Battle<'_> {
-    /// Lit les effets du skill joué par l'allié `actor`.
-    pub(super) fn plan_effects(&self, actor: usize, skill: &Skill) -> EffectPlan {
-        let who = &self.allies[actor].f;
+    /// Lit les effets du skill joué par `actor` (allié ou ennemi).
+    pub(super) fn plan_effects(&self, actor: Target, skill: &Skill) -> EffectPlan {
+        let who = &self.unit(actor).f;
         let full_hp = who.hp >= who.max_hp;
         let mut plan = EffectPlan {
             ignore_def: false,
@@ -191,6 +195,13 @@ impl Battle<'_> {
         plan
     }
 
+    fn unit(&self, t: Target) -> &super::engine::Unit {
+        match t {
+            Target::Ally(i) => &self.allies[i],
+            Target::Enemy(i) => &self.foes[i],
+        }
+    }
+
     fn unit_mut(&mut self, t: Target) -> &mut super::engine::Unit {
         match t {
             Target::Ally(i) => &mut self.allies[i],
@@ -198,36 +209,48 @@ impl Battle<'_> {
         }
     }
 
-    /// Les porteurs d'un effet : buff sur les alliés, debuff sur les ennemis.
+    /// Les porteurs d'un effet : un buff va au camp du lanceur, un debuff au camp d'en face
+    /// (ennemis pour un allié, alliés pour un ennemi).
     fn holders(
         &self,
-        actor: usize,
+        actor: Target,
         scope: Scope,
         (name, harmful): (&str, bool),
         chosen: Target,
         warnings: &mut Vec<String>,
     ) -> Vec<Target> {
         match scope {
-            Scope::Own => vec![Target::Ally(actor)],
-            Scope::Side if harmful => (0..self.foes.len())
-                .filter(|&i| self.foes[i].f.hp > 0)
-                .map(Target::Enemy)
-                .collect(),
-            Scope::Side => (0..self.allies.len())
-                .filter(|&i| self.allies[i].f.hp > 0)
-                .map(Target::Ally)
-                .collect(),
+            Scope::Own => vec![actor],
+            Scope::Side => {
+                let on_allies = matches!(actor, Target::Ally(_)) != harmful;
+                if on_allies {
+                    (0..self.allies.len())
+                        .filter(|&i| self.allies[i].f.hp > 0)
+                        .map(Target::Ally)
+                        .collect()
+                } else {
+                    (0..self.foes.len())
+                        .filter(|&i| self.foes[i].f.hp > 0)
+                        .map(Target::Enemy)
+                        .collect()
+                }
+            }
             Scope::Chosen => {
-                let right_side = matches!(
-                    (chosen, harmful),
-                    (Target::Enemy(_), true) | (Target::Ally(_), false)
+                let same_side = matches!(
+                    (actor, chosen),
+                    (Target::Ally(_), Target::Ally(_)) | (Target::Enemy(_), Target::Enemy(_))
                 );
+                let right_side = same_side != harmful;
                 let alive = match chosen {
                     Target::Ally(i) => self.allies[i].f.hp > 0,
                     Target::Enemy(i) => self.foes[i].f.hp > 0,
                 };
                 if !right_side {
-                    let side = if harmful { "an enemy" } else { "an ally" };
+                    let side = if harmful == matches!(actor, Target::Ally(_)) {
+                        "an enemy"
+                    } else {
+                        "an ally"
+                    };
                     warnings.push(format!("{name}: no valid holder (targets {side})"));
                     Vec::new()
                 } else if alive {
@@ -243,7 +266,7 @@ impl Battle<'_> {
     /// avertissements.
     pub(super) fn apply_effects(
         &mut self,
-        actor: usize,
+        actor: Target,
         chosen: Target,
         plan: EffectPlan,
     ) -> (Vec<ActiveEffect>, Vec<AtbChange>, Vec<String>) {
@@ -254,7 +277,7 @@ impl Battle<'_> {
                 Change::Lasting(kind, turns) => {
                     let label = (kind.label(), kind.harmful());
                     for holder in self.holders(actor, scope, label, chosen, &mut warnings) {
-                        let own_turn = holder == Target::Ally(actor);
+                        let own_turn = holder == actor;
                         let unit = self.unit_mut(holder);
                         let kept = match unit.effects.iter_mut().find(|h| h.kind == kind) {
                             // Pas de cumul : la durée la plus longue reste.

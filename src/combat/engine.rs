@@ -3,8 +3,8 @@
 //! tour, surplus perdu), vague par vague, avec cooldowns et séquences.
 //!
 //! Les skills alliés font leurs dégâts (`damage.rs`), posent leurs effets (`effects.rs`) et
-//! déclenchent leurs passifs (`passives.rs`). La tâche suivante se branche sur
-//! `Battle::enemy_turn` (les ennemis qui jouent).
+//! déclenchent leurs passifs (`passives.rs`). Dans une vague `one_shot = false`, les ennemis
+//! jouent aussi et tapent (`Battle::enemy_turn`) ; un allié à 0 PV arrête le run.
 
 use std::fmt;
 
@@ -45,7 +45,8 @@ pub struct Fighter {
 
 impl Fighter {
     /// Un ennemi de l'étage : ses skills viennent du cache `skills` (un id absent est ignoré),
-    /// au niveau 1 ; CR = son bonus, CD = [`ENEMY_BASE_CD`].
+    /// au niveau 1 (SWARFARM ne donne pas les niveaux de skill des monstres de donjon) ; il
+    /// critique toujours (CR 100), avec CD = [`ENEMY_BASE_CD`] + son bonus.
     pub fn from_enemy(enemy: &Enemy, position: usize, skills: &Skills) -> Self {
         Fighter {
             name: enemy.name.clone(),
@@ -56,8 +57,8 @@ impl Fighter {
             atk: enemy.atk,
             def: enemy.def,
             speed: enemy.spd,
-            crit_rate: f64::from(enemy.crit_bonus),
-            crit_dmg: ENEMY_BASE_CD,
+            crit_rate: 100.0,
+            crit_dmg: ENEMY_BASE_CD + f64::from(enemy.crit_bonus),
             skills: enemy
                 .skills
                 .iter()
@@ -100,7 +101,7 @@ pub struct TurnLog {
     /// Qui joue : un allié (indice dans l'équipe) ou un ennemi (indice dans la vague).
     pub actor: Target,
     pub actor_name: String,
-    /// Slot et nom du skill ; `None` pour un tour d'ennemi (pas encore joué).
+    /// Slot et nom du skill ; `None` pour un tour d'ennemi qui n'attaque pas.
     pub slot: Option<u8>,
     pub skill: Option<String>,
     pub target: Option<Target>,
@@ -143,6 +144,8 @@ pub enum Failure {
     Invalid(String),
     /// Plus personne ne joue (vitesse nulle, alliés morts).
     Stalled,
+    /// Un allié tombe à 0 PV sous les coups des ennemis (vague `one_shot = false`).
+    AllyDied { ally: String },
 }
 
 impl fmt::Display for Failure {
@@ -171,6 +174,7 @@ impl fmt::Display for Failure {
             Failure::NoPriority { actor } => write!(f, "no priority applies for {actor}"),
             Failure::Invalid(message) => f.write_str(message),
             Failure::Stalled => f.write_str("nobody can play"),
+            Failure::AllyDied { ally } => write!(f, "{ally} died"),
         }
     }
 }
@@ -452,7 +456,9 @@ impl Battle<'_> {
                 }
             } else {
                 let foe = actor - n;
-                self.enemy_turn(foe);
+                if let Err(f) = self.enemy_turn(foe) {
+                    return fail(f);
+                }
                 if self.wave.one_shot && !self.objective_dead() {
                     let enemy = self.foes[foe].f.name.clone();
                     return fail(Failure::Cut {
@@ -472,13 +478,15 @@ impl Battle<'_> {
         log
     }
 
-    /// Un tour d'ennemi : pas encore de skill ni de dégâts (tâche 7).
-    fn enemy_turn(&mut self, foe: usize) {
+    /// Un tour d'ennemi. Dans une vague `one_shot`, il ne tape pas (la vague est coupée juste
+    /// après). Sinon : le skill actif prêt de plus haut slot, sur l'encaisseur (ou le premier
+    /// allié vivant), ou sur tous les alliés vivants pour une AoE. Échec si un allié tombe.
+    fn enemy_turn(&mut self, foe: usize) -> Result<(), Failure> {
+        let me = Target::Enemy(foe);
         self.foes[foe].turns += 1;
-        self.end_turn(Target::Enemy(foe));
-        let log = TurnLog {
+        let mut log = TurnLog {
             tick: self.tick,
-            actor: Target::Enemy(foe),
+            actor: me,
             actor_name: self.foes[foe].f.name.clone(),
             slot: None,
             skill: None,
@@ -492,8 +500,132 @@ impl Battle<'_> {
             allies_hp: Vec::new(),
             enemies_hp: Vec::new(),
         };
+        if !self.wave.one_shot {
+            self.enemy_attack(foe, &mut log);
+        }
+        self.end_turn(me);
         let log = self.snapshot(log);
         self.turns.push(log);
+        match self.allies.iter().find(|u| !u.alive()) {
+            Some(dead) if !self.wave.one_shot => Err(Failure::AllyDied {
+                ally: dead.f.name.clone(),
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    /// Le skill de l'ennemi `foe` : plus haut slot actif (1 à 4) dont le cooldown est écoulé.
+    fn enemy_skill(&self, foe: usize) -> Option<(Skill, u8)> {
+        let unit = &self.foes[foe];
+        unit.f
+            .skills
+            .iter()
+            .filter(|(s, _)| !passives::is_passive(s) && (1..=4).contains(&s.slot))
+            .filter(|(s, _)| unit.turns >= unit.ready[s.slot as usize])
+            .max_by_key(|(s, _)| s.slot)
+            .cloned()
+    }
+
+    /// La partie « attaque » d'un tour d'ennemi : choix du skill, dégâts, effets, avertissements.
+    fn enemy_attack(&mut self, foe: usize, log: &mut TurnLog) {
+        let name = self.foes[foe].f.name.clone();
+        // Les passifs des ennemis ne sont pas joués : un avertissement par vague.
+        let passive = self
+            .foes
+            .iter()
+            .flat_map(|u| u.f.skills.iter().map(move |(s, _)| (u, s)))
+            .find(|(_, s)| passives::is_passive(s))
+            .map(|(u, _)| u.f.name.clone());
+        let note = format!("wave {}: enemy passives are not modeled", self.wave.wave);
+        if let Some(who) = passive
+            && !self.warnings.contains(&note)
+        {
+            self.warnings.push(note);
+            log.warnings
+                .push(format!("{who}'s passives are not modeled"));
+        }
+        let Some((skill, level)) = self.enemy_skill(foe) else {
+            let note = format!("{name} has no skill in the cache: it does not attack");
+            if !self.warnings.contains(&note) {
+                self.warnings.push(note);
+            }
+            log.warnings.push(format!("{name} does not attack"));
+            return;
+        };
+        let unit = &mut self.foes[foe];
+        if let Some(cd) = passives::cooldown(&skill, level) {
+            unit.ready[skill.slot as usize] = unit.turns + u32::from(cd);
+        }
+        let living: Vec<usize> = (0..self.allies.len())
+            .filter(|&i| self.allies[i].alive())
+            .collect();
+        let tank = self.plan.tank.filter(|t| living.contains(t));
+        let Some(&first) = living.first() else {
+            return;
+        };
+        let aimed = Target::Ally(tank.unwrap_or(first));
+        let hit: Vec<usize> = if skill.aoe {
+            living
+        } else {
+            vec![tank.unwrap_or(first)]
+        };
+        let plan = self.plan_effects(Target::Enemy(foe), &skill);
+        log.hits = self.enemy_strike(foe, &skill, level, &hit, plan.ignore_def);
+        let (applied, atb, warnings) = self.apply_effects(Target::Enemy(foe), aimed, plan);
+        log.slot = Some(skill.slot as u8);
+        log.skill = Some(skill.name);
+        log.target = Some(aimed);
+        log.applied = applied;
+        log.atb = atb;
+        log.warnings.extend(warnings);
+    }
+
+    /// Les dégâts du skill de l'ennemi sur chacun des alliés `targets`, DEF↓ et marque compris.
+    fn enemy_strike(
+        &mut self,
+        foe: usize,
+        skill: &Skill,
+        level: u8,
+        targets: &[usize],
+        ignore_def: bool,
+    ) -> Vec<HitLog> {
+        let name = self.foes[foe].f.name.clone();
+        let attack = match Attack::at_level(skill, level) {
+            Ok(Some(a)) => a,
+            Ok(None) => return Vec::new(),
+            Err(e) => {
+                self.warnings
+                    .push(format!("{name}'s {}: no damage ({e})", skill.name));
+                return Vec::new();
+            }
+        };
+        let striker = self.foes[foe].striker();
+        let mut hits = Vec::new();
+        for &i in targets {
+            let ally = &self.allies[i];
+            let def = if ignore_def {
+                IGNORE_DEF
+            } else {
+                ally.defense()
+            };
+            let mut s = attack.strike_enemy(&striker, &ally.f, def);
+            if ally.has(EffectKind::Brand) {
+                s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
+            }
+            let ally = &mut self.allies[i];
+            ally.f.hp = ally.f.hp.saturating_sub(s.damage);
+            hits.push(HitLog {
+                target: Target::Ally(i),
+                target_name: ally.f.name.clone(),
+                damage: s.damage,
+                crit: true,
+                crit_rate: s.crit_rate,
+                glancing: false,
+                hp_left: ally.f.hp,
+                alert: None,
+            });
+        }
+        hits
     }
 
     /// Le tour d'un allié : vérifie l'ordre, choisit skill et cible, consomme le tour.
@@ -523,9 +655,9 @@ impl Battle<'_> {
         }
         let actor_name = unit.f.name.clone();
         let foes_alive = self.foes.iter().filter(|u| u.alive()).count();
-        let plan = self.plan_effects(actor, &skill);
+        let plan = self.plan_effects(Target::Ally(actor), &skill);
         let hits = self.strike(actor, &skill, target, plan.ignore_def);
-        let (applied, atb, mut warnings) = self.apply_effects(actor, target, plan);
+        let (applied, atb, mut warnings) = self.apply_effects(Target::Ally(actor), target, plan);
         let passive = if hits.is_empty() {
             None
         } else {

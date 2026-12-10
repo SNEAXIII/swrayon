@@ -1120,3 +1120,242 @@ fn tempest_without_a_formula_falls_back_to_3_7_atk() {
     assert!(!full.is_empty() && full[0] > 0);
     assert_eq!(damage(empty), full);
 }
+
+/// Les trois skills de Kuhn et des Golems de GB12 (cache `data/skills.json`) : *Impact* (S1),
+/// *Frost Blow* (S2, AoE, cooldown 4) et le passif *Barrier*.
+fn kuhn_skills() -> Skills {
+    let formula = serde_json::json!([["ATK", "*", 1.8], ["+"], ["DEF", "*", 2.5]]);
+    let one = |id: u32, name: &str, slot: i8, passive: bool, cooltime: Option<u8>, aoe: bool| {
+        cached(serde_json::json!({
+            "com2us_id": id, "name": name, "slot": slot, "passive": passive,
+            "hits": if passive { 0 } else { 1 },
+            "multiplier_formula": if passive { "" } else { "1.8*{ATK} + 2.5*{DEF}" },
+            "multiplier_formula_raw": if passive { serde_json::json!([]) } else { formula.clone() },
+            "upgrades": [{"effect": "Damage +{0}%", "amount": 10.0}], "id": id,
+            "cooltime": cooltime, "aoe": aoe, "effects": []
+        }))
+    };
+    Skills(vec![
+        one(2401, "Impact", 1, false, None, false),
+        one(2406, "Frost Blow", 2, false, Some(4), true),
+        one(2411, "Barrier (Passive)", 3, true, None, false),
+    ])
+}
+
+/// Une équipe lente (elle joue après les ennemis de GB12) : Luna (0) et l'encaisseur (1).
+fn slow_team(tank_hp: u32) -> Vec<Fighter> {
+    let mut luna = fighter("Luna", 0, 20);
+    luna.hp = 1_000_000;
+    luna.max_hp = 1_000_000;
+    luna.def = 1_000;
+    let mut tank = fighter("Tank", 1, 20);
+    tank.hp = tank_hp;
+    tank.max_hp = tank_hp;
+    tank.def = 1_000;
+    vec![luna, tank]
+}
+
+fn boss_wave() -> (Floor, WavePlan) {
+    let floor = Dungeons::bundled()
+        .floor("Giant's Keep B12")
+        .expect("GB12")
+        .clone();
+    let mut w = wave(2, false, Some(vec![turn(0, Some(1), 1)]));
+    w.objective = vec![1];
+    (floor, w)
+}
+
+fn kuhn_turns(run: &swrayon::combat::WaveRun) -> Vec<&swrayon::combat::TurnLog> {
+    run.turns
+        .iter()
+        .filter(|t| t.actor == Target::Enemy(1))
+        .collect()
+}
+
+#[test]
+fn the_gb12_boss_hits_the_tank_by_hand_computed_damage() {
+    let (floor, w) = boss_wave();
+    let mut p = plan(vec![w], 2);
+    p.tank = Some(1);
+    let run = simulate(&p, &slow_team(1_000_000), &floor, &kuhn_skills());
+    let kuhn = kuhn_turns(&run.waves[0]);
+    // Tour 1 : Frost Blow (S2, plus haut slot prêt), AoE. (1,8 × 9 394 + 2,5 × 2 549) × 1000 /
+    // (1140 + 3,5 × 1000) × 1,028 × (1 + 0,50 + 0,15) = 8 510 sur chacun.
+    assert_eq!(kuhn[0].slot, Some(2));
+    let all: Vec<(Target, u32)> = kuhn[0].hits.iter().map(|h| (h.target, h.damage)).collect();
+    assert_eq!(all, [(Target::Ally(0), 8_510), (Target::Ally(1), 8_510)]);
+    assert!(
+        kuhn[0]
+            .hits
+            .iter()
+            .all(|h| h.crit && !h.glancing && h.alert.is_none())
+    );
+    // Tour 2 : Frost Blow en cooldown, Impact sur l'encaisseur seul, même formule.
+    assert_eq!(kuhn[1].slot, Some(1));
+    let hits: Vec<(Target, u32)> = kuhn[1].hits.iter().map(|h| (h.target, h.damage)).collect();
+    assert_eq!(hits, [(Target::Ally(1), 8_510)]);
+    // Les Golems jouent aussi (ATK 3 454, DEF 1 912) : 4 020 sur l'encaisseur.
+    let golem = run.waves[0]
+        .turns
+        .iter()
+        .find(|t| t.actor == Target::Enemy(0))
+        .expect("a Golem plays");
+    assert_eq!(golem.hits[0].damage, 4_020);
+    // Le passif Barrier n'est pas joué : un avertissement pour la vague.
+    assert!(
+        run.waves[0]
+            .warnings
+            .iter()
+            .any(|w| w.contains("passives are not modeled"))
+    );
+}
+
+#[test]
+fn without_a_tank_a_single_target_hit_goes_to_the_first_living_ally() {
+    let (floor, w) = boss_wave();
+    let run = simulate(
+        &plan(vec![w], 2),
+        &slow_team(1_000_000),
+        &floor,
+        &kuhn_skills(),
+    );
+    let kuhn = kuhn_turns(&run.waves[0]);
+    assert_eq!(kuhn[1].target, Some(Target::Ally(0)));
+    assert_eq!(kuhn[1].hits[0].target, Target::Ally(0));
+}
+
+#[test]
+fn a_fragile_tank_dies_and_the_run_stops() {
+    let (floor, mut w) = boss_wave();
+    w.sequence = Some(vec![turn(0, Some(1), 1), turn(0, Some(1), 1)]);
+    let mut p = plan(vec![w, wave(3, true, None)], 2);
+    p.tank = Some(1);
+    let run = simulate(&p, &slow_team(3_000), &floor, &kuhn_skills());
+    assert_eq!(
+        run.failure(),
+        Some(&Failure::AllyDied {
+            ally: "Tank".into()
+        })
+    );
+    assert_eq!(
+        run.failure().map(ToString::to_string).as_deref(),
+        Some("Tank died")
+    );
+    assert_eq!(run.waves.len(), 1, "the run stops at the failed wave");
+    let last = run.waves[0].turns.last().expect("turns");
+    assert_eq!(last.allies_hp[1], 0);
+}
+
+#[test]
+fn a_one_shot_wave_keeps_its_enemies_from_hitting() {
+    let (floor, mut w) = boss_wave();
+    w.one_shot = true;
+    let run = simulate(&plan(vec![w], 2), &slow_team(3_000), &floor, &kuhn_skills());
+    assert!(matches!(run.failure(), Some(Failure::Cut { .. })));
+    assert!(run.waves[0].turns.iter().all(|t| t.hits.is_empty()));
+}
+
+/// Un ennemi sans skill du cache n'attaque pas ; un skill avec DEF↓ affaiblit l'allié touché.
+#[test]
+fn a_skillless_enemy_warns_and_a_def_break_lowers_the_ally_def() {
+    let mut brute = enemy("Brute", 1_000_000, 100);
+    brute.atk = 1_000;
+    brute.skills = vec![7];
+    let mut mute = enemy("Mute", 1_000_000, 100);
+    mute.skills = vec![999];
+    let breaker = cached(serde_json::json!({
+        "com2us_id": 7, "name": "Crack", "slot": 1, "passive": false, "hits": 1,
+        "multiplier_formula": "1.0*{ATK}", "multiplier_formula_raw": [["ATK", "*", 1.0]],
+        "upgrades": [], "id": 7, "cooltime": null, "aoe": false,
+        "effects": [{"name": "Decrease DEF", "chance": 100.0, "quantity": 2.0,
+            "single_target": true, "aoe": false, "self_effect": false, "all": false,
+            "on_death": false, "note": ""}]
+    }));
+    let f = floor(vec![vec![brute, mute]]);
+    let mut p = plan(vec![wave(1, false, Some(vec![turn(0, Some(1), 0)]))], 1);
+    p.tank = Some(0);
+    let mut tank = slow_team(1_000_000).remove(0);
+    tank.name = "Tank".into();
+    let run = simulate(&p, &[tank], &f, &Skills(vec![breaker]));
+    let w = &run.waves[0];
+    let brute_hits: Vec<u32> = w
+        .turns
+        .iter()
+        .filter(|t| t.actor == Target::Enemy(0))
+        .map(|t| t.hits[0].damage)
+        .collect();
+    // ATK 1 000 × 1000 / (1140 + 3,5 × DEF) × 1,028 × 1,5 : DEF 1 000, puis DEF↓ (300).
+    assert_eq!(&brute_hits[..2], [332, 704]);
+    let first = w
+        .turns
+        .iter()
+        .find(|t| t.actor == Target::Enemy(0))
+        .expect("turn");
+    assert_eq!(first.applied[0].holder, Target::Ally(0));
+    assert_eq!(first.applied[0].kind, EffectKind::DefBreak);
+    let mute_turn = w
+        .turns
+        .iter()
+        .find(|t| t.actor == Target::Enemy(1))
+        .expect("turn");
+    assert!(mute_turn.hits.is_empty() && mute_turn.skill.is_none());
+    assert!(w.warnings.iter().any(|m| m.contains("Mute has no skill")));
+}
+
+/// Le boss de GB12 (vague 4, Ancient Giant, ATK 7 714, bonus de crit 15) : *Rockslide* (S1),
+/// *Great Earthquake* (S2, cooldown 4, cible unique) et le passif *Fend Off*.
+fn giant_skills() -> Skills {
+    let one = |id: u32, name: &str, slot: i8, passive: bool, cd: Option<u8>, raw: &str| {
+        let (formula, parsed) = match raw {
+            "5.4" => ("5.4*{ATK}", serde_json::json!([["ATK", "*", 5.4]])),
+            "8.1" => (
+                "8.1*{ATK} + 120",
+                serde_json::json!([["ATK", "*", 8.1, "+", 120]]),
+            ),
+            _ => ("8.0*{ATK}", serde_json::json!([["ATK", "*", 8.0]])),
+        };
+        cached(serde_json::json!({
+            "com2us_id": id, "name": name, "slot": slot, "passive": passive, "hits": 1,
+            "multiplier_formula": formula, "multiplier_formula_raw": parsed,
+            "upgrades": [], "id": id, "cooltime": cd, "aoe": false, "effects": []
+        }))
+    };
+    Skills(vec![
+        one(100101, "Rockslide", 1, false, None, "5.4"),
+        one(100106, "Great Earthquake", 2, false, Some(4), "8.1"),
+        one(100116, "Fend Off (Passive)", 3, true, None, "8.0"),
+    ])
+}
+
+#[test]
+fn the_gb12_wave_4_giant_opens_with_its_s2_on_the_tank_then_s1() {
+    let floor = Dungeons::bundled()
+        .floor("Giant's Keep B12")
+        .expect("GB12")
+        .clone();
+    let mut w = wave(4, false, Some(vec![turn(0, Some(1), 0)]));
+    w.objective = vec![0];
+    let mut p = plan(vec![w], 2);
+    p.tank = Some(1);
+    let run = simulate(&p, &slow_team(1_000_000), &floor, &giant_skills());
+    let giant: Vec<&swrayon::combat::TurnLog> = run.waves[0]
+        .turns
+        .iter()
+        .filter(|t| t.actor == Target::Enemy(0))
+        .collect();
+    // (8,1 × 7 714 + 120) × 1000 / (1140 + 3,5 × 1000) × 1,028 × (1 + (50 + 15) / 100).
+    let s2: f64 = (8.1 * 7_714.0 + 120.0) * 1000.0 / (1140.0 + 3.5 * 1000.0) * 1.028 * 1.65;
+    let s1: f64 = 5.4 * 7_714.0 * 1000.0 / (1140.0 + 3.5 * 1000.0) * 1.028 * 1.65;
+    assert_eq!(giant[0].slot, Some(2));
+    assert_eq!(giant[0].target, Some(Target::Ally(1)));
+    assert_eq!(giant[0].hits.len(), 1);
+    assert_eq!(giant[0].hits[0].damage, s2.floor() as u32);
+    assert_eq!(giant[1].slot, Some(1));
+    assert_eq!(giant[1].hits[0].damage, s1.floor() as u32);
+    assert!(
+        run.waves[0]
+            .warnings
+            .iter()
+            .any(|m| m.contains("passives are not modeled"))
+    );
+}
