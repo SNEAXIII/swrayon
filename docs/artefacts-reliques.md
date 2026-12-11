@@ -16,14 +16,14 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | Sujet | Choix |
 |---|---|
 | Artefacts | ★ **optimisés** comme les runes : la recherche choisit les 2 artefacts de chaque monstre. La [piste](piste-artefacts.md) écartée en V1 est reprise ([ADR 0001](adr/0001-artefacts-dans-la-recherche.md)) |
-| Build | ★ 6 runes + 2 artefacts. Provenance, donneurs et coût de retrait couvrent les artefacts |
+| Build | ★ 6 runes + 2 artefacts + 1 relique. Provenance, donneurs et coût de retrait couvrent les artefacts |
 | Pool | ★ les 830 artefacts du compte, équipés et libres, aux mêmes règles que les runes : un monstre exclu garde ses artefacts, `garder` et `negliger` aussi |
-| Contenu | ★ PvE. Les équipements RTA (`world_arena_artifact_equip_list`) restent hors pool : seul le tick change en RTA |
+| Contenu | ★ les effets d'artefacts et de reliques jouent pareil dans tous les modes, RTA comprise ; seul le gain de barre par tick change en RTA (1,5 %, voir [tours](tours.md)), donc seul le speed tune est touché |
 | Slots | ★ slot 1 = artefact de l'élément du monstre ; slot 2 = artefact de son archétype SWARFARM, ajouté au cache `bestiary`. Les 6 artefacts à `unit_style` 98 sont écartés tant qu'on ne sait pas ce que c'est |
 | Score | ★ un effet compte s'il se traduit en stat déjà utilisée : main fixe → fiche (minimums de fiche compris) ; CD du skill choisi, dégâts en plus, dégâts infligés à l'élément de la cible → `DMG`. Les autres effets (vol de vie, soin, précision…) ne comptent qu'avec un **poids nommé** dans le TOML, en rolls d'artefact (1 = roll max SWARFARM) |
 | Recherche | ★ les 2 artefacts entrent dans la même recherche que les runes, comme deux slots de plus. Avant la recherche, on ne garde par monstre que les artefacts non dominés sur les effets qui comptent pour lui. Sans SPD ni CR, ils ne touchent pas au speed tune |
 | Coût de retrait | ★ 0 mana pour un artefact, tant que ce n'est pas vérifié en jeu |
-| Reliques | ★ choisies aussi : pour chaque monstre, la meilleure des reliques du compte, si une relique peut être gravée sur plusieurs monstres à la fois ; sinon, traitées comme un 3e slot à porteur unique |
+| Reliques | ★ choisies aussi : pour chaque monstre, la meilleure des reliques du compte. Une relique s'applique à 100 monstres à la fois (note des développeurs) : son choix ne prive personne et ne coûte rien à la recherche |
 
 ### Calculs
 
@@ -171,7 +171,6 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
 
 | Point | Comment | Ce qui en dépend |
 |---|---|---|
-| Une relique se grave sur plusieurs monstres | graver la relique de Teshar sur un 2e monstre | relique choisie par monstre ou slot à porteur unique |
 | Tranche entière, main en % de la base | fiche et description de la relique de Teshar, avec et sans elle | formule de la relique |
 | Montées additives dans le crit | un coup critique de Teshar contre une cible connue, comparé à `DMG` | alignement sur swcalc, seuils `DMG` actuels |
 | Coût de retrait d'un artefact | retirer un artefact | coût de retrait |
@@ -181,6 +180,18 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
 - Relique : plafond ; contenus où elle compte ; ordre des `type` 3–7, 10, 11, 13, 15.
 - Artefacts : courbe des CD selon les PV de l'ennemi (222, 223), supposée linéaire ; dégâts en
   plus par coup ou par skill ; `unit_style` 98.
+
+## Presets de deck (sortis le 2026-04-30)
+
+Un preset enregistre un deck par contenu, avec les runes et les artefacts de chaque monstre. Les
+mêmes runes et artefacts peuvent servir dans plusieurs presets à la fois, et un preset garde les
+siens même si le monstre change ensuite d'équipement : « vous pourrez continuer à utiliser en
+combat les runes et artéfacts enregistrés dans le preset ». De 3 à 25 slots selon le contenu.
+
+Contenus (note du 2026-04-08, avant la sortie) : Cairos (Temple du chaos, donjons), Rift,
+Passage des dimensions, Subjugation ; en défense : Arène, Arène interserveur, Combats
+d'occupation (qui perdent leur ancienne gestion de runes séparée). Non dits : raids, RTA, reliques
+dans les presets, coût en mana au chargement.
 
 ## Sources
 
@@ -197,3 +208,8 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
   version du 2023-12-04, retirée du dépôt le 2024-12-04 : main à chaque niveau, plage d'un roll
   par effet, efficacité, effets retirés aux patchs 6.2.0 et 8.0.0.
 - `data/skills.json` (cache SWARFARM) : variables des formules, relevé le 2026-12-11.
+- [Note des développeurs du 12e anniversaire](https://www.summonerswar.com/fr/skyarena/news/list/6514),
+  2026-04-08 : presets de deck, relique « appliquée simultanément à un maximum de 100 monstres ».
+- [Inven Global, 2026-04-29](https://www.invenglobal.com/articles/21467/com2us-launches-deck-preset-update-to-celebrate-12th-anniversary-of-summoners-war)
+  et [RPG Gamers, 2026-04-30](https://rpggamers.com/news/deck-preset-now-available-in-summoners-war) :
+  sortie des presets, même équipement dans plusieurs presets, 3 à 25 slots.

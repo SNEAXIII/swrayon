@@ -14,7 +14,7 @@ Le fichier JSON produit par SW Exporter (SWEX) : monstres, runes, artefacts, bon
 _Avoid_: dump, save
 
 **Build**:
-Les 6 runes et les 2 artefacts affectés à un monstre par l'outil.
+Les 6 runes, les 2 artefacts et la relique affectés à un monstre par l'outil.
 _Avoid_: set (réservé aux sets de runes), équipement
 
 **Artefact**:
