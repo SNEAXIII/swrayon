@@ -5,6 +5,10 @@
 > Statut : **décidé** le 2026-11-26. Trois stats dérivées par monstre : dégâts moyens d'un skill
 > (`DMG`), `EHP` et `EHP_D`. Chacune prend un minimum et un poids dans le score. La cible
 > est déclarée par équipe.
+>
+> **Rouvert le 2026-12-12** ([artefacts et reliques](artefacts-reliques.md)) : défense
+> `1000 / (1142 + 3,572 × DEF)` et montées de skill additives dans le crit, d'après swcalc, à
+> valider sur un coup réel ; subs d'artefact et reliques comptés dans `DMG`.
 
 Critère : un minimum de dégâts doit pouvoir écarter un build, y compris pour un skill qui ne tape
 pas sur l'ATK : Luna S3 et Shamann S2 tapent sur les PV max de la cible, d'autres skills tapent sur

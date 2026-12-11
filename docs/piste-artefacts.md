@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-**Statut : écartée pour la V1.** Les artefacts équipés comptent dans les stats, mais on ne les
+**Statut : reprise le 2026-12-11**, voir [artefacts et reliques](artefacts-reliques.md). Écartée pour la V1 : on ne les
 déplace pas.
 
 - Ce que ça aurait été : 2 slots par monstre (élément, type), une main stat HP/ATK/DEF imposée et
