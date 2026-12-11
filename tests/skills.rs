@@ -1,4 +1,4 @@
-use swrayon::skills::{Formula, Skills, Vars};
+use swrayon::skills::{Formula, Skill, Skills, Vars};
 
 /// Skills copiés de `/api/v2/skills/`, au format de l'API (`multiplier_formula_raw` en texte).
 fn mini() -> Skills {
@@ -89,8 +89,8 @@ fn refuses_fixed_power_and_passive() {
 #[test]
 fn refuses_unknown_and_non_monotone() {
     let parse = |raw: &str| Formula::parse(&serde_json::from_str::<Vec<_>>(raw).unwrap());
-    let err = parse(r#"[["ATK", "*", 2], ["+"], ["ATTACK_CUR_HP", "*", 0.1]]"#).unwrap_err();
-    assert!(err.contains("ATTACK_CUR_HP"), "{err}");
+    let err = parse(r#"[["ATK", "*", 2], ["+"], ["DIE_RATE", "*", 0.1]]"#).unwrap_err();
+    assert!(err.contains("DIE_RATE"), "{err}");
     let err = parse(r#"[["ATK", "*", 4], ["-"], ["DEF", "*", 1]]"#).unwrap_err();
     assert!(err.contains("monotone"), "{err}");
     let err = parse(r#"[["TARGET_TOT_HP", "/", "ATTACK_TOT_HP"]]"#).unwrap_err();
@@ -136,4 +136,88 @@ fn log_concave_formulas() {
         r#"[["ATK", "*", 1], ["*"], ["ATTACK_SPEED", "*", 1], ["+"], ["ATTACK_TOT_HP", "*", 1]]"#,
     );
     assert!(!mixed.is_log_concave());
+}
+
+/// Luna S3 au format de l'API (effets imbriqués, `null` et `chance` à 0).
+const API_SKILL: &str = r#"{
+  "id": 863, "com2us_id": 5515, "name": "Dark Force", "slot": 3, "passive": false, "hits": 1,
+  "multiplier_formula": "7.2*{ATK}",
+  "multiplier_formula_raw": "[[\"ATK\", \"*\", 7.2]]",
+  "cooltime": 4, "aoe": false,
+  "effects": [
+    {"effect": {"id": 33, "name": "Decrease ATB"}, "aoe": false, "single_target": true,
+     "self_effect": false, "chance": 100, "on_crit": false, "on_death": false, "random": false,
+     "quantity": 50, "all": false, "note": ""},
+    {"effect": {"id": 17, "name": "Increase ATB"}, "aoe": false, "single_target": false,
+     "self_effect": true, "chance": 0, "on_death": false, "quantity": null, "all": false,
+     "note": "If at full HP"}
+  ],
+  "upgrades": [
+    {"effect": "Damage +{0}%", "amount": 10},
+    {"effect": "Damage +{0}%", "amount": 10},
+    {"effect": "Cooltime Turn -{0}", "amount": 1}
+  ]
+}"#;
+
+#[test]
+fn api_skill_with_effects() {
+    let s: Skill = serde_json::from_str(API_SKILL).unwrap();
+    assert_eq!((s.id, s.cooltime, s.aoe), (863, Some(4), false));
+    assert_eq!(s.cooltime_at_max(), Some(3));
+    assert_eq!(s.effects.len(), 2);
+    assert_eq!(s.effects[0].name, "Decrease ATB");
+    assert_eq!(s.effects[0].chance, Some(100.0));
+    assert_eq!(s.effects[0].quantity, Some(50.0));
+    assert!(s.effects[0].single_target);
+    assert!(s.effects[1].self_effect);
+    assert_eq!(s.effects[1].note.as_deref(), Some("If at full HP"));
+    // Le cache écrit les effets à plat et se relit à l'identique.
+    let back: Skill = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(back, s);
+    assert!(Skills(vec![s]).has_effects());
+}
+
+#[test]
+fn old_skill_without_new_fields() {
+    let skills = mini();
+    let s = skills.get(LUNA_S3).unwrap();
+    assert_eq!((s.id, s.cooltime, s.aoe), (0, None, false));
+    assert!(s.effects.is_empty());
+    assert_eq!(s.cooltime_at_max(), None);
+    assert!(!skills.has_effects());
+}
+
+#[test]
+fn teshar_s2_uses_target_hp_rate() {
+    let terms: Vec<Vec<serde_json::Value>> =
+        serde_json::from_str(r#"[["ATK","*",1.0],["*"],["TARGET_CUR_HP_RATE","*",4.0,"+",5.0]]"#)
+            .unwrap();
+    let f = Formula::parse(&terms).unwrap();
+    assert!(f.uses_combat_vars());
+    let vars = |rate| Vars {
+        atk: 1000.0,
+        target_cur_hp_rate: rate,
+        ..Vars::default()
+    };
+    close(f.eval(&vars(1.0)), 9000.0);
+    close(f.eval(&vars(0.0)), 5000.0);
+}
+
+#[test]
+fn optimizer_refuses_combat_formula() {
+    let mut s: Skill = serde_json::from_str(API_SKILL).unwrap();
+    s.multiplier_formula_raw =
+        serde_json::from_str(r#"[["ATK","*",1.0],["*"],["TARGET_CUR_HP_RATE","*",4.0,"+",5.0]]"#)
+            .unwrap();
+    let m = swrayon::export::Monster {
+        unit_id: 1,
+        master_id: 1,
+        level: 40,
+        stars: 6,
+        element: 1,
+        base: [0.0; 8],
+        skills: vec![],
+    };
+    let err = swrayon::derived::DamageSkill::new(&s, &m).unwrap_err();
+    assert!(err.contains("current HP"), "{err}");
 }

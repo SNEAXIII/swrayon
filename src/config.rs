@@ -337,6 +337,29 @@ pub struct TeamEntry {
     /// Tous les membres jouent après le boss du donjon : vitesse de combat au plus SPD du boss − 1.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub after_boss: bool,
+    /// L'encaisseur du simulateur de combat : un membre de l'équipe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tank: Option<String>,
+    /// Listes de priorités du simulateur, par membre : `["S3 if !def_break", "S2", "S1"]`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub script: BTreeMap<String, Vec<String>>,
+    /// Séquences de tours par vague (`[[team.wave]]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wave: Vec<WaveEntry>,
+}
+
+/// Une `[[team.wave]]` du TOML : la séquence de tours d'une vague du simulateur de combat.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WaveEntry {
+    /// Numéro de la vague, à partir de 1.
+    pub wave: usize,
+    /// La vague doit tomber en un tour (vrai par défaut).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub one_shot: bool,
+    /// Tours : `Prilea S3 -> Kuhn`, ou `Teshar -> Kuhn` (liste de priorités du membre).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<String>,
 }
 
 /// Cible des dégâts d'une équipe. Sa SPD (`TARGET_SPEED`) reste celle du boss du donjon, ou 0.
@@ -941,7 +964,7 @@ pub fn default_damage_slot(m: &Monster, skills: &Skills) -> Option<u8> {
     m.skills
         .iter()
         .filter_map(|&(id, _)| skills.get(id))
-        .filter(|s| !s.passive && s.formula().is_ok())
+        .filter(|s| !s.passive && s.formula().is_ok_and(|f| !f.uses_combat_vars()))
         .filter_map(|s| u8::try_from(s.slot).ok())
         .max()
 }
@@ -1142,8 +1165,14 @@ pub fn element_name(id: u8) -> &'static str {
 /// Un monstre d'élément `attacker` (id de l'export) a l'avantage sur un ennemi d'élément `enemy`
 /// (nom SWARFARM) : Feu > Vent > Eau > Feu, Lumière et Ténèbres l'un sur l'autre.
 fn has_advantage(attacker: u8, enemy: &str) -> bool {
+    element_beats(element_name(attacker), enemy)
+}
+
+/// `attacker` a l'avantage d'élément sur `defender` (noms SWARFARM) : Feu > Vent > Eau > Feu,
+/// Lumière et Ténèbres l'un sur l'autre ; Pure et les noms inconnus sont neutres.
+pub fn element_beats(attacker: &str, defender: &str) -> bool {
     matches!(
-        (element_name(attacker), enemy),
+        (attacker, defender),
         ("Fire", "Wind")
             | ("Wind", "Water")
             | ("Water", "Fire")

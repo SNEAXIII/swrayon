@@ -78,6 +78,7 @@ impl App {
             Outcome::Bestiary(Ok((b, s))) => {
                 self.bestiary = Some(b);
                 self.skills = Some(s);
+                self.combat.invalidate();
             }
             Outcome::Computed(Err(e)) | Outcome::Bestiary(Err(e)) => self.error = Some(e),
         }

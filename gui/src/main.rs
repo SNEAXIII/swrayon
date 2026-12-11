@@ -1,3 +1,4 @@
+mod combat;
 mod files;
 mod icons;
 mod jobs;
@@ -42,6 +43,7 @@ enum Tab {
     Monsters,
     Teams,
     Result,
+    Combat,
     Runes,
 }
 
@@ -74,6 +76,8 @@ pub struct App {
     selected: Option<usize>,
     /// L'onglet Runes : seuil, filtres et verdicts de cohérence.
     runes: runes::RunesTab,
+    /// L'onglet Combat : équipe, source des runes et dernier run.
+    combat: combat::CombatTab,
 }
 
 impl eframe::App for App {
@@ -85,6 +89,7 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Monsters, "Monsters");
                 ui.selectable_value(&mut self.tab, Tab::Teams, "Teams");
                 ui.selectable_value(&mut self.tab, Tab::Result, "Result");
+                ui.selectable_value(&mut self.tab, Tab::Combat, "Combat");
                 ui.selectable_value(&mut self.tab, Tab::Runes, "Runes");
             });
         });
@@ -92,6 +97,7 @@ impl eframe::App for App {
             Tab::Monsters => monsters::ui(ui, self),
             Tab::Teams => teams::ui(ui, self),
             Tab::Result => result::ui(ui, self),
+            Tab::Combat => combat::ui(ui, self),
             Tab::Runes => runes::ui(ui, self),
         });
     }

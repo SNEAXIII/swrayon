@@ -13,6 +13,9 @@ pub const URL: &str = "https://swarfarm.com/api/v2/monsters/";
 /// Nom et élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
 pub type Names = HashMap<u32, (String, String)>;
 
+/// Les skills de chaque monstre par clé SWARFARM, en clés SWARFARM de skill (`Skill::id`).
+pub type MonsterSkills = HashMap<u32, Vec<u32>>;
+
 /// Lead tel que donné par SWARFARM (`stat` vaut par exemple `"Attack Speed"`, `area`
 /// `General`, `Dungeon`, `Arena`, `Guild` ou `Element`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -46,6 +49,8 @@ pub struct Bestiary(pub Vec<Entry>);
 #[derive(Deserialize)]
 struct ApiEntry {
     id: u32,
+    #[serde(default)]
+    skills: Vec<u32>,
     #[serde(flatten)]
     entry: Entry,
 }
@@ -56,14 +61,20 @@ impl Bestiary {
     }
 
     /// Parcourt toutes les pages de l'API SWARFARM (le lead y est déjà détaillé). Renvoie aussi
-    /// le nom et l'élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
-    pub fn download() -> Result<(Self, Names), String> {
+    /// le nom, l'élément et les skills de chaque monstre par clé SWARFARM, pour les ennemis des
+    /// donjons.
+    pub fn download() -> Result<(Self, Names, MonsterSkills), String> {
         let api: Vec<ApiEntry> = fetch_all(URL)?;
         let names = api
             .iter()
             .map(|a| (a.id, (a.entry.name.clone(), a.entry.element.clone())))
             .collect();
-        Ok((Self(api.into_iter().map(|a| a.entry).collect()), names))
+        let skills = api.iter().map(|a| (a.id, a.skills.clone())).collect();
+        Ok((
+            Self(api.into_iter().map(|a| a.entry).collect()),
+            names,
+            skills,
+        ))
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), String> {

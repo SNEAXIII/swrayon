@@ -12,7 +12,7 @@ pub const DUNGEONS_URL: &str = "https://swarfarm.com/api/v2/dungeons/";
 pub const LEVELS_URL: &str = "https://swarfarm.com/api/v2/levels/";
 
 /// Un ennemi d'une vague : nom, PV, DEF, SPD et RES (en %).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Enemy {
     pub name: String,
     pub hp: u32,
@@ -22,6 +22,15 @@ pub struct Enemy {
     /// « Fire », « Water »… ; vide dans un cache d'avant les éléments.
     #[serde(default)]
     pub element: String,
+    /// ATK de l'ennemi ; 0 dans un cache d'avant le simulateur de combat.
+    #[serde(default)]
+    pub atk: u32,
+    /// Bonus de taux de critique de l'ennemi, en %.
+    #[serde(default)]
+    pub crit_bonus: i32,
+    /// Ids com2us de ses skills, dans l'ordre de SWARFARM.
+    #[serde(default)]
+    pub skills: Vec<u32>,
 }
 
 /// Un étage, nommé `<nom SWARFARM> B<étage>`, par exemple `Giant's Keep B12`.
@@ -107,6 +116,8 @@ struct ApiEnemy {
     defense: Option<u32>,
     speed: Option<u32>,
     resist: Option<u32>,
+    attack: Option<u32>,
+    crit_bonus: Option<i32>,
 }
 
 impl Dungeons {
@@ -123,8 +134,14 @@ impl Dungeons {
     }
 
     /// Les étages des donjons de Cairos ayant des vagues. `names` donne le nom et l'élément des
-    /// monstres par clé SWARFARM (voir [`crate::bestiary::Bestiary::download`]).
-    pub fn download(names: &crate::bestiary::Names) -> Result<Self, String> {
+    /// monstres par clé SWARFARM, `monster_skills` leurs skills (clés SWARFARM, voir
+    /// [`crate::bestiary::Bestiary::download`]) que `skills` traduit en ids com2us.
+    pub fn download(
+        names: &crate::bestiary::Names,
+        monster_skills: &crate::bestiary::MonsterSkills,
+        skills: &crate::skills::Skills,
+    ) -> Result<Self, String> {
+        let com2us: HashMap<u32, u32> = skills.0.iter().map(|s| (s.id, s.com2us_id)).collect();
         let dungeons: HashMap<u32, String> = fetch_all::<ApiDungeon>(DUNGEONS_URL)?
             .into_iter()
             // SWARFARM a 4 donjons « UNKNOWN DUNGEON » aux étages homonymes.
@@ -157,6 +174,14 @@ impl Dungeons {
                                 def: e.defense.unwrap_or(0),
                                 spd: e.speed.unwrap_or(0),
                                 res: e.resist.unwrap_or(0),
+                                atk: e.attack.unwrap_or(0),
+                                crit_bonus: e.crit_bonus.unwrap_or(0),
+                                skills: monster_skills
+                                    .get(&e.monster)
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|k| com2us.get(k).copied())
+                                    .collect(),
                             })
                             .collect()
                     })

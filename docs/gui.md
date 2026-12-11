@@ -25,8 +25,8 @@ natif (pas de navigateur), rapide à écrire pour un outil à formulaires et tab
   écrit à côté du TOML.
 - La GUI rouvre le **dernier export et le dernier TOML** (persistance d'eframe).
 - **Disposition** : une barre du haut (export, TOML, mode, seuil, exclusions, Enregistrer,
-  Calculer, Mettre à jour le bestiaire) et trois onglets : Monstres (liste + éditeur), Équipes,
-  Résultat.
+  Calculer, Mettre à jour le bestiaire) et quatre onglets : Monstres (liste + éditeur), Équipes,
+  Résultat, Combat (frise par vague, PV en barres, bascule export/build ; [fiche](simulateur-combat.md)).
 - **Priorité** : l'ordre de la liste, réglé par ▲/▼ ; l'enregistrement renumérote de 1 à N.
 - **Édition d'un monstre** : combinaisons de sets en listes déroulantes (+/−), main stats des
   slots 2/4/6 en cases à cocher, grille min / max / poids sur les 8 stats (vide = pas de

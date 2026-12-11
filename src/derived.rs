@@ -50,6 +50,10 @@ impl DamageSkill {
             .iter()
             .find(|(id, _)| *id == skill.com2us_id)
             .map_or(1, |&(_, level)| level);
+        let formula = skill.formula()?;
+        if formula.uses_combat_vars() {
+            return Err("unsupported formula: current HP variable (combat only)".into());
+        }
         Ok(DamageSkill {
             name: format!(
                 "S{} {} lv {level}/{}",
@@ -57,7 +61,7 @@ impl DamageSkill {
                 skill.name,
                 skill.max_level()
             ),
-            formula: skill.formula()?,
+            formula,
             bonus: skill.damage_bonus(skill.max_level()),
             hits: skill.hits(),
         })
@@ -146,6 +150,7 @@ impl DerivedCriteria {
                 target_hp: self.target_hp,
                 target_def: self.target_def,
                 target_spd: self.target_spd,
+                ..Vars::default()
             };
             let cd = (sheet[Sheet::Cd] + self.cd_points) / 100.0;
             // ponytail: CR de fiche seul (ni lead ni avantage d'élément), comme cap_crit sans donjon.

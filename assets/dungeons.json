@@ -9,7 +9,12 @@
      "def": 1316,
      "spd": 109,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1317,
+     "crit_bonus": 30,
+     "skills": [
+      120009
+     ]
     },
     {
      "name": "Golem",
@@ -17,7 +22,14 @@
      "def": 1981,
      "spd": 118,
      "res": 60,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1585,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Golem",
@@ -25,7 +37,14 @@
      "def": 1981,
      "spd": 118,
      "res": 60,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1585,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -33,7 +52,12 @@
      "def": 1316,
      "spd": 109,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1317,
+     "crit_bonus": 30,
+     "skills": [
+      120009
+     ]
     }
    ],
    [
@@ -43,7 +67,14 @@
      "def": 1981,
      "spd": 169,
      "res": 70,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1986,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Grego",
@@ -51,7 +82,14 @@
      "def": 1684,
      "spd": 164,
      "res": 70,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 3900,
+     "crit_bonus": 15,
+     "skills": [
+      7505,
+      7510,
+      7515
+     ]
     },
     {
      "name": "Golem",
@@ -59,7 +97,14 @@
      "def": 1981,
      "spd": 169,
      "res": 70,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1986,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     }
    ],
    [
@@ -69,7 +114,12 @@
      "def": 1320,
      "spd": 109,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1326,
+     "crit_bonus": 30,
+     "skills": [
+      120009
+     ]
     },
     {
      "name": "Golem",
@@ -77,7 +127,14 @@
      "def": 1981,
      "spd": 118,
      "res": 60,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1584,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Golem",
@@ -85,7 +142,14 @@
      "def": 1981,
      "spd": 118,
      "res": 60,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1584,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Golem",
@@ -93,7 +157,14 @@
      "def": 1981,
      "spd": 118,
      "res": 60,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1584,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -101,7 +172,12 @@
      "def": 1320,
      "spd": 109,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1326,
+     "crit_bonus": 30,
+     "skills": [
+      120009
+     ]
     }
    ],
    [
@@ -111,7 +187,14 @@
      "def": 1449,
      "spd": 109,
      "res": 69,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 7267,
+     "crit_bonus": 15,
+     "skills": [
+      101305,
+      101310,
+      101312
+     ]
     }
    ]
   ]
@@ -126,7 +209,12 @@
      "def": 857,
      "spd": 108,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1261,
+     "crit_bonus": 30,
+     "skills": [
+      120003
+     ]
     },
     {
      "name": "Golem",
@@ -134,7 +222,14 @@
      "def": 1590,
      "spd": 119,
      "res": 60,
-     "element": "Water"
+     "element": "Water",
+     "atk": 2660,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -142,7 +237,14 @@
      "def": 1590,
      "spd": 119,
      "res": 60,
-     "element": "Water"
+     "element": "Water",
+     "atk": 2660,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -150,7 +252,12 @@
      "def": 857,
      "spd": 108,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1261,
+     "crit_bonus": 30,
+     "skills": [
+      120003
+     ]
     }
    ],
    [
@@ -160,7 +267,14 @@
      "def": 1912,
      "spd": 169,
      "res": 70,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3454,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Kuhn",
@@ -168,7 +282,14 @@
      "def": 2549,
      "spd": 164,
      "res": 69,
-     "element": "Water"
+     "element": "Water",
+     "atk": 9394,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -176,7 +297,14 @@
      "def": 1912,
      "spd": 169,
      "res": 70,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3454,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     }
    ],
    [
@@ -186,7 +314,12 @@
      "def": 864,
      "spd": 108,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1258,
+     "crit_bonus": 30,
+     "skills": [
+      120003
+     ]
     },
     {
      "name": "Golem",
@@ -194,7 +327,14 @@
      "def": 1599,
      "spd": 119,
      "res": 58,
-     "element": "Water"
+     "element": "Water",
+     "atk": 2666,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -202,7 +342,14 @@
      "def": 1599,
      "spd": 119,
      "res": 58,
-     "element": "Water"
+     "element": "Water",
+     "atk": 2666,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -210,7 +357,14 @@
      "def": 1599,
      "spd": 119,
      "res": 58,
-     "element": "Water"
+     "element": "Water",
+     "atk": 2666,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -218,7 +372,12 @@
      "def": 864,
      "spd": 108,
      "res": 60,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1258,
+     "crit_bonus": 30,
+     "skills": [
+      120003
+     ]
     }
    ],
    [
@@ -228,7 +387,14 @@
      "def": 2208,
      "spd": 90,
      "res": 69,
-     "element": "Water"
+     "element": "Water",
+     "atk": 7714,
+     "crit_bonus": 15,
+     "skills": [
+      100101,
+      100106,
+      100116
+     ]
     },
     {
      "name": "Tower",
@@ -236,7 +402,12 @@
      "def": 1743,
      "spd": 90,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2098,
+     "crit_bonus": 15,
+     "skills": [
+      110008
+     ]
     },
     {
      "name": "Tower",
@@ -244,7 +415,12 @@
      "def": 1743,
      "spd": 121,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2098,
+     "crit_bonus": 15,
+     "skills": [
+      110006
+     ]
     }
    ]
   ]
@@ -259,7 +435,12 @@
      "def": 1576,
      "spd": 109,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120002
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -267,7 +448,12 @@
      "def": 1722,
      "spd": 118,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -275,7 +461,12 @@
      "def": 1722,
      "spd": 118,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     },
     {
      "name": "Small Crystal",
@@ -283,7 +474,12 @@
      "def": 1576,
      "spd": 109,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120002
+     ]
     }
    ],
    [
@@ -293,7 +489,12 @@
      "def": 2076,
      "spd": 169,
      "res": 80,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 3009,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     },
     {
      "name": "Zaiross",
@@ -301,7 +502,14 @@
      "def": 3045,
      "spd": 163,
      "res": 79,
-     "element": "Fire"
+     "element": "Fire",
+     "atk": 5633,
+     "crit_bonus": 15,
+     "skills": [
+      2902,
+      2907,
+      2912
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -309,7 +517,12 @@
      "def": 2076,
      "spd": 169,
      "res": 80,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 3009,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     }
    ],
    [
@@ -319,7 +532,12 @@
      "def": 1590,
      "spd": 109,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120002
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -327,7 +545,12 @@
      "def": 1737,
      "spd": 118,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -335,7 +558,12 @@
      "def": 1737,
      "spd": 118,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -343,7 +571,12 @@
      "def": 1737,
      "spd": 118,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120001
+     ]
     },
     {
      "name": "Small Crystal",
@@ -351,7 +584,12 @@
      "def": 1590,
      "spd": 109,
      "res": 70,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2315,
+     "crit_bonus": 0,
+     "skills": [
+      120002
+     ]
     }
    ],
    [
@@ -361,7 +599,14 @@
      "def": 3605,
      "spd": 163,
      "res": 80,
-     "element": "Fire"
+     "element": "Fire",
+     "atk": 7911,
+     "crit_bonus": 15,
+     "skills": [
+      100202,
+      100207,
+      100215
+     ]
     },
     {
      "name": "Tower",
@@ -369,7 +614,12 @@
      "def": 1434,
      "spd": 163,
      "res": 79,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1882,
+     "crit_bonus": 15,
+     "skills": [
+      110012
+     ]
     },
     {
      "name": "Tower",
@@ -377,7 +627,12 @@
      "def": 1434,
      "spd": 121,
      "res": 79,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2329,
+     "crit_bonus": 15,
+     "skills": [
+      110015
+     ]
     }
    ]
   ]
@@ -392,7 +647,12 @@
      "def": 1307,
      "spd": 140,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1665,
+     "crit_bonus": 15,
+     "skills": [
+      110102
+     ]
     },
     {
      "name": "Small Crystal",
@@ -400,7 +660,12 @@
      "def": 1426,
      "spd": 135,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1673,
+     "crit_bonus": 15,
+     "skills": [
+      110101
+     ]
     },
     {
      "name": "Small Crystal",
@@ -408,7 +673,12 @@
      "def": 1426,
      "spd": 135,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1673,
+     "crit_bonus": 15,
+     "skills": [
+      110101
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -416,7 +686,12 @@
      "def": 1307,
      "spd": 140,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1665,
+     "crit_bonus": 15,
+     "skills": [
+      110102
+     ]
     }
    ],
    [
@@ -426,7 +701,12 @@
      "def": 1714,
      "spd": 143,
      "res": 40,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2175,
+     "crit_bonus": 15,
+     "skills": [
+      110103
+     ]
     },
     {
      "name": "Ancient Intercessor",
@@ -434,7 +714,13 @@
      "def": 2147,
      "spd": 145,
      "res": 39,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 4075,
+     "crit_bonus": 15,
+     "skills": [
+      103701,
+      103702
+     ]
     },
     {
      "name": "Tower",
@@ -442,7 +728,12 @@
      "def": 1714,
      "spd": 100,
      "res": 40,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2175,
+     "crit_bonus": 15,
+     "skills": [
+      110104
+     ]
     }
    ],
    [
@@ -452,7 +743,12 @@
      "def": 1309,
      "spd": 140,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1673,
+     "crit_bonus": 15,
+     "skills": [
+      110102
+     ]
     },
     {
      "name": "Small Crystal",
@@ -460,7 +756,12 @@
      "def": 1425,
      "spd": 135,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1670,
+     "crit_bonus": 15,
+     "skills": [
+      110101
+     ]
     },
     {
      "name": "Small Crystal",
@@ -468,7 +769,12 @@
      "def": 1425,
      "spd": 135,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1670,
+     "crit_bonus": 15,
+     "skills": [
+      110101
+     ]
     },
     {
      "name": "Small Crystal",
@@ -476,7 +782,12 @@
      "def": 1425,
      "spd": 135,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1670,
+     "crit_bonus": 15,
+     "skills": [
+      110101
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -484,7 +795,12 @@
      "def": 1309,
      "spd": 140,
      "res": 34,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 1673,
+     "crit_bonus": 15,
+     "skills": [
+      110102
+     ]
     }
    ],
    [
@@ -494,7 +810,12 @@
      "def": 1714,
      "spd": 143,
      "res": 40,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2175,
+     "crit_bonus": 15,
+     "skills": [
+      110103
+     ]
     },
     {
      "name": "Ancient Tormentor",
@@ -502,7 +823,15 @@
      "def": 2529,
      "spd": 150,
      "res": 39,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 4865,
+     "crit_bonus": 15,
+     "skills": [
+      103703,
+      103704,
+      103705,
+      103706
+     ]
     },
     {
      "name": "Tower",
@@ -510,7 +839,12 @@
      "def": 1714,
      "spd": 100,
      "res": 40,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2175,
+     "crit_bonus": 15,
+     "skills": [
+      110104
+     ]
     }
    ]
   ]
@@ -525,7 +859,12 @@
      "def": 1250,
      "spd": 155,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1851,
+     "crit_bonus": 15,
+     "skills": [
+      110202
+     ]
     },
     {
      "name": "Small Crystal",
@@ -533,7 +872,12 @@
      "def": 1402,
      "spd": 160,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1855,
+     "crit_bonus": 15,
+     "skills": [
+      110201
+     ]
     },
     {
      "name": "Small Crystal",
@@ -541,7 +885,12 @@
      "def": 1402,
      "spd": 160,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1855,
+     "crit_bonus": 15,
+     "skills": [
+      110201
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -549,7 +898,12 @@
      "def": 1250,
      "spd": 155,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1851,
+     "crit_bonus": 15,
+     "skills": [
+      110202
+     ]
     }
    ],
    [
@@ -559,7 +913,12 @@
      "def": 1648,
      "spd": 162,
      "res": 30,
-     "element": "Light"
+     "element": "Light",
+     "atk": 2416,
+     "crit_bonus": 15,
+     "skills": [
+      110203
+     ]
     },
     {
      "name": "Ancient Intercessor",
@@ -567,7 +926,13 @@
      "def": 1874,
      "spd": 170,
      "res": 54,
-     "element": "Light"
+     "element": "Light",
+     "atk": 4075,
+     "crit_bonus": 15,
+     "skills": [
+      103801,
+      103802
+     ]
     },
     {
      "name": "Tower",
@@ -575,7 +940,12 @@
      "def": 1648,
      "spd": 164,
      "res": 30,
-     "element": "Light"
+     "element": "Light",
+     "atk": 2416,
+     "crit_bonus": 15,
+     "skills": [
+      110204
+     ]
     }
    ],
    [
@@ -585,7 +955,12 @@
      "def": 1252,
      "spd": 155,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1852,
+     "crit_bonus": 15,
+     "skills": [
+      110202
+     ]
     },
     {
      "name": "Small Crystal",
@@ -593,7 +968,12 @@
      "def": 1400,
      "spd": 160,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1857,
+     "crit_bonus": 15,
+     "skills": [
+      110201
+     ]
     },
     {
      "name": "Small Crystal",
@@ -601,7 +981,12 @@
      "def": 1400,
      "spd": 160,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1857,
+     "crit_bonus": 15,
+     "skills": [
+      110201
+     ]
     },
     {
      "name": "Small Crystal",
@@ -609,7 +994,12 @@
      "def": 1400,
      "spd": 160,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1857,
+     "crit_bonus": 15,
+     "skills": [
+      110201
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -617,7 +1007,12 @@
      "def": 1252,
      "spd": 155,
      "res": 49,
-     "element": "Light"
+     "element": "Light",
+     "atk": 1852,
+     "crit_bonus": 15,
+     "skills": [
+      110202
+     ]
     }
    ],
    [
@@ -627,7 +1022,12 @@
      "def": 1648,
      "spd": 162,
      "res": 30,
-     "element": "Light"
+     "element": "Light",
+     "atk": 2416,
+     "crit_bonus": 15,
+     "skills": [
+      110203
+     ]
     },
     {
      "name": "Ancient Punisher",
@@ -635,7 +1035,15 @@
      "def": 2338,
      "spd": 175,
      "res": 39,
-     "element": "Light"
+     "element": "Light",
+     "atk": 4695,
+     "crit_bonus": 15,
+     "skills": [
+      103803,
+      103804,
+      103805,
+      103806
+     ]
     },
     {
      "name": "Tower",
@@ -643,7 +1051,12 @@
      "def": 1648,
      "spd": 164,
      "res": 30,
-     "element": "Light"
+     "element": "Light",
+     "atk": 2416,
+     "crit_bonus": 15,
+     "skills": [
+      110204
+     ]
     }
    ]
   ]
@@ -658,7 +1071,12 @@
      "def": 726,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1526,
+     "crit_bonus": 30,
+     "skills": [
+      120103
+     ]
     },
     {
      "name": "Golem",
@@ -666,7 +1084,14 @@
      "def": 1224,
      "spd": 119,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3219,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -674,7 +1099,14 @@
      "def": 1224,
      "spd": 119,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3219,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -682,7 +1114,12 @@
      "def": 726,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1526,
+     "crit_bonus": 30,
+     "skills": [
+      120103
+     ]
     }
    ],
    [
@@ -692,7 +1129,14 @@
      "def": 1619,
      "spd": 169,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 4179,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Kuhn",
@@ -700,7 +1144,14 @@
      "def": 2159,
      "spd": 164,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 11366,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -708,7 +1159,14 @@
      "def": 1619,
      "spd": 169,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 4179,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     }
    ],
    [
@@ -718,7 +1176,12 @@
      "def": 732,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1522,
+     "crit_bonus": 30,
+     "skills": [
+      120103
+     ]
     },
     {
      "name": "Golem",
@@ -726,7 +1189,14 @@
      "def": 1231,
      "spd": 119,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3226,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -734,7 +1204,14 @@
      "def": 1231,
      "spd": 119,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3226,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Golem",
@@ -742,7 +1219,14 @@
      "def": 1231,
      "spd": 119,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 3226,
+     "crit_bonus": 15,
+     "skills": [
+      2401,
+      2406,
+      2411
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -750,7 +1234,12 @@
      "def": 732,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1522,
+     "crit_bonus": 30,
+     "skills": [
+      120103
+     ]
     }
    ],
    [
@@ -760,7 +1249,14 @@
      "def": 1870,
      "spd": 90,
      "res": 50,
-     "element": "Water"
+     "element": "Water",
+     "atk": 7328,
+     "crit_bonus": 15,
+     "skills": [
+      100117,
+      100118,
+      100119
+     ]
     },
     {
      "name": "Tower",
@@ -768,7 +1264,12 @@
      "def": 2109,
      "spd": 90,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2413,
+     "crit_bonus": 15,
+     "skills": [
+      110301
+     ]
     },
     {
      "name": "Tower",
@@ -776,7 +1277,12 @@
      "def": 2109,
      "spd": 121,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2413,
+     "crit_bonus": 15,
+     "skills": [
+      110302
+     ]
     }
    ]
   ]
@@ -791,7 +1297,12 @@
      "def": 1214,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120102
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -799,7 +1310,12 @@
      "def": 1326,
      "spd": 118,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -807,7 +1323,12 @@
      "def": 1326,
      "spd": 118,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     },
     {
      "name": "Small Crystal",
@@ -815,7 +1336,12 @@
      "def": 1214,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120102
+     ]
     }
    ],
    [
@@ -825,7 +1351,12 @@
      "def": 1599,
      "spd": 169,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 3310,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     },
     {
      "name": "Zaiross",
@@ -833,7 +1364,14 @@
      "def": 2345,
      "spd": 163,
      "res": 30,
-     "element": "Fire"
+     "element": "Fire",
+     "atk": 6196,
+     "crit_bonus": 15,
+     "skills": [
+      2902,
+      2907,
+      2912
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -841,7 +1379,12 @@
      "def": 1599,
      "spd": 169,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 3310,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     }
    ],
    [
@@ -851,7 +1394,12 @@
      "def": 1224,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120102
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -859,7 +1407,12 @@
      "def": 1337,
      "spd": 118,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -867,7 +1420,12 @@
      "def": 1337,
      "spd": 118,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     },
     {
      "name": "Medium Crystal",
@@ -875,7 +1433,12 @@
      "def": 1337,
      "spd": 118,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120101
+     ]
     },
     {
      "name": "Small Crystal",
@@ -883,7 +1446,12 @@
      "def": 1224,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2547,
+     "crit_bonus": 0,
+     "skills": [
+      120102
+     ]
     }
    ],
    [
@@ -893,7 +1461,14 @@
      "def": 2776,
      "spd": 163,
      "res": 80,
-     "element": "Fire"
+     "element": "Fire",
+     "atk": 8702,
+     "crit_bonus": 15,
+     "skills": [
+      100216,
+      100217,
+      100218
+     ]
     },
     {
      "name": "Tower",
@@ -901,7 +1476,12 @@
      "def": 1577,
      "spd": 163,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2070,
+     "crit_bonus": 15,
+     "skills": [
+      110303
+     ]
     },
     {
      "name": "Tower",
@@ -909,7 +1489,12 @@
      "def": 1577,
      "spd": 121,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2562,
+     "crit_bonus": 15,
+     "skills": [
+      110304
+     ]
     }
    ]
   ]
@@ -924,7 +1509,12 @@
      "def": 857,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1450,
+     "crit_bonus": 30,
+     "skills": [
+      120011
+     ]
     },
     {
      "name": "Golem",
@@ -932,7 +1522,13 @@
      "def": 1590,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2660,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Golem",
@@ -940,7 +1536,13 @@
      "def": 1590,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2660,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Small Crystal",
@@ -948,7 +1550,12 @@
      "def": 857,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1450,
+     "crit_bonus": 30,
+     "skills": [
+      120011
+     ]
     }
    ],
    [
@@ -958,7 +1565,13 @@
      "def": 1912,
      "spd": 169,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 3454,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Moria",
@@ -966,7 +1579,14 @@
      "def": 2549,
      "spd": 164,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 5500,
+     "crit_bonus": 15,
+     "skills": [
+      3103,
+      3108,
+      3113
+     ]
     },
     {
      "name": "Golem",
@@ -974,7 +1594,13 @@
      "def": 1912,
      "spd": 169,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 3454,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     }
    ],
    [
@@ -984,7 +1610,12 @@
      "def": 864,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1450,
+     "crit_bonus": 30,
+     "skills": [
+      120011
+     ]
     },
     {
      "name": "Golem",
@@ -992,7 +1623,13 @@
      "def": 1599,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2666,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Golem",
@@ -1000,7 +1637,13 @@
      "def": 1599,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2666,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Golem",
@@ -1008,7 +1651,13 @@
      "def": 1599,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2666,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Small Crystal",
@@ -1016,7 +1665,12 @@
      "def": 864,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1450,
+     "crit_bonus": 30,
+     "skills": [
+      120011
+     ]
     }
    ],
    [
@@ -1026,7 +1680,15 @@
      "def": 1980,
      "spd": 150,
      "res": 15,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 4970,
+     "crit_bonus": 15,
+     "skills": [
+      103901,
+      103902,
+      103903,
+      103904
+     ]
     },
     {
      "name": "Tower",
@@ -1034,7 +1696,12 @@
      "def": 1700,
      "spd": 177,
      "res": 15,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1950,
+     "crit_bonus": 15,
+     "skills": [
+      110019
+     ]
     },
     {
      "name": "Tower",
@@ -1042,7 +1709,12 @@
      "def": 1700,
      "spd": 98,
      "res": 15,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1950,
+     "crit_bonus": 15,
+     "skills": [
+      110020
+     ]
     }
    ]
   ]
@@ -1057,7 +1729,12 @@
      "def": 1448,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1564,
+     "crit_bonus": 30,
+     "skills": [
+      120104
+     ]
     },
     {
      "name": "Golem",
@@ -1065,7 +1742,14 @@
      "def": 2179,
      "spd": 118,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1882,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Golem",
@@ -1073,7 +1757,14 @@
      "def": 2179,
      "spd": 118,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1882,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "가드_보라(중)_심연층",
@@ -1081,7 +1772,12 @@
      "def": 1448,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1564,
+     "crit_bonus": 30,
+     "skills": [
+      120104
+     ]
     }
    ],
    [
@@ -1091,7 +1787,14 @@
      "def": 2179,
      "spd": 169,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 2358,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Grego",
@@ -1099,7 +1802,14 @@
      "def": 1684,
      "spd": 164,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 3961,
+     "crit_bonus": 15,
+     "skills": [
+      7505,
+      7510,
+      7515
+     ]
     },
     {
      "name": "Golem",
@@ -1107,7 +1817,14 @@
      "def": 2179,
      "spd": 169,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 2358,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     }
    ],
    [
@@ -1117,7 +1834,12 @@
      "def": 1452,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1575,
+     "crit_bonus": 30,
+     "skills": [
+      120104
+     ]
     },
     {
      "name": "Golem",
@@ -1125,7 +1847,14 @@
      "def": 2179,
      "spd": 118,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1881,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Golem",
@@ -1133,7 +1862,14 @@
      "def": 2179,
      "spd": 118,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1881,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "Golem",
@@ -1141,7 +1877,14 @@
      "def": 2179,
      "spd": 118,
      "res": 30,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 1881,
+     "crit_bonus": 15,
+     "skills": [
+      2405,
+      2410,
+      2415
+     ]
     },
     {
      "name": "가드_보라(중)_심연층",
@@ -1149,7 +1892,12 @@
      "def": 1452,
      "spd": 109,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1575,
+     "crit_bonus": 30,
+     "skills": [
+      120104
+     ]
     }
    ],
    [
@@ -1159,7 +1907,14 @@
      "def": 1328,
      "spd": 109,
      "res": 50,
-     "element": "Dark"
+     "element": "Dark",
+     "atk": 6904,
+     "crit_bonus": 15,
+     "skills": [
+      101313,
+      101314,
+      101315
+     ]
     }
    ]
   ]
@@ -1174,7 +1929,12 @@
      "def": 857,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1523,
+     "crit_bonus": 30,
+     "skills": [
+      120105
+     ]
     },
     {
      "name": "Golem",
@@ -1182,7 +1942,13 @@
      "def": 1590,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2793,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Golem",
@@ -1190,7 +1956,13 @@
      "def": 1590,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2793,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "가드_정령(중)_심연층",
@@ -1198,7 +1970,12 @@
      "def": 857,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1523,
+     "crit_bonus": 30,
+     "skills": [
+      120105
+     ]
     }
    ],
    [
@@ -1208,7 +1985,13 @@
      "def": 1912,
      "spd": 169,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 3627,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Moria",
@@ -1216,7 +1999,14 @@
      "def": 2549,
      "spd": 164,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 5775,
+     "crit_bonus": 15,
+     "skills": [
+      3103,
+      3108,
+      3113
+     ]
     },
     {
      "name": "Golem",
@@ -1224,7 +2014,13 @@
      "def": 1912,
      "spd": 169,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 3627,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     }
    ],
    [
@@ -1234,7 +2030,12 @@
      "def": 864,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1523,
+     "crit_bonus": 30,
+     "skills": [
+      120105
+     ]
     },
     {
      "name": "Golem",
@@ -1242,7 +2043,13 @@
      "def": 1599,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2799,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Golem",
@@ -1250,7 +2057,13 @@
      "def": 1599,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2799,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "Golem",
@@ -1258,7 +2071,13 @@
      "def": 1599,
      "spd": 119,
      "res": 50,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 2799,
+     "crit_bonus": 15,
+     "skills": [
+      2403,
+      2408
+     ]
     },
     {
      "name": "가드_정령(중)_심연층",
@@ -1266,7 +2085,12 @@
      "def": 864,
      "spd": 108,
      "res": 50,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 1523,
+     "crit_bonus": 30,
+     "skills": [
+      120105
+     ]
     }
    ],
    [
@@ -1276,7 +2100,15 @@
      "def": 1980,
      "spd": 150,
      "res": 15,
-     "element": "Wind"
+     "element": "Wind",
+     "atk": 5219,
+     "crit_bonus": 35,
+     "skills": [
+      104501,
+      104502,
+      104503,
+      104504
+     ]
     },
     {
      "name": "타워(정령) - 1_심연층",
@@ -1284,7 +2116,12 @@
      "def": 1700,
      "spd": 177,
      "res": 15,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2048,
+     "crit_bonus": 5,
+     "skills": [
+      110021
+     ]
     },
     {
      "name": "타워(정령) - 2_심연층",
@@ -1292,7 +2129,12 @@
      "def": 1700,
      "spd": 98,
      "res": 15,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 2048,
+     "crit_bonus": 5,
+     "skills": [
+      110020
+     ]
     }
    ]
   ]
@@ -1307,7 +2149,10 @@
      "def": 2670,
      "spd": 192,
      "res": 30,
-     "element": "Pure"
+     "element": "Pure",
+     "atk": 0,
+     "crit_bonus": 0,
+     "skills": []
     }
    ]
   ]
