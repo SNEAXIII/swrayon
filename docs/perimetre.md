@@ -9,7 +9,7 @@ pas (plusieurs monstres d'un coup, speed tune) sans refaire en moins bien ce qu'
 |---|---|---|
 | Entrée | ★ export SWEX JSON, chargé à la main | — |
 | Runes | ★ optimisées, main stat projetée en +15 ; seuil d'amélioration du pool réglable (+12 par défaut) | projection des procs des subs < +12 |
-| Artefacts | ignorés : leurs stats ne comptent pas ([piste](piste-artefacts.md)) | optimisation |
+| Artefacts | ignorés : leurs stats ne comptent pas | optimisés avec les runes, reliques ([fiche](artefacts-reliques.md)) |
 | Pool | ★ tout le compte sauf les monstres exclus | — |
 | Runes RTA / Siege | ★ séparées en jeu, donc ignorées (voir caveat) | build RTA dédié |
 | Critères | ★ minimums durs, sets imposés, main stats slots 2/4/6, score pondéré | E.HP et dégâts d'un skill en minimum et en poids ([fiche](ehp-degats.md)) |

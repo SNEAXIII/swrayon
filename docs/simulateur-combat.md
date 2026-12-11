@@ -10,7 +10,7 @@
 
 - passifs de boss (seuls *Tempest* de Teshar et un repli à la main existent), passifs ennemis ;
 - soins, boucliers, contrôles (stun, gel, sommeil), retraits de barre d'attaque (`Decrease ATB`) ;
-- artefacts et reliques ;
+- artefacts et reliques : décidés, pas encore codés ([fiche](artefacts-reliques.md)) ;
 - skills ennemis au niveau 1 (SWARFARM ne donne pas leur niveau) ;
 - notes SWARFARM hors liste blanche : l'effet est signalé, pas appliqué ;
 - chances d'effet, RES, tirage de variance (voir [dette technique](dette-technique.md)).
@@ -40,7 +40,7 @@ l'export et les buffs des skills joués.
 | Affichage | ★ une **frise par vague** : une carte par tour (icône, skill, cible), les effets en pastilles, les PV des alliés et des ennemis en barres après chaque tour. Les vagues qui passent sont pliées (verdict) et se déplient ; le run **s'arrête à la première vague ratée**, dépliée jusqu'à l'échec, car les skills et les cooldowns des vagues suivantes en dépendent |
 | Effets joués | ★ les buffs et debuffs simples et prévisibles, des deux côtés : DEF↓, ATK↑, ignore DEF, marque, hausse de barre d'attaque. Ils viennent des effets SWARFARM, et une petite table codée à la main couvre les passifs (Teshar *Tempest*, Luna « si PV pleins »). Un effet inconnu est signalé sur la carte, jamais ignoré en silence. Les **notes** SWARFARM d'un effet suivent une liste blanche, au pire cas : position du coup, « Guaranteed… », « After attacking » s'appliquent ; « If at full HP » et « Elemental Advantage » (contre la cible) s'évaluent ; toute autre note signale l'effet et ne l'applique pas. Les debuffs d'un skill se posent à la fin du skill, comme au dernier coup |
 | Chances | ★ tes effets passent à 100 %, sans RES ni chance |
-| Hors V1 | boucliers, soins, retraits de barre d'attaque, contrôles (stun, gel, sommeil : ignorés des deux côtés), effets d'artefacts, reliques |
+| Hors V1 | boucliers, soins, retraits de barre d'attaque, contrôles (stun, gel, sommeil : ignorés des deux côtés). Les effets d'artefacts, les reliques et le sélecteur de PV du lanceur entreront ensuite ([fiche](artefacts-reliques.md), décidé le 2026-12-12) |
 | Vitesse | ★ pas d'option à part : le simulateur réutilise le moteur de ticks du speed tune (`turns.rs`), **vague par vague**, face aux vrais ennemis de la vague. Toute l'équipe doit avoir joué, boosts compris, avant le premier tour ennemi ; sinon le cut s'affiche en rouge sur la frise, à son tour. L'optimiseur garde sa référence à l'échelle du donjon (169 / 164 / 90 en GB12), plus stricte |
 | Entre vagues | ★ PV, cooldowns et buffs restants passent à la vague suivante ; **changer de salle avance chaque cooldown d'un tour** (passif compris) ; la barre d'attaque repart de 0 |
 | Périmètre V1 | ★ un moteur générique pour tous les donjons de `dungeons.json`, validé d'abord sur la team GB12 Teshar (Prilea, Teshar, Teon ou Konamiya, Luna, Homunculus) |

@@ -14,9 +14,23 @@ Le fichier JSON produit par SW Exporter (SWEX) : monstres, runes, artefacts, bon
 _Avoid_: dump, save
 
 **Build**:
-Les 6 runes affectées à un monstre par l'outil. Les artefacts équipés comptent dans ses stats
-mais n'en font pas partie.
+Les 6 runes et les 2 artefacts affectés à un monstre par l'outil.
 _Avoid_: set (réservé aux sets de runes), équipement
+
+**Artefact**:
+Un objet à 2 slots par monstre (un d'élément, un d'archétype) : une main fixe PV, ATK ou DEF et
+4 effets nommés (CD d'un skill, dégâts en plus, dégâts infligés à un élément…).
+_Avoid_: arté, relique
+
+**Relique**:
+Un objet gravé sur un monstre : une main en % (ATK, DEF ou PV) et une propriété unique, un bonus
+par tranche d'une stat lue au début du combat.
+_Avoid_: artefact, gravure
+
+**Dégâts en plus**:
+Les dégâts d'artefact égaux à x % d'une stat du lanceur, ajoutés au coup sans crit, défense ni
+bonus de dégâts.
+_Avoid_: dégâts additionnels, fixed damage
 
 **Critères**:
 Ce qu'un monstre exige et préfère : minimums durs, sets imposés, stats principales imposées,
@@ -126,3 +140,8 @@ _Avoid_: combo
 **Encaisseur**:
 Le monstre d'une équipe qui reçoit tous les coups ennemis à cible unique dans la simulation.
 _Avoid_: tank (rôle de jeu, pas forcément le même)
+
+**PV bas**:
+L'état du lanceur choisi avant un skill dans une séquence de vague : 30 % de ses PV par défaut,
+contre « PV pleins ». Les PV de la cible viennent de la simulation, jamais du sélecteur.
+_Avoid_: low HP, PV restants

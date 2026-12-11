@@ -6,7 +6,8 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 ## Choix actuels
 
 - Entrée : export SWEX JSON. Seules les runes sont optimisées (projetées en +15) ; les artefacts
-  équipés comptent dans les stats.
+  sont ignorés depuis le 2026-12-03. À venir : artefacts optimisés avec les runes, reliques et
+  leurs effets dans `DMG` et le simulateur ([fiche](docs/artefacts-reliques.md)).
 - Pool : tout le compte sauf les monstres exclus, à partir de +12 (réglable) ; les runes RTA sont
   ignorées.
 - Critères par monstre : minimums, sets, main stats, score pondéré en rolls, priorité. Un
@@ -51,6 +52,8 @@ Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `c
 - [Cohérence de runes et gemmes](docs/coherence-runes.md)
 - [Simulateur de combat](docs/simulateur-combat.md)
 - [Dette technique](docs/dette-technique.md)
-- [Piste : optimiser les artefacts](docs/piste-artefacts.md)
+- [Artefacts et reliques](docs/artefacts-reliques.md)
+- [Piste : optimiser les artefacts](docs/piste-artefacts.md) (reprise)
+- [ADR](docs/adr/) : les décisions difficiles à défaire
 - [Piste : le simulateur fixe les minimums](docs/piste-simu-optimiseur.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet

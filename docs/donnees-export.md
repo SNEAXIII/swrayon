@@ -9,13 +9,15 @@ Relevé sur un vrai export SWEX le 2026-11-25. Le fichier est rangé dans `data/
 | `unit_list[]` | 133 monstres : stats de base (`con`×15 = PV, `atk`, `def`, `spd`…), `runes[]`, `artifacts[]` | ★ monstres et runes équipées |
 | `runes[]` | 1 783 runes libres | ★ pool |
 | `unit_list[].runes[]` | 374 runes équipées (`occupied_type` 1) | ★ pool, sauf exclusions |
-| `unit_list[].artifacts[]` | artefacts équipés : `pri_effect`, `sec_effects` | ignorée |
+| `unit_list[].artifacts[]` | 121 artefacts équipés : `pri_effect`, `sec_effects` | ignorée ; à venir : pool ([fiche](artefacts-reliques.md)) |
+| `artifacts[]` | 709 artefacts libres, tous légendaires +15 | ignorée ; à venir : pool |
+| `unit_list[].relics[]` | la relique gravée sur le monstre (3 monstres) | ignorée ; à venir |
 | `world_arena_rune_equip_list` | 141 runes RTA sur 30 monstres | ignorée |
 | `world_arena_artifact_equip_list` | artefacts RTA | ignorée |
 | `guildsiege_defense_deck_*` | vide sur ce compte | ignorée |
 | `wizard_skill_list` | 20 compétences d'invocateur, toutes niveau 20 | à préciser |
 | `deco_list` | 14 décorations avec `master_id` et `level` (tours) | à vérifier : encore actives ? |
-| `relics[]` | 3 reliques, portées par aucun monstre | ignorée |
+| `relics[]` | 10 reliques (relevé du 2026-12-11), dont 3 gravées | ignorée ; à venir |
 | `rune_lock_list` | 661 verrous en jeu (`lock_type` 1/3/4) | ignorée |
 | `rune_craft_item_list` | 823 meules et gemmes | ignorée en V1 |
 | `session_key` | **jeton de session du compte** | jamais lu, jamais commité |

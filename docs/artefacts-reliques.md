@@ -1,0 +1,199 @@
+# Artefacts et reliques dans les calculs
+
+[← README](../README.md)
+
+> Statut : **décidé** le 2026-12-12. Rien n'est codé ; la suite passe par `flow:feature`.
+> Trois points restent à vérifier en jeu (voir plus bas) avant de coder ce qui en dépend.
+
+Objectif : optimiser les artefacts avec les runes, compter les reliques, et faire entrer leurs
+effets dans les stats, les stats dérivées (`DMG`, `EHP`, `EHP_D`) et les séquences de vague du
+simulateur, pour que les seuils de one-shot collent au jeu.
+
+## Décidé
+
+### Optimisation
+
+| Sujet | Choix |
+|---|---|
+| Artefacts | ★ **optimisés** comme les runes : la recherche choisit les 2 artefacts de chaque monstre. La [piste](piste-artefacts.md) écartée en V1 est reprise ([ADR 0001](adr/0001-artefacts-dans-la-recherche.md)) |
+| Build | ★ 6 runes + 2 artefacts. Provenance, donneurs et coût de retrait couvrent les artefacts |
+| Pool | ★ les 830 artefacts du compte, équipés et libres, aux mêmes règles que les runes : un monstre exclu garde ses artefacts, `garder` et `negliger` aussi |
+| Contenu | ★ PvE. Les équipements RTA (`world_arena_artifact_equip_list`) restent hors pool : seul le tick change en RTA |
+| Slots | ★ slot 1 = artefact de l'élément du monstre ; slot 2 = artefact de son archétype SWARFARM, ajouté au cache `bestiary`. Les 6 artefacts à `unit_style` 98 sont écartés tant qu'on ne sait pas ce que c'est |
+| Score | ★ un effet compte s'il se traduit en stat déjà utilisée : main fixe → fiche (minimums de fiche compris) ; CD du skill choisi, dégâts en plus, dégâts infligés à l'élément de la cible → `DMG`. Les autres effets (vol de vie, soin, précision…) ne comptent qu'avec un **poids nommé** dans le TOML, en rolls d'artefact (1 = roll max SWARFARM) |
+| Recherche | ★ les 2 artefacts entrent dans la même recherche que les runes, comme deux slots de plus. Avant la recherche, on ne garde par monstre que les artefacts non dominés sur les effets qui comptent pour lui. Sans SPD ni CR, ils ne touchent pas au speed tune |
+| Coût de retrait | ★ 0 mana pour un artefact, tant que ce n'est pas vérifié en jeu |
+| Reliques | ★ choisies aussi : pour chaque monstre, la meilleure des reliques du compte, si une relique peut être gravée sur plusieurs monstres à la fois ; sinon, traitées comme un 3e slot à porteur unique |
+
+### Calculs
+
+| Sujet | Choix |
+|---|---|
+| `DMG` | ★ CD du skill choisi (400–403, 410), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222 au max, 223 à zéro contre une cible pleine), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
+| `EHP`, `EHP_D` | ★ sans les réductions d'artefact (CD reçus, dégâts reçus d'un élément) : ni élément ni crit ennemi dans l'EHP |
+| Relique, propriété unique | ★ `floor(stat / X) × b` ; pente `b / X` pour le poids `DMG`, déjà linéarisé |
+| Relique, stat lue | ★ stat de combat sans buffs (fiche + tours + guilde + lead), lue au début du combat |
+| Relique, main | ★ ATK, DEF ou PV en % de la base, ajouté aux % des runes |
+| Formule des dégâts | ★ alignée sur swcalc : défense `1000 / (1142 + 3,572 × DEF)`, montées de skill **additives** dans le crit (`1 + CD + montées`), DMG% en un seul terme additif, dégâts en plus hors crit, défense et DMG%. Environ −15 % sur `DMG` pour un nuker à 200 % de CD : à valider sur un coup réel avant de toucher aux seuils |
+
+### Simulateur et séquences
+
+| Sujet | Choix |
+|---|---|
+| Effets joués | ★ rouvre « hors V1 » de la [fiche du simulateur](simulateur-combat.md). Entrent : les effets de `DMG` ci-dessus, la CD de première attaque (411 : l'AoE du S3 de Teshar sur les cibles secondaires), l'effet du buff ATK (204, 226), les CD reçus et les dégâts reçus d'un élément sur les coups ennemis, les reliques Conquest et Resolute. Restent dehors : le buff SPD (206), les PV perdus, le vol de vie, la résurrection, les soins |
+| PV de la cible | ★ ceux de la simulation : pleins au premier coup, puis les barres baissent. Ils servent aux skills sur les PV restants de la cible (38 skills) et aux CD 222 et 223 |
+| PV du lanceur | ★ un **sélecteur PV pleins / PV bas** avant chaque skill de la séquence ; « bas » = 30 %, réglable. Il sert aux skills sur les PV restants du lanceur (19 skills) |
+| Optimiseur | ★ lanceur et cible à PV pleins, sauf `hp = "low"` dans le `[[monster]]` |
+
+## Où on en est
+
+- **Code** : les artefacts sont ignorés depuis le commit `26a413e` (2026-12-03) : ni lus dans
+  l'export, ni comptés. Le README dit encore le contraire. Les reliques n'ont jamais été lues.
+- **Simulateur** : livré le 2026-12-10 (`src/combat/`), sans artefacts ni reliques
+  ([fiche](simulateur-combat.md)). Ses dégâts (`src/combat/damage.rs`) reprennent la défense
+  `1140 + 3,5` et les montées multiplicatives de `derived.rs` : l'alignement sur swcalc touche les
+  deux. Il évalue déjà la note « If at full HP » ; le sélecteur de PV du lanceur s'y ajoute.
+
+## Ce que contient l'export (relevé le 2026-12-11)
+
+| Clé | Contenu |
+|---|---|
+| `unit_list[].artifacts[]` | 121 artefacts équipés : `type` (1 élément, 2 archétype), `attribute`, `unit_style`, `rank`, `level`, `pri_effect` `[id, valeur, …]`, `sec_effects` `[[id, valeur, montées, …], …]` |
+| `artifacts[]` | 709 artefacts libres |
+| `unit_list[].relics[]` | la relique gravée sur le monstre : 3 monstres sur 133 (Teshar, Astar, Baleygr) |
+| `relics[]` | 10 reliques : `type` (1 à 16), `upgrade_curr`, `durability`, `pri_effect` `[id, %]`, `sec_effect` `[type, seuil X, % par X]` |
+
+## Artefacts : effets
+
+Table des id d'après SWEX (`app/mapping.js`). Main stat : 100 PV, 101 ATK, 102 DEF, en valeur fixe.
+
+| Famille | Id | Effets |
+|---|---|---|
+| Dégâts du skill | 400–403, 410, 411 | CD +x % sur S1, S2, S3, S4, S3/S4, première attaque |
+| Crit conditionnel | 222, 223, 224 | CD jusqu'à +x % selon les PV de l'ennemi (hauts, bas) ; CD des skills à cible unique à ton tour |
+| Dégâts additionnels | 218–221 | dégâts en plus égaux à x % des PV, de l'ATK, de la DEF, de la SPD |
+| Élément | 300–304, 305–309 | dégâts infligés à un élément +x % ; dégâts reçus d'un élément −x % |
+| Défense | 213, 214 | dégâts reçus sous contrôle −x % ; CD reçus −x % |
+| Buffs | 204–207, 226 | effet des buffs ATK, DEF, SPD, CR, ATK/DEF +x % |
+| PV perdus | 200–202 | ATK, DEF, SPD en hausse selon les PV perdus |
+| Autres | 203, 208–212, 215–217, 225, 404–409 | contre-attaque, attaque à plusieurs, bombe, renvoi, écrasement, vol de vie, résurrection, soin et précision par skill |
+
+## Artefacts : règles et valeurs
+
+- **Slots** : 2 par monstre. Slot 1 (`type` 1) : artefact d'élément, de l'élément du monstre
+  (63 sur 63 dans l'export). Slot 2 (`type` 2) : artefact d'archétype (`unit_style` 1 attaque,
+  2 défense, 3 PV, 4 support), de l'archétype du monstre ; le cache `bestiary.json` ne garde
+  pas encore l'archétype SWARFARM.
+- **Pool** : les 830 artefacts du compte (121 équipés, 709 libres) sont tous légendaires, +15,
+  avec 4 subs : aucune projection à faire.
+- **Main à +15** (SWARFARM) : PV +1 500, ATK +100, DEF +100, en valeur fixe.
+- **Subs** : 4 subs, et 4 montées réparties aux paliers +3, +6, +9, +12 ; une montée ajoute un
+  roll de la même plage. `sec_effects` = `[id, valeur, montées reçues, conversions, …]`.
+
+Plage d'un roll (SWARFARM, `bestiary/models/artifacts.py`) :
+
+| Effet | Roll | Effet | Roll |
+|---|---|---|---|
+| CD S1, S2, S3/S4, première attaque | 4–6 % | Dégâts en plus, % des PV | 0,2–0,3 % |
+| CD cible unique à ton tour (224) | 2–4 % | Dégâts en plus, % de l'ATK, de la DEF | 2–4 % |
+| CD selon PV ennemi hauts (222) | 4–6 % | Dégâts en plus, % de la SPD | 25–40 % |
+| CD selon PV ennemi bas (223) | 8–12 % | Dégâts infligés à un élément | 3–5 % |
+| Effet du buff ATK/DEF (226) | 3–5 % | Dégâts reçus d'un élément | 4–6 % |
+| Effet du buff SPD (206) | 4–6 % | CD reçus | 2–4 % |
+| Vol de vie | 5–8 % | Bombe, contre-attaque et attaque à plusieurs | 2–4 % |
+
+Retirés au patch 8.0.0 mais encore portés par de vieux artefacts : ATK/DEF/SPD selon les PV
+perdus (200–202, 9–14 %), PV et barre à la résurrection (216, 217), CD S3 et S4 séparés (402, 403).
+
+Efficacité SWARFARM d'un artefact : `Σ valeur / roll max ÷ 8`.
+
+## Multiplicateurs des skills
+
+Les formules SWARFARM (`multiplier_formula_raw`) sont déjà évaluées par `skills.rs`. Sur 5 416
+skills :
+
+| Variable | Skills | Exemple | Géré |
+|---|---|---|---|
+| ATK | la plupart | `ATK × 4,1 + 0,1 × PV max cible` (Element Explosion) | ✓ |
+| `ATTACK_TOT_HP` (PV max du lanceur) | 410 | `PV × 1,0` (Shadow Defense) | ✓ |
+| `ATTACK_SPEED` | 159 | `ATK × (SPD + 140) / 50` (Ambush) | ✓ |
+| `TARGET_TOT_HP` | 96 | Luna S3, Shamann S2 | ✓ |
+| `TARGET_CUR_HP_RATE` (PV restants de la cible) | 38 | `ATK × (8,8 − 3,3 × PV %)` (Chow Down) | ✗ |
+| `ATTACK_CUR_HP_RATE` (PV restants du lanceur) | 19 | `ATK × (3,5 × PV % + 4)` (Crushing Armor) | ✗ |
+| `TARGET_SPEED` | 5 | `(SPD + 80) / SPD cible × 1,8 × ATK` (Silver Light) | ✓ |
+| `ATTACK_LOSS_HP`, `ATTACK_WIZARD_LIFE_RATE`, `LIFE_SHARE` | 8 | PV perdus, PV du compte, partage | ✗ |
+
+Les buffs (swcalc) : ATK ×1,5, DEF ×1,7, SPD ×1,3, sur la stat totale. Un artefact « effet du
+buff +x % » les renforce, avec une puissance tronquée : 50 % × 1,11 = 55,5, compté 55 %.
+
+## Artefacts : formules (swcalc.cz, modèle communautaire)
+
+`Dégâts = (Multiplicateurs × Crit × DMG% × Défense × Variance + Additionnels) × Réductions`
+
+- **Crit** : un seul terme additif ; la CD du monstre, les CD d'artefact (par skill, première
+  attaque, cible unique à ton tour, PV de l'ennemi) et les **montées de skill** s'y additionnent ;
+  les CD reçus s'en retranchent.
+- **DMG%** : `1 + élément (artefact) + attaque à plusieurs (artefact) + autres` (passifs, buffs).
+- **Défense** : `1000 / (1142 + 3,572 × DEF)`.
+- **Additionnels** (218–221) : `stat × x %`, après la variance ; ni crit, ni défense, ni DMG%.
+- **Réductions** : artefact + passifs − marque, additifs entre eux, puis les réductions
+  multiplicatives une à une.
+
+## Reliques (ajoutées le 2026-04-14)
+
+Une relique a une **main** (ATK, DEF ou PV %, de 3 % à +0 à 20 % à +15) et une **propriété
+unique** : « +b % de quelque chose par tranche de X d'une stat », X lu au début du combat et
+réduit aux paliers +3, +6, +9, +12, +15.
+
+| Famille | Effet | Stats lues | b |
+|---|---|---|---|
+| Conquest | dégâts infligés | ATK, DEF, PV | 1 % |
+| Resolute | dégâts reçus (−) | ATK, DEF, PV | 1 % |
+| Valiant | ATK | SPD, DEF, PV | 2 % |
+| Timeless | DEF | ATK, SPD, PV | 2 % |
+| Primal | PV max | ATK, SPD, DEF | 2 % |
+| Restore | soins et boucliers | PV | 2 % |
+
+Seuil X à +0 / +3 / +6 / +9 / +12 / +15 : ATK et DEF 2 500 / 2 000 / 1 500 / 1 000 / 750 / 500 ;
+PV 45 000 / 36 000 / 27 000 / 18 000 / 13 500 / 9 000 ; SPD 300 / 250 / 200 / 150 / 125 / 100.
+
+Les 16 `type` de l'export collent à 6 familles × stats lues (3 + 3 + 3 + 3 + 3 + 1). Ordre
+déduit des 10 reliques du compte (seuils et % concordent), non confirmé pour les types absents :
+
+| `type` | 1 | 2 | 3 | 4–6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Relique | Conquest ATK ✓ | Conquest DEF ✓ | Conquest PV | Resolute ATK/DEF/PV | Valiant SPD | Valiant DEF ✓ | Valiant PV ✓ | Timeless ATK | Timeless SPD | Timeless PV ✓ | Primal ATK | Primal SPD ✓ | Primal DEF | Restore ✓ |
+
+Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts par tranche de
+2 000 ATK, et ATK +7 %.
+
+## À vérifier en jeu
+
+| Point | Comment | Ce qui en dépend |
+|---|---|---|
+| Une relique se grave sur plusieurs monstres | graver la relique de Teshar sur un 2e monstre | relique choisie par monstre ou slot à porteur unique |
+| Tranche entière, main en % de la base | fiche et description de la relique de Teshar, avec et sans elle | formule de la relique |
+| Montées additives dans le crit | un coup critique de Teshar contre une cible connue, comparé à `DMG` | alignement sur swcalc, seuils `DMG` actuels |
+| Coût de retrait d'un artefact | retirer un artefact | coût de retrait |
+
+## Inconnues
+
+- Relique : plafond ; contenus où elle compte ; ordre des `type` 3–7, 10, 11, 13, 15.
+- Artefacts : courbe des CD selon les PV de l'ennemi (222, 223), supposée linéaire ; dégâts en
+  plus par coup ou par skill ; `unit_style` 98.
+
+## Sources
+
+- [SWEX `app/mapping.js`](https://github.com/Xzandro/sw-exporter/blob/master/app/mapping.js) :
+  id des effets d'artefacts, types, rangs ; rien sur les reliques. Lu le 2026-12-11.
+- [swcalc.cz, Game mechanics](https://swcalc.cz/game-mechanics) : formule des dégâts par termes,
+  « modèle, pas code du jeu », écart annoncé ~0,1 % sur leurs relevés. Lu le 2026-12-11.
+- [gacha.gg, mechanics](https://www.gacha.gg/summoners-war/mechanics) : reliques (familles,
+  seuils, main, durabilité, coûts) et plages des subs d'artefacts. Lu le 2026-12-11.
+- [RPG Gamers, 2026-04-14](https://rpggamers.com/news/relics-are-now-available-in-summoners-war) :
+  sortie des reliques, main et propriété unique, durabilité.
+- SWARFARM API v2 : aucun point d'accès pour les artefacts ni les reliques (relevé le 2026-12-11).
+- [SWARFARM `bestiary/models/artifacts.py`](https://github.com/PeteAndersen/swarfarm/blob/1390e53b85e8abbadaffe9809e6450ebb865e970/bestiary/models/artifacts.py),
+  version du 2023-12-04, retirée du dépôt le 2024-12-04 : main à chaque niveau, plage d'un roll
+  par effet, efficacité, effets retirés aux patchs 6.2.0 et 8.0.0.
+- `data/skills.json` (cache SWARFARM) : variables des formules, relevé le 2026-12-11.
