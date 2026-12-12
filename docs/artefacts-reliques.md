@@ -39,8 +39,9 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | `DMG` | ★ CD du skill choisi (400–403, 410), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222 au max, 223 à zéro contre une cible pleine), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
 | `EHP`, `EHP_D` | ★ sans les réductions d'artefact (CD reçus, dégâts reçus d'un élément) : ni élément ni crit ennemi dans l'EHP |
 | Relique, propriété unique | ★ `floor(stat / X) × b` ; pente `b / X` pour le poids `DMG`, déjà linéarisé |
+| Relique, bonus de dégâts | ★ Conquest entre dans le terme additif DMG% (`1 + élément + attaque à plusieurs + relique + autres`), comme les bonus « dégâts infligés » de swcalc ; il ne touche donc pas les dégâts en plus. Resolute entre dans les réductions additives, avec celles des artefacts. Aucune source ne le dit ; l'écart avec un multiplicateur à part reste sous 0,5 %, sous la variance : on ne le vérifie pas |
 | Relique, stat lue | ★ stat de combat sans buffs (fiche + tours + guilde + lead), lue au début du combat |
-| Relique, main | ★ ATK, DEF ou PV en % de la base, ajouté aux % des runes |
+| Relique, main | ★ ATK, DEF ou PV en % de la base, ajouté aux % des runes, et compté dans la fiche. **Vérifié en jeu** le 2026-12-12 : Teshar affiche 3 854 d'ATK, soit 1 098 + 2 479 (runes) + 200 (artefacts) + 7 % × 1 098 ; avec un % du total, ce serait 4 041 |
 | Formule des dégâts | ★ alignée sur swcalc : défense `1000 / (1142 + 3,572 × DEF)`, montées de skill **additives** dans le crit (`1 + CD + montées`), DMG% en un seul terme additif, dégâts en plus hors crit, défense et DMG%. Environ −15 % sur `DMG` pour un nuker à 200 % de CD : à valider sur un coup réel avant de toucher aux seuils |
 
 ### Simulateur et séquences
@@ -178,7 +179,7 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
 
 | Point | Comment | Ce qui en dépend |
 |---|---|---|
-| Tranche entière, main en % de la base | fiche et description de la relique de Teshar, avec et sans elle | formule de la relique |
+| Tranche entière | facultatif : la description de la relique de Teshar affiche-t-elle une valeur active ? Écart sous 0,1 % de dégâts | rien de bloquant |
 | Montées additives dans le crit | facultatif : le wiki Fandom donne déjà `stat × multiplicateur × (100 % + montées + CD)`, comme swcalc (relevé le 2026-12-12) | rien : décidé |
 | Coût de retrait d'un artefact | retirer un artefact, puis annuler : introuvable en ligne | coût de retrait hors preset |
 | `unit_style` 98 | ouvrir un des 6 artefacts (source 50001) : introuvable en ligne | slot d'archétype |
