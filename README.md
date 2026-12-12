@@ -6,8 +6,9 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 ## Choix actuels
 
 - Entrée : export SWEX JSON. Seules les runes sont optimisées (projetées en +15) ; les artefacts
-  sont ignorés depuis le 2026-12-03. À venir : artefacts optimisés avec les runes, reliques et
-  leurs effets dans `DMG` et le simulateur ([fiche](docs/artefacts-reliques.md)).
+  sont ignorés depuis le 2026-12-03. À venir : artefacts optimisés avec les runes, reliques,
+  leurs effets dans `DMG` et le simulateur, runes partagées entre équipes grâce aux presets
+  ([fiche](docs/artefacts-reliques.md)).
 - Pool : tout le compte sauf les monstres exclus, à partir de +12 (réglable) ; les runes RTA sont
   ignorées.
 - Critères par monstre : minimums, sets, main stats, score pondéré en rolls, priorité. Un

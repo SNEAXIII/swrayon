@@ -51,6 +51,11 @@ _Avoid_: profil, preset, rôle
 Les monstres qui combattent ensemble : ils partagent un lead et des contraintes de speed tune.
 _Avoid_: team, compo
 
+**Preset**:
+Le deck enregistré d'une équipe pour un contenu, avec son propre équipement : ses runes et
+artefacts peuvent servir aussi dans d'autres presets.
+_Avoid_: deck, sauvegarde
+
 **Contenu**:
 Le mode de jeu déclaré par une équipe (dungeon, arène, guilde, général) ; il décide quels leads
 s'appliquent.

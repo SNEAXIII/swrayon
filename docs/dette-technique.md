@@ -40,7 +40,7 @@ y compris ce qui n'est pas encore codé.
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
 | Seuls les **full boosts** (+100 %) sont simulés | pas de boost partiel, de buff de vitesse (+30 %), de retrait de barre, ni d'effets comme Leo | la prochaine étape après la GUI |
-| Tick à 7 % pour tous les contenus | faux en raid (4,5 %) et en RTA (1,5 %) | si tu tunes du raid ou de la RTA |
+| Tick à 7 % pour tous les contenus ; pas de contenu `rta` | faux en raid (4,5 %) et en RTA (1,5 %) ; une équipe RTA ne peut pas lire son équipement à part (`world_arena_*_equip_list`). Le reste du jeu, artefacts et reliques compris, joue pareil en RTA ([fiche](artefacts-reliques.md)) | si tu tunes du raid ou de la RTA |
 | Bonus de vitesse du compte fixe (15 % par défaut, réglable) | pas lu dans l'export | si la compétence change |
 
 ## Bestiaire

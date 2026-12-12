@@ -2,8 +2,9 @@
 
 [← README](../README.md)
 
-> Statut : **décidé** le 2026-12-12. Rien n'est codé ; la suite passe par `flow:feature`.
-> Trois points restent à vérifier en jeu (voir plus bas) avant de coder ce qui en dépend.
+> Statut : **décidé** le 2026-12-12. Rien n'est codé. Tout se fait **en une fois**, dans un seul
+> `flow:feature` : optimiseur, `DMG`, presets, formule swcalc et simulateur. Les points à
+> vérifier en jeu (plus bas) se tranchent pendant ce chantier.
 
 Objectif : optimiser les artefacts avec les runes, compter les reliques, et faire entrer leurs
 effets dans les stats, les stats dérivées (`DMG`, `EHP`, `EHP_D`) et les séquences de vague du
@@ -23,6 +24,12 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | Score | ★ un effet compte s'il se traduit en stat déjà utilisée : main fixe → fiche (minimums de fiche compris) ; CD du skill choisi, dégâts en plus, dégâts infligés à l'élément de la cible → `DMG`. Les autres effets (vol de vie, soin, précision…) ne comptent qu'avec un **poids nommé** dans le TOML, en rolls d'artefact (1 = roll max SWARFARM) |
 | Recherche | ★ les 2 artefacts entrent dans la même recherche que les runes, comme deux slots de plus. Avant la recherche, on ne garde par monstre que les artefacts non dominés sur les effets qui comptent pour lui. Sans SPD ni CR, ils ne touchent pas au speed tune |
 | Coût de retrait | ★ 0 mana pour un artefact, tant que ce n'est pas vérifié en jeu |
+| Presets | ★ une rune ou un artefact ne sert qu'une fois **dans une équipe**, mais plusieurs équipes peuvent le partager ([ADR 0002](adr/0002-runes-exclusives-par-equipe.md)). Option d'équipe `preset = true` par défaut ; `false` pour un contenu sans preset |
+| Hors équipe | ★ les monstres d'aucune équipe gardent la règle actuelle : équipement physique, une rune sur un seul monstre, donneurs et coût de retrait |
+| Équipe en preset | ★ ni donneurs ni coût de retrait : le rapport affiche « preset » au lieu de la provenance |
+| Monstre dans deux équipes | ★ un build par équipe (Teshar en GB12 et en Necro peut différer) |
+| Priorité | ★ les équipes en preset s'optimisent chacune seule, en parallèle ; la priorité départage les monstres d'une même équipe, et les monstres hors équipe entre eux |
+| RTA | ★ pas de contenu `rta` pour l'instant : noté en [dette technique](dette-technique.md) |
 | Reliques | ★ choisies aussi : pour chaque monstre, la meilleure des reliques du compte. Une relique s'applique à 100 monstres à la fois (note des développeurs) : son choix ne prive personne et ne coûte rien à la recherche |
 
 ### Calculs
