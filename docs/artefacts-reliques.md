@@ -179,12 +179,14 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
 | Point | Comment | Ce qui en dépend |
 |---|---|---|
 | Tranche entière, main en % de la base | fiche et description de la relique de Teshar, avec et sans elle | formule de la relique |
-| Montées additives dans le crit | un coup critique de Teshar contre une cible connue, comparé à `DMG` | alignement sur swcalc, seuils `DMG` actuels |
-| Coût de retrait d'un artefact | retirer un artefact | coût de retrait |
+| Montées additives dans le crit | facultatif : le wiki Fandom donne déjà `stat × multiplicateur × (100 % + montées + CD)`, comme swcalc (relevé le 2026-12-12) | rien : décidé |
+| Coût de retrait d'un artefact | retirer un artefact, puis annuler : introuvable en ligne | coût de retrait hors preset |
+| `unit_style` 98 | ouvrir un des 6 artefacts (source 50001) : introuvable en ligne | slot d'archétype |
 
 ## Inconnues
 
-- Relique : plafond ; contenus où elle compte ; ordre des `type` 3–7, 10, 11, 13, 15.
+- Relique : plafond ; ordre des `type` 3–7, 10, 11, 13, 15 ; nombre max de monstres par relique
+  (100 d'après la note officielle d'avril, 150 d'après gacha.gg et SWLens : sans effet ici).
 - Artefacts : courbe des CD selon les PV de l'ennemi (222, 223), supposée linéaire ; dégâts en
   plus par coup ou par skill ; `unit_style` 98.
 
@@ -195,10 +197,20 @@ mêmes runes et artefacts peuvent servir dans plusieurs presets à la fois, et u
 siens même si le monstre change ensuite d'équipement : « vous pourrez continuer à utiliser en
 combat les runes et artéfacts enregistrés dans le preset ». De 3 à 25 slots selon le contenu.
 
+Enregistrer et utiliser un preset ne coûte pas de mana ; un preset reprend la relique gravée sur
+le monstre au moment présent (news Steam, vue dans un résumé de recherche, non datée). Artefacts
+et reliques ne servent pas dans la Dimension Arena (note du 2026-11-04).
+
 Contenus (note du 2026-04-08, avant la sortie) : Cairos (Temple du chaos, donjons), Rift,
 Passage des dimensions, Subjugation ; en défense : Arène, Arène interserveur, Combats
 d'occupation (qui perdent leur ancienne gestion de runes séparée). Non dits : raids, RTA, reliques
 dans les presets, coût en mana au chargement.
+
+## Ce qui existe déjà
+
+- [SWLens, Arena Builder](https://www.swlens.io/guides/arena-builder) : un optimiseur qui donne à 4
+  monstres d'arène leurs meilleures runes, artefacts et relique en un calcul. Pas de speed tune
+  d'équipe ni de donjon.
 
 ## Sources
 
@@ -217,6 +229,11 @@ dans les presets, coût en mana au chargement.
 - `data/skills.json` (cache SWARFARM) : variables des formules, relevé le 2026-12-11.
 - [Note des développeurs du 12e anniversaire](https://www.summonerswar.com/fr/skyarena/news/list/6514),
   2026-04-08 : presets de deck, relique « appliquée simultanément à un maximum de 100 monstres ».
+- [Guide:Skill damage, wiki Fandom](https://summonerswar.fandom.com/wiki/Guide:Skill_damage) :
+  montées de skill additives avec la CD, vu dans un résumé de recherche le 2026-12-12 (page
+  payante à la lecture directe).
+- [News Steam de Summoners War](https://steamcommunity.com/app/2426960/allnews/) : presets sans
+  mana (résumé de recherche), artefacts et reliques absents de la Dimension Arena (2026-11-04).
 - [Inven Global, 2026-04-29](https://www.invenglobal.com/articles/21467/com2us-launches-deck-preset-update-to-celebrate-12th-anniversary-of-summoners-war)
   et [RPG Gamers, 2026-04-30](https://rpggamers.com/news/deck-preset-now-available-in-summoners-war) :
   sortie des presets, même équipement dans plusieurs presets, 3 à 25 slots.
