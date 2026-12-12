@@ -2,7 +2,9 @@ use swrayon::assign::{self, Assignment};
 use swrayon::bestiary::{Bestiary, Entry, Lead};
 use swrayon::config::{self, Config};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
-use swrayon::search::{self, SearchOutcome};
+use swrayon::gear::{Artifact, Relic, RelicFamily, RelicStat};
+use swrayon::report;
+use swrayon::search::{self, GearPool, SearchOutcome};
 use swrayon::stats::{self, Sheet};
 
 fn monster(unit_id: u64, master_id: u32, element: u8, spd: f64) -> Monster {
@@ -388,7 +390,7 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
                 .find(|t| t.monster.unit_id == a.unit_id)
                 .unwrap();
             let SearchOutcome::Found { score: solo, .. } =
-                search::best_build(&t.monster, &pool, &t.criteria)
+                search::best_build(&t.monster, &pool, &GearPool::default(), &t.criteria)
             else {
                 panic!("{a:?}")
             };
@@ -431,7 +433,7 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
             weights: a.criteria.weights,
             ..t.criteria.clone()
         };
-        match search::best_build(&t.monster, &own, &c) {
+        match search::best_build(&t.monster, &own, &GearPool::default(), &c) {
             SearchOutcome::Found { score: s, .. } => assert!((s - score).abs() < 1e-9, "{a:?}"),
             other => panic!("{} outside the criteria: {other:?}", a.name),
         }
@@ -524,9 +526,10 @@ priority = 2
     let result = assign::equipped_builds(&account, &config);
     let veromos = get(&result, 4);
     assert_eq!(veromos.runes, [41, 42, 43, 44, 45, 46]);
-    assert!(
-        matches!(veromos.outcome, SearchOutcome::Found { runes, .. } if runes == [41, 42, 43, 44, 45, 46])
-    );
+    let SearchOutcome::Found { build, .. } = veromos.outcome else {
+        panic!("{veromos:?}");
+    };
+    assert_eq!(build.runes, [41, 42, 43, 44, 45, 46]);
     assert_eq!(
         get(&result, 1).outcome,
         SearchOutcome::NoBuild {
@@ -575,6 +578,7 @@ speed_tune = ["Pyro >= 270"]
     let SearchOutcome::Found { score: alone, .. } = search::best_build(
         &rica_t.monster,
         &assign::pool(&account, &config),
+        &GearPool::default(),
         &rica_t.criteria,
     ) else {
         panic!("Rica without a build alone");
@@ -631,12 +635,15 @@ speed_tune = ["Pyro >= 270"]
         .into_iter()
         .filter(|r| r.id != 52)
         .collect();
-    let SearchOutcome::Found { runes, .. } =
-        search::best_build(&rica_t.monster, &pool, &rica_t.criteria)
-    else {
+    let SearchOutcome::Found { build, .. } = search::best_build(
+        &rica_t.monster,
+        &pool,
+        &GearPool::default(),
+        &rica_t.criteria,
+    ) else {
         panic!("Rica without a build without rune 52");
     };
-    assert_eq!(rica.runes, runes.to_vec());
+    assert_eq!(rica.runes, build.runes.to_vec());
     assert!(
         lushen.runes.iter().all(|id| (31..=36).contains(id)),
         "{lushen:?}"
@@ -840,4 +847,66 @@ priority = 3
     )
     .unwrap();
     assert_eq!(config.mode, Mode::Priority);
+}
+
+fn hp_artifact(id: u64, element: u8, value: f64, owner: Option<u64>) -> Artifact {
+    Artifact {
+        id,
+        slot: 1,
+        element,
+        archetype: 0,
+        intangible: false,
+        rank: 5,
+        level: 15,
+        main: Some((Stat::Hp, value)),
+        effects: Vec::new(),
+        owner,
+    }
+}
+
+/// La recherche donne à Pyro (Feu, poids PV) le meilleur artefact de feu libre et la relique PV :
+/// ni celui de Veromos, exclu, ni l'intangible, ni celui d'un autre élément. Le rapport compte
+/// sa fiche et son score avec cet équipement.
+#[test]
+fn search_picks_artifacts_and_relic_from_the_pool() {
+    let mut account = account();
+    let mut intangible = hp_artifact(4, 2, 9000.0, None);
+    intangible.intangible = true;
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, Some(3)),
+        hp_artifact(3, 2, 5000.0, Some(4)),
+        intangible,
+        hp_artifact(5, 3, 3000.0, None),
+    ];
+    account.relics = vec![Relic {
+        id: 9,
+        family: RelicFamily::Primal,
+        stat: RelicStat::Atk,
+        upgrade: 15,
+        main: Some((Stat::HpPct, 20.0)),
+        threshold: 500.0,
+        bonus: 2.0,
+        engraved: vec![3],
+    }];
+    let toml = "excluded = [\"Veromos\"]\n[[monster]]\nname = \"Pyro\"\npriority = 1\n\
+                weights = { HP = 1 }";
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config);
+    let pyro = get(&result, 2);
+    let SearchOutcome::Found { build, score } = pyro.outcome else {
+        panic!("{pyro:?}");
+    };
+    assert_eq!(build.artifacts, [Some(1), None]);
+    assert_eq!(build.relic, Some(9));
+    assert_eq!((pyro.artifacts.clone(), pyro.relic), (vec![1], Some(9)));
+    let r = report::build(&account, &bestiary(), &config.teams, &result);
+    let base = account.monsters[1].base[Sheet::Hp];
+    let runes = stats::sheet_with_intangible(&account.monsters[1], &runes_of(&account, pyro));
+    assert!((r.monsters[0].stats[0].1 - (runes[Sheet::Hp] + 1500.0 + 0.2 * base)).abs() < 1e-6);
+    assert!(
+        (r.monsters[0].score - score).abs() < 1e-9,
+        "{} vs {score}",
+        r.monsters[0].score
+    );
 }

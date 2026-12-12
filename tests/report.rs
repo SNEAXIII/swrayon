@@ -4,7 +4,7 @@ use swrayon::config::Team;
 use swrayon::derived::Derived;
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::report;
-use swrayon::search::{BuildCriteria, SearchOutcome};
+use swrayon::search::{Build, BuildCriteria, SearchOutcome};
 use swrayon::stats;
 use swrayon::turns;
 
@@ -70,11 +70,17 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
         unit_id,
         name: name.into(),
         outcome: SearchOutcome::Found {
-            runes: [0; 6],
+            build: Build {
+                runes: [0; 6],
+                artifacts: [None; 2],
+                relic: None,
+            },
             score: 0.0,
         },
         criteria: BuildCriteria::default(),
         runes,
+        artifacts: Vec::new(),
+        relic: None,
         trace: Default::default(),
     }
 }

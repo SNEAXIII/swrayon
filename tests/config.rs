@@ -824,3 +824,21 @@ weights = { DMG = 1 }
         dmg(&full)
     );
 }
+
+/// `artifact_weights` : un nom d'effet connu devient un poids par point (1 = un roll max), un nom
+/// inconnu est refusé avec la liste des noms.
+#[test]
+fn artifact_weights_by_effect_name() {
+    let toml = |name: &str| {
+        format!(
+            "[[monster]]\nname = \"Rica\"\npriority = 1\n[monster.artifact_weights]\n\"{name}\" = 2"
+        )
+    };
+    let config = config::parse(&toml("Life Drain"), &account(), &bestiary()).unwrap();
+    assert_eq!(config.targets[0].criteria.gear.named, [(215, 2.0 / 8.0)]);
+    let err = config::parse(&toml("Vampirism"), &account(), &bestiary()).unwrap_err();
+    assert!(
+        err.contains("Vampirism") && err.contains("Life Drain"),
+        "{err}"
+    );
+}

@@ -288,6 +288,24 @@ dominance garde l'optimum (même score qu'une recherche sans dominance sur une f
 meilleure relique sort ; tous les tests existants passent (builds identiques sans artefact ni
 relique dans la fixture). Le temps de `nb12astar` est mesuré et noté en **Departures**.
 
+**Departures:**
+- Ordre des niveaux : les 6 runes (les plus étroites d'abord), **puis** l'artefact d'élément, l'artefact d'archétype et la relique. Avec les artefacts en tête, chaque paire relançait une recherche de runes sous un seuil plus bas ; après les runes, ils ne coûtent qu'aux feuilles. Un niveau d'équipement qui n'a que « aucun » disparaît.
+- `Builds` rend chaque jeu de runes une fois, avec son meilleur équipement (une passe 1 sur les niveaux d'équipement à chaque feuille de runes) ; l'équipement est filtré par dominance même en énumération (`// ponytail:`, tâche 7).
+- Noms :
+  - `search::{GearPool { artifacts, relics }, Build { runes, artifacts, relic }, Build::with_loadout, GearPool::loadout, GearCriteria { archetype, named, dmg }, DmgLinear, build_score, with_loadout, Builds::ban_artifact, SearchStats::gear_candidates}` ; `BuildCriteria::gear` ;
+  - `gear::{effect_id, effect_names, DmgMods::{plus, max}, RelicBonus::max, RelicStat::sheet}` ;
+  - `derived::{relic_read, DerivedCriteria::{values_with, combat_stats_with}}` ;
+  - `assign::{gear_pool, loadout, Assignment::{artifacts, relic}}` ; `MonsterEntry::artifact_weights`.
+- `with_gear` disparaît : `build_score` = `objective` sur la fiche équipée plus la valeur hors fiche (effets d'artefact linéarisés, poids écrits, propriété de relique). `DerivedCriteria::gear` porte l'équipement **du build évalué** : en place après `resolve`, celui du build dans une `Assignment` ; la recherche l'ignore.
+- Valeur d'un artefact : `DmgLinear::scale` × gain relatif de `DMG` qu'il apporte au build actuel privé de l'artefact de son slot ; un point de DMG% (Conquest) : gain relatif sur le build actuel sans relique. `artifact_weights` : poids ÷ `gear::max_roll` par point ; un effet sans roll max connu est refusé.
+- Propriété de relique dans l'objectif : ses % de la base au poids de la stat, son DMG% au poids Conquest ; pas dans la fiche (un minimum d'ATK, DEF ou PV ne la voit pas, `// ponytail:`) mais dans `DMG`/`EHP`.
+- `combat::fighters` avec un rapport : aucune propriété de relique (le rapport ne porte pas encore la relique du build), au lieu de celle en place (`// ponytail:`, tâches 7 et 9).
+- Le `// ponytail:` du troisième artefact porté (`gear::equipped`) devient un simple commentaire : impossible en jeu, ce n'est pas un raccourci.
+- Le terme dérivé ne calcule plus `DMG` sans minimum ni poids `DMG` (poids converti en poids de fiche).
+- Mode équilibré : chacun garde l'équipement du mode priorité (`// ponytail:`).
+- Le debug (`main.rs`) n'affiche pas encore `gear_candidates` (tâche 7).
+- `nb12astar` : 19,8 et 20,1 s (21,3 s mesuré avant la tâche, même machine).
+
 ### Task 7: Exclusivité des artefacts, rapport et propositions
 
 **Files:** `src/assign.rs`, `src/report.rs`, `src/lib.rs`, `src/main.rs` (`--debug`), `tests/assign.rs`, `tests/report.rs`

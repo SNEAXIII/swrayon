@@ -50,6 +50,18 @@ pub enum RelicStat {
     Spd,
 }
 
+impl RelicStat {
+    /// La stat de fiche lue.
+    pub fn sheet(self) -> Sheet {
+        match self {
+            RelicStat::Hp => Sheet::Hp,
+            RelicStat::Atk => Sheet::Atk,
+            RelicStat::Def => Sheet::Def,
+            RelicStat::Spd => Sheet::Spd,
+        }
+    }
+}
+
 /// Une relique.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Relic {
@@ -154,6 +166,16 @@ pub fn effect_name(id: u16) -> Option<&'static str> {
     })
 }
 
+/// Id de l'effet d'artefact nommé `name` (`effect_name`, casse ignorée), ou `None`.
+pub fn effect_id(name: &str) -> Option<u16> {
+    (200..=411).find(|&id| effect_name(id).is_some_and(|n| n.eq_ignore_ascii_case(name.trim())))
+}
+
+/// Les noms d'effets d'artefact connus, dans l'ordre des ids.
+pub fn effect_names() -> Vec<&'static str> {
+    (200..=411).filter_map(effect_name).collect()
+}
+
 /// Valeur d'un roll max (SWARFARM, fiche) : 1 roll = cette valeur. `None` si la fiche ne la
 /// donne pas.
 pub fn max_roll(id: u16) -> Option<f64> {
@@ -208,9 +230,9 @@ pub struct Loadout<'a> {
 }
 
 /// L'équipement que `unit_id` porte dans l'export : ses artefacts non intangibles (rangés par slot,
-/// deux au plus) et la relique gravée pour lui.
-// ponytail: tant que la recherche ne choisit pas l'équipement (tâche 6), le monstre porte ce qu'il
-// porte dans l'export ; un troisième artefact porté (impossible en jeu) est ignoré.
+/// deux au plus) et la relique gravée pour lui. Il sert à `current` et au simulateur sans
+/// rapport ; la recherche choisit le sien.
+// Un troisième artefact porté, impossible en jeu, serait ignoré.
 pub fn equipped(account: &Account, unit_id: u64) -> Loadout<'_> {
     let mut worn: Vec<&Artifact> = account
         .artifacts
@@ -287,6 +309,33 @@ impl DmgMods {
         out
     }
 
+    /// Champ par champ : `f(self, other)`.
+    fn zip(&self, o: &DmgMods, f: impl Fn(f64, f64) -> f64) -> DmgMods {
+        DmgMods {
+            skill_cd: std::array::from_fn(|i| f(self.skill_cd[i], o.skill_cd[i])),
+            first_hit_cd: f(self.first_hit_cd, o.first_hit_cd),
+            single_cd: f(self.single_cd, o.single_cd),
+            high_hp_cd: f(self.high_hp_cd, o.high_hp_cd),
+            low_hp_cd: f(self.low_hp_cd, o.low_hp_cd),
+            additional: std::array::from_fn(|i| f(self.additional[i], o.additional[i])),
+            element_dmg: std::array::from_fn(|i| f(self.element_dmg[i], o.element_dmg[i])),
+            cd_received: f(self.cd_received, o.cd_received),
+            element_received: std::array::from_fn(|i| {
+                f(self.element_received[i], o.element_received[i])
+            }),
+        }
+    }
+
+    /// La somme, champ par champ.
+    pub fn plus(&self, o: &DmgMods) -> DmgMods {
+        self.zip(o, |a, b| a + b)
+    }
+
+    /// Le max, champ par champ.
+    pub fn max(&self, o: &DmgMods) -> DmgMods {
+        self.zip(o, f64::max)
+    }
+
     /// Dégâts infligés en plus contre un ennemi d'élément `target` (nom SWARFARM), en points ;
     /// 0 pour `None` ou un élément inconnu (Pure).
     pub fn dmg_vs(&self, target: Option<&str>) -> f64 {
@@ -328,6 +377,19 @@ pub struct RelicBonus {
     pub reduction: f64,
 }
 
+impl RelicBonus {
+    /// Le max, champ par champ.
+    pub fn max(&self, o: &RelicBonus) -> RelicBonus {
+        RelicBonus {
+            hp_pct: self.hp_pct.max(o.hp_pct),
+            atk_pct: self.atk_pct.max(o.atk_pct),
+            def_pct: self.def_pct.max(o.def_pct),
+            dmg_pct: self.dmg_pct.max(o.dmg_pct),
+            reduction: self.reduction.max(o.reduction),
+        }
+    }
+}
+
 impl RelicProperty {
     pub fn of(relic: &Relic) -> RelicProperty {
         RelicProperty {
@@ -341,12 +403,7 @@ impl RelicProperty {
     /// `floor(stat lue / X) × b` ; `combat` : PV, ATK, DEF et SPD de combat sans buffs (index de
     /// `Sheet`).
     pub fn bonus(&self, combat: &Stats) -> RelicBonus {
-        let read = combat[match self.stat {
-            RelicStat::Hp => Sheet::Hp,
-            RelicStat::Atk => Sheet::Atk,
-            RelicStat::Def => Sheet::Def,
-            RelicStat::Spd => Sheet::Spd,
-        }];
+        let read = combat[self.stat.sheet()];
         let n = if self.threshold > 0.0 {
             (read / self.threshold).floor().max(0.0)
         } else {

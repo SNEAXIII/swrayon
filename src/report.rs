@@ -261,11 +261,13 @@ pub fn build(
             .collect();
 
         let joker = stats::intangible_set(&worn);
+        // Les critères sont évalués sur l'équipement de l'assignation (`DerivedCriteria::gear`).
         let sheet = a
             .criteria
             .derived
             .gear
             .apply(stats::sheet_stats(m, &worn, joker));
+        let loadout = assign::loadout(account, a);
         let speed = assign::combat_speed(m, &worn, &a.criteria);
         let active = stats::active_sets(&worn, joker);
         let mut sets: Vec<String> = active
@@ -307,7 +309,7 @@ pub fn build(
             stats: Sheet::ALL.map(|f| (f.name(), sheet[f])),
             combat_speed: speed,
             ticks: stats::ticks(speed),
-            score: search::objective(m, &sheet, &a.criteria),
+            score: search::build_score(m, &worn, &loadout, &a.criteria),
             efficiency: stats::efficiency(m, &worn, weights),
             removal_cost: cost,
             before: None,
@@ -368,7 +370,10 @@ pub fn build_compared(
         .map(|b| {
             let mut b = b.clone();
             if let Some(a) = after.iter().find(|a| a.unit_id == b.unit_id) {
+                // Les critères du build, sur l'équipement d'avant.
+                let gear = b.criteria.derived.gear;
                 b.criteria = a.criteria.clone();
+                b.criteria.derived.gear = gear;
             }
             b
         })

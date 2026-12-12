@@ -11,7 +11,7 @@ use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, DamageUse, Derived, Derive
 use crate::dungeons::{Dungeons, Floor, Summary};
 use crate::export::{Account, Monster, Rune, Stat};
 use crate::gear;
-use crate::search::BuildCriteria;
+use crate::search::{BuildCriteria, DmgLinear, GearCriteria};
 use crate::skills::{Skills, Var};
 use crate::stats::{self, Sheet};
 
@@ -331,6 +331,10 @@ pub struct MonsterEntry {
     /// Vitesses fixes seulement : « Nom >= 170 ».
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub speed_tune: Vec<String>,
+    /// Poids des effets d'artefact qui ne passent ni par la fiche ni par `DMG` (« Life Drain »),
+    /// par nom court (`gear::effect_name`) ; 1 = un roll max.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub artifact_weights: BTreeMap<String, f64>,
 }
 
 /// Une `[[team]]` du TOML.
@@ -498,7 +502,8 @@ pub fn resolve(
     for (i, speed) in fixed {
         tighten_min(&mut targets[i].criteria, speed);
     }
-    // En dernier : skill, cible, % et bonus de vitesse sont posés.
+    // En dernier : skill, cible, % et bonus de vitesse sont posés. L'équipement en place sert
+    // au build actuel (`current`) et à la linéarisation de `DMG` ; la recherche choisit le sien.
     for t in &mut targets {
         let c = &mut t.criteria;
         let equipped: Vec<_> = account
@@ -506,10 +511,11 @@ pub fn resolve(
             .iter()
             .filter(|r| r.owner == Some(t.monster.unit_id))
             .collect();
-        c.derived.gear =
-            gear::GearEffects::of(&t.monster, &gear::equipped(account, t.monster.unit_id));
+        let loadout = gear::equipped(account, t.monster.unit_id);
+        c.gear.archetype = bestiary.archetype(t.monster.master_id);
+        c.derived.gear = gear::GearEffects::of(&t.monster, &loadout);
         c.derived.set_without(&t.monster, c.spd_bonus_pct);
-        dmg_weights(c, &t.monster, &equipped);
+        dmg_weights(c, &t.monster, &equipped, &loadout);
     }
 
     Ok(Config {
@@ -1076,8 +1082,9 @@ fn foe_of(e: &crate::dungeons::Enemy) -> Foe {
 /// Un poids `DMG` devient des poids de fiche : chaque stat pèse ce qu'un roll d'elle ajoute au
 /// `DMG` du build actuel, la plus utile prenant le poids entier. Un skill sur les PV max de la
 /// cible pondère donc surtout `CD`. Linéaire, donc aussi rapide que des poids écrits ; le min
-/// `DMG` reste exact.
-fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune]) {
+/// `DMG` reste exact. Le même point de linéarisation (`DmgLinear`) donne la valeur des effets
+/// d'artefact et du DMG% de relique : leur gain relatif de `DMG`, à la même échelle.
+fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune], loadout: &gear::Loadout) {
     let w = std::mem::take(&mut c.derived.weights[Derived::Dmg as usize]);
     let dmg = |f: &stats::Stats| {
         c.derived
@@ -1107,9 +1114,32 @@ fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune]) {
         (f, dmg(&up) / v0 - 1.0)
     });
     let best = gains.iter().map(|g| g.1).fold(0.0, f64::max);
+    if best <= 0.0 {
+        return;
+    }
     for (f, g) in gains {
         c.weights[f] += w * g / best;
     }
+    // ponytail: effets d'artefact et DMG% de relique linéarisés au build actuel, comme les poids
+    // de fiche ; loin de lui, leur part dans le poids `DMG` n'est plus juste.
+    // Les effets d'artefacts en place sans l'artefact de chaque slot.
+    let without = [1u8, 2].map(|slot| {
+        let mut rest = *loadout;
+        for a in &mut rest.artifacts {
+            if a.is_some_and(|a| a.slot == slot) {
+                *a = None;
+            }
+        }
+        gear::DmgMods::of(&rest)
+    });
+    c.gear.dmg = Some(DmgLinear {
+        sheet,
+        speed: stats::combat_speed(m, &sheet, c.spd_bonus_pct),
+        mods: c.derived.gear.mods,
+        without,
+        relic: c.derived.gear.relic,
+        scale: w / best,
+    });
 }
 
 /// Le skill de `DMG` d'un monstre et son slot, s'il a un minimum ou un poids `DMG` ou un
@@ -1263,6 +1293,19 @@ fn criteria(r: &MonsterEntry) -> Result<BuildCriteria, String> {
         ));
     }
     let (weights, derived_weights) = bounds(&r.weights)?;
+    let mut named = Vec::new();
+    for (name, &w) in &r.artifact_weights {
+        let unknown = || {
+            format!(
+                "artifact_weights: unknown effect {name} (expected: {})",
+                gear::effect_names().join(", ")
+            )
+        };
+        let id = gear::effect_id(name).ok_or_else(unknown)?;
+        let roll = gear::max_roll(id)
+            .ok_or_else(|| format!("artifact_weights: no max roll known for {name}"))?;
+        named.push((id, w / roll));
+    }
     Ok(BuildCriteria {
         sets,
         slot2: mains(&r.slot2, preset[0])?,
@@ -1277,6 +1320,10 @@ fn criteria(r: &MonsterEntry) -> Result<BuildCriteria, String> {
             min: derived_min,
             weights: derived_weights.map(|w| w.unwrap_or(0.0)),
             ..DerivedCriteria::default()
+        },
+        gear: GearCriteria {
+            named,
+            ..GearCriteria::default()
         },
     })
 }

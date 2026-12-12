@@ -4,7 +4,7 @@
 use crate::config::element_name;
 use crate::damage::{self, Crit, HitInput, def_factor};
 use crate::export::Monster;
-use crate::gear::{GearEffects, RelicBonus};
+use crate::gear::{DmgMods, GearEffects, RelicBonus};
 use crate::skills::{Formula, Skill, Vars};
 use crate::stats::{self, Sheet, Stats};
 
@@ -138,8 +138,10 @@ pub struct DerivedCriteria {
     /// RES max des ennemis du donjon avec `cap_acc` : le rapport affiche l'ACC capée. Hors
     /// recherche.
     pub boss_res: Option<f64>,
-    /// L'équipement du monstre : ses mains sont dans la fiche (`GearEffects::apply`), ses effets
-    /// sur les dégâts et la relique comptés par `values`.
+    /// L'équipement du build évalué : ses mains sont dans la fiche (`GearEffects::apply`), ses
+    /// effets sur les dégâts et la relique comptés par `values`. `config::resolve` y met
+    /// l'équipement en place, une `Assignment` celui de son build ; la recherche l'ignore (elle
+    /// choisit le sien et passe par `values_with`).
     pub gear: GearEffects,
 }
 
@@ -172,6 +174,17 @@ impl Default for DerivedCriteria {
             gear: GearEffects::default(),
         }
     }
+}
+
+/// Les stats lues par une relique (index de `Sheet`) : PV, ATK et DEF de combat sans buffs (fiche
+/// + base × `combat_pct`), et la vitesse de combat ; les autres à 0.
+pub fn relic_read(base: &Stats, combat_pct: &[f64; 3], sheet: &Stats, combat_speed: f64) -> Stats {
+    let mut read = [0.0; 8];
+    for (k, f) in [Sheet::Hp, Sheet::Atk, Sheet::Def].into_iter().enumerate() {
+        read[f] = sheet[f] + base[f] * combat_pct[k] / 100.0;
+    }
+    read[Sheet::Spd] = combat_speed;
+    read
 }
 
 /// PV / `def_factor(DEF)` : les PV divisés par la part des dégâts encaissés.
@@ -237,33 +250,35 @@ impl DerivedCriteria {
     /// de la relique, lue sur les stats de combat sans elle (pas de cercle : une relique ne lit
     /// jamais la stat qu'elle donne).
     pub fn combat_stats(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> CombatStats {
-        let combat = |f: Sheet, pct: f64| sheet[f] + m.base[f] * pct / 100.0;
-        let (hp, atk, def) = (
-            combat(Sheet::Hp, self.combat_pct[0]),
-            combat(Sheet::Atk, self.combat_pct[1]),
-            combat(Sheet::Def, self.combat_pct[2]),
-        );
-        let mut read = [0.0; 8];
-        read[Sheet::Hp] = hp;
-        read[Sheet::Atk] = atk;
-        read[Sheet::Def] = def;
-        read[Sheet::Spd] = combat_speed;
-        let relic = self
-            .gear
-            .relic
-            .map_or(RelicBonus::default(), |r| r.bonus(&read));
+        let relic = self.gear.relic;
+        let bonus = |read: &Stats| relic.map_or(RelicBonus::default(), |r| r.bonus(read));
+        self.combat_stats_with(m, sheet, combat_speed, &bonus)
+    }
+
+    /// `combat_stats` avec la propriété de relique `relic`, fonction des stats lues
+    /// (`relic_read`) : la recherche y passe une relique choisie, ou un majorant.
+    pub fn combat_stats_with(
+        &self,
+        m: &Monster,
+        sheet: &Stats,
+        combat_speed: f64,
+        relic: &dyn Fn(&Stats) -> RelicBonus,
+    ) -> CombatStats {
+        let read = relic_read(&m.base, &self.combat_pct, sheet, combat_speed);
+        let relic = relic(&read);
         let plus = |f: Sheet, pct: f64| m.base[f] * pct / 100.0;
         CombatStats {
-            hp: hp + plus(Sheet::Hp, relic.hp_pct),
-            atk: atk + plus(Sheet::Atk, relic.atk_pct),
-            def: def + plus(Sheet::Def, relic.def_pct),
+            hp: read[Sheet::Hp] + plus(Sheet::Hp, relic.hp_pct),
+            atk: read[Sheet::Atk] + plus(Sheet::Atk, relic.atk_pct),
+            def: read[Sheet::Def] + plus(Sheet::Def, relic.def_pct),
             relic,
         }
     }
 
     /// `DMG` : Σ des uses, de leurs lancers, de `damage::hit` sur chaque cible. `stats` : PV, ATK
     /// (Hausse ATK comprise) et DEF de combat. Cibles à PV pleins (222 compte en entier, 223 pas
-    /// du tout) ; lanceur à `low_hp` s'il y en a un.
+    /// du tout) ; lanceur à `low_hp` s'il y en a un. Croît avec chaque champ de `mods` qu'il lit
+    /// (CD par slot, 224, 222, dégâts en plus, élément) : la recherche en tire ses bornes.
     fn damage(
         &self,
         m: &Monster,
@@ -271,9 +286,9 @@ impl DerivedCriteria {
         (hp, atk, def): (f64, f64, f64),
         speed: f64,
         relic_dmg_pct: f64,
+        mods: &DmgMods,
     ) -> f64 {
         // ponytail: cibles à PV pleins, lanceur à PV pleins ou `low_hp`, jamais entre les deux.
-        let mods = &self.gear.mods;
         let attacker = element_name(m.element);
         let rate = self.low_hp.map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0));
         // ponytail: ATK lue après Hausse ATK (×1,5), hypothèse non vérifiée.
@@ -326,14 +341,30 @@ impl DerivedCriteria {
 
     /// `[DMG, EHP, EHP_D]` pour une fiche (mains d'équipement comprises) et une vitesse de combat.
     pub fn values(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> [f64; 3] {
+        let relic = self.gear.relic;
+        let bonus = |read: &Stats| relic.map_or(RelicBonus::default(), |r| r.bonus(read));
+        self.values_with(m, sheet, combat_speed, &self.gear.mods, &bonus)
+    }
+
+    /// `values` avec ces effets d'artefacts et cette propriété de relique (voir
+    /// `combat_stats_with`) au lieu de `gear`. Croît avec chaque champ de `mods` et de la
+    /// propriété.
+    pub fn values_with(
+        &self,
+        m: &Monster,
+        sheet: &Stats,
+        combat_speed: f64,
+        mods: &DmgMods,
+        relic: &dyn Fn(&Stats) -> RelicBonus,
+    ) -> [f64; 3] {
         let CombatStats {
             hp,
             atk,
             def,
             relic,
-        } = self.combat_stats(m, sheet, combat_speed);
+        } = self.combat_stats_with(m, sheet, combat_speed, relic);
         let atk = atk * if self.atk_buff { 1.5 } else { 1.0 };
-        let dmg = self.damage(m, sheet, (hp, atk, def), combat_speed, relic.dmg_pct);
+        let dmg = self.damage(m, sheet, (hp, atk, def), combat_speed, relic.dmg_pct, mods);
         let (hp, def) = if self.ehp_combat {
             (hp, def)
         } else {

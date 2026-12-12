@@ -5,6 +5,7 @@ use super::Fighter;
 use crate::bestiary::Bestiary;
 use crate::config::{self, Config, ResolvedMonster, TeamEntry};
 use crate::export::{Account, Rune};
+use crate::gear::RelicBonus;
 use crate::report::Report;
 use crate::skills::Skills;
 use crate::stats::{self, Sheet, Stats};
@@ -61,7 +62,12 @@ pub fn fighters(
             let c = &t.criteria;
             let d = &c.derived;
             let speed = stats::combat_speed(m, &sheet, c.spd_bonus_pct);
-            let combat = d.combat_stats(m, &sheet, speed);
+            // ponytail: le rapport ne porte pas encore la relique du build (tâches 7 et 9) :
+            // avec un rapport, aucune propriété de relique plutôt que celle en place.
+            let combat = match report {
+                Some(_) => d.combat_stats_with(m, &sheet, speed, &|_| RelicBonus::default()),
+                None => d.combat_stats(m, &sheet, speed),
+            };
             let hp = combat.hp.floor() as u32;
             Ok(Fighter {
                 name: name.trim().to_string(),

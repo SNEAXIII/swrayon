@@ -6,7 +6,10 @@ use rayon::prelude::*;
 
 use crate::config::{self, Config, Mode, ResolvedMonster, RuneMode, SpeedTune, Team};
 use crate::export::{Account, Monster, Rune};
-use crate::search::{self, BuildCriteria, PROGRESS, RuneId, SearchOutcome, SearchStats};
+use crate::gear::{self, Artifact, Loadout, Relic};
+use crate::search::{
+    self, Build, BuildCriteria, GearPool, PROGRESS, RuneId, SearchOutcome, SearchStats,
+};
 use crate::stats::{self, Sheet};
 use crate::turns;
 
@@ -15,12 +18,18 @@ pub struct Assignment {
     pub unit_id: u64,
     pub name: String,
     pub outcome: SearchOutcome,
-    /// Critères passés à `best_build`, speed tunes compris (`spd_bonus_pct` y est). Après
-    /// `rebalance`, les bornes SPD des speed tunes sont celles de `solve_priority` (les tunes sont
-    /// revérifiés sur les vitesses réelles, pas sur ces bornes).
+    /// Critères passés à `best_build`, speed tunes compris (`spd_bonus_pct` y est), évalués sur
+    /// l'équipement de `artifacts` et `relic` (`DerivedCriteria::gear`). Après `rebalance`, les
+    /// bornes SPD des speed tunes sont celles de `solve_priority` (les tunes sont revérifiés sur
+    /// les vitesses réelles, pas sur ces bornes).
     pub criteria: BuildCriteria,
     /// Runes portées à la fin : le build si `Found`, sinon les runes actuelles encore libres.
     pub runes: Vec<RuneId>,
+    /// Artefacts portés à la fin : ceux du build si `Found`, sinon ceux en place.
+    // ponytail: deux monstres peuvent recevoir le même artefact jusqu'à la tâche 7 (exclusivité).
+    pub artifacts: Vec<u64>,
+    /// Relique gravée à la fin : celle du build si `Found`, sinon celle en place.
+    pub relic: Option<u64>,
     pub trace: Trace,
 }
 
@@ -41,6 +50,62 @@ pub struct Trace {
 /// `stats::combat_speed`.
 pub fn combat_speed(m: &Monster, runes: &[&Rune], c: &BuildCriteria) -> f64 {
     stats::combat_speed(m, &stats::sheet_with_intangible(m, runes), c.spd_bonus_pct)
+}
+
+/// Artefacts et reliques que la recherche peut donner : les artefacts non intangibles, hors ceux
+/// des monstres exclus, et toutes les reliques (une relique sert à plusieurs monstres).
+pub fn gear_pool<'a>(account: &'a Account, config: &Config) -> (Vec<&'a Artifact>, Vec<&'a Relic>) {
+    let artifacts = account
+        .artifacts
+        .iter()
+        .filter(|a| !a.intangible)
+        .filter(|a| !a.owner.is_some_and(|o| config.excluded.contains(&o)))
+        .collect();
+    (artifacts, account.relics.iter().collect())
+}
+
+/// L'équipement d'une assignation, retrouvé dans le compte.
+pub fn loadout<'a>(account: &'a Account, a: &Assignment) -> Loadout<'a> {
+    loadout_of(account, &a.artifacts, a.relic)
+}
+
+/// L'équipement d'un build, retrouvé dans le compte.
+fn loadout_of<'a>(account: &'a Account, artifacts: &[u64], relic: Option<u64>) -> Loadout<'a> {
+    let mut out = Loadout::default();
+    for (slot, id) in out.artifacts.iter_mut().zip(artifacts) {
+        *slot = account.artifacts.iter().find(|a| a.id == *id);
+    }
+    out.relic = relic.and_then(|id| account.relics.iter().find(|r| r.id == id));
+    out
+}
+
+/// Une `Assignment` : l'équipement du build trouvé, sinon celui en place, et les critères
+/// évalués dessus.
+fn assignment(
+    account: &Account,
+    t: &ResolvedMonster,
+    outcome: SearchOutcome,
+    runes: Vec<RuneId>,
+    c: BuildCriteria,
+) -> Assignment {
+    let m = &t.monster;
+    let loadout = match &outcome {
+        SearchOutcome::Found { build, .. } => {
+            let ids: Vec<u64> = build.artifacts.iter().flatten().copied().collect();
+            loadout_of(account, &ids, build.relic)
+        }
+        _ => gear::equipped(account, m.unit_id),
+    };
+    Assignment {
+        unit_id: m.unit_id,
+        name: t.name.clone(),
+        artifacts: loadout.artifacts.iter().flatten().map(|a| a.id).collect(),
+        relic: loadout.relic.map(|r| r.id),
+        criteria: search::with_loadout(m, &loadout, &c),
+        outcome,
+        runes,
+        trace: Trace::default(),
+    }
 }
 
 /// Runes `upgrade >= seuil`, hors runes des monstres exclus.
@@ -64,7 +129,8 @@ pub fn equipped_builds(account: &Account, config: &Config) -> Vec<Assignment> {
         .collect()
 }
 
-/// Les runes en place d'un monstre, en `Assignment` ; `NoBuild` sans ses 6 runes.
+/// Les runes et l'équipement en place d'un monstre, en `Assignment` ; `NoBuild` sans ses
+/// 6 runes.
 fn equipped_build(account: &Account, t: &ResolvedMonster) -> Assignment {
     let m = &t.monster;
     let mut equipped: Vec<&Rune> = account
@@ -73,27 +139,18 @@ fn equipped_build(account: &Account, t: &ResolvedMonster) -> Assignment {
         .filter(|r| r.owner == Some(m.unit_id))
         .collect();
     equipped.sort_by_key(|r| r.slot);
+    let loadout = gear::equipped(account, m.unit_id);
     let outcome = match <[&Rune; 6]>::try_from(&equipped[..]) {
         Ok(build) => SearchOutcome::Found {
-            runes: build.map(|r| r.id),
-            score: search::objective(
-                m,
-                &search::with_gear(m, &equipped, &t.criteria),
-                &t.criteria,
-            ),
+            build: Build::with_loadout(build.map(|r| r.id), &loadout),
+            score: search::build_score(m, &equipped, &loadout, &t.criteria),
         },
         Err(_) => SearchOutcome::NoBuild {
             reason: format!("{} of 6 runes equipped", equipped.len()),
         },
     };
-    Assignment {
-        unit_id: m.unit_id,
-        name: t.name.clone(),
-        outcome,
-        criteria: t.criteria.clone(),
-        runes: equipped.iter().map(|r| r.id).collect(),
-        trace: Trace::default(),
-    }
+    let runes = equipped.iter().map(|r| r.id).collect();
+    assignment(account, t, outcome, runes, t.criteria.clone())
 }
 
 /// Répartition du mode de `config` : par priorité, puis `rebalance` en mode équilibré.
@@ -129,7 +186,11 @@ pub fn optimize(account: &Account, config: &Config) -> Vec<Assignment> {
 pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
     let mut order: Vec<&ResolvedMonster> = config.targets.iter().collect();
     order.sort_by_key(|t| (t.rune_mode != RuneMode::Optimize, t.priority));
+    let (artifacts, relics) = gear_pool(account, config);
     let mut s = Solver {
+        account,
+        artifacts,
+        relics,
         by_id: account.runes.iter().map(|r| (r.id, r)).collect(),
         base: pool(account, config),
         taken: HashSet::new(),
@@ -179,19 +240,25 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
         let m = &t.monster;
         if !in_checked(m.unit_id) {
             PROGRESS.begin(format!("{}: any build", t.name));
-            if search::any_build(m, &s.pool(), &t.criteria).0.is_none() {
+            if search::any_build(m, &s.pool(), &s.gear(), &t.criteria)
+                .0
+                .is_none()
+            {
                 alone.insert(
                     m.unit_id,
-                    search::best_build_stats(m, &s.pool(), &t.criteria),
+                    search::best_build_stats(m, &s.pool(), &s.gear(), &t.criteria),
                 );
             }
             continue;
         }
         PROGRESS.begin(format!("{}: max speed", t.name));
-        if search::any_build(m, &s.pool(), &t.criteria).0.is_none() {
+        if search::any_build(m, &s.pool(), &s.gear(), &t.criteria)
+            .0
+            .is_none()
+        {
             alone.insert(
                 m.unit_id,
-                search::best_build_stats(m, &s.pool(), &t.criteria),
+                search::best_build_stats(m, &s.pool(), &s.gear(), &t.criteria),
             );
             continue;
         }
@@ -205,10 +272,14 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
         c.derived.weights = [0.0; 3];
         c.min = [None; 8];
         c.derived.min = [None; 3];
-        if let SearchOutcome::Found { runes, .. } = search::best_build_stats(m, &s.pool(), &c).0 {
+        // L'équipement ne donne pas de SPD : inutile de le chercher.
+        let none = GearPool::default();
+        if let SearchOutcome::Found { build, .. } =
+            search::best_build_stats(m, &s.pool(), &none, &c).0
+        {
             let floor = stats::combat_speed(m, &m.base, c.spd_bonus_pct);
             let lo = t.criteria.min[Sheet::Spd].map_or(floor, |v| stats::ceil_speed(v).max(floor));
-            let hi = s.speed(m, &runes, &c);
+            let hi = s.speed(m, &build.runes, &c);
             s.ranges.insert(m.unit_id, (lo as u32, hi as u32));
         }
     }
@@ -236,10 +307,17 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
             continue;
         }
         let a = equipped_build(account, t);
-        let SearchOutcome::Found { runes, .. } = a.outcome else {
+        let SearchOutcome::Found { build, .. } = a.outcome else {
             continue;
         };
-        if score_and_speed(m, &t.criteria, &runes.map(|id| s.by_id[&id])).is_some()
+        let runes = build.runes;
+        let loadout = gear::equipped(account, m.unit_id);
+        let (worn_artifacts, worn_relic) = loadout_parts(&loadout);
+        let worn = GearPool {
+            artifacts: &worn_artifacts,
+            relics: &worn_relic,
+        };
+        if score_and_speed(m, &t.criteria, &runes.map(|id| s.by_id[&id]), &worn).is_some()
             && s.speed_ok(m.unit_id, s.speed(m, &runes, &t.criteria) as u32)
         {
             s.pin(m, &a);
@@ -284,22 +362,19 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
                 return Some(a);
             }
             let (outcome, search) = alone.remove(&u)?;
+            // Il garde ses runes actuelles encore libres.
+            let runes = account
+                .runes
+                .iter()
+                .filter(|r| r.owner == Some(u) && !taken.contains(&r.id))
+                .map(|r| r.id)
+                .collect();
             Some(Assignment {
-                unit_id: u,
-                name: t.name.clone(),
-                outcome,
-                criteria: t.criteria.clone(),
-                // Il garde ses runes actuelles encore libres.
-                runes: account
-                    .runes
-                    .iter()
-                    .filter(|r| r.owner == Some(u) && !taken.contains(&r.id))
-                    .map(|r| r.id)
-                    .collect(),
                 trace: Trace {
                     search,
                     ..Trace::default()
                 },
+                ..assignment(account, t, outcome, runes, t.criteria.clone())
             })
         })
         .collect()
@@ -324,6 +399,10 @@ struct DeadEnd {
 
 /// L'état du mode priorité : runes prises, vitesses connues, et un niveau par monstre traité.
 struct Solver<'a> {
+    account: &'a Account,
+    /// Artefacts et reliques de toutes les recherches (`gear_pool`).
+    artifacts: Vec<&'a Artifact>,
+    relics: Vec<&'a Relic>,
     by_id: HashMap<u64, &'a Rune>,
     /// Le pool de départ : il garde son ordre, donc l'ordre d'exploration, au fil des retours
     /// en arrière.
@@ -343,7 +422,8 @@ struct Solver<'a> {
     labels: Vec<String>,
     /// N° du build en cours à chaque niveau, pour la progression.
     at: Vec<u64>,
-    /// Vérification en avance, par niveau : le dernier build trouvé et sa vitesse de combat.
+    /// Vérification en avance, par niveau : les runes du dernier build trouvé et sa vitesse de
+    /// combat.
     witness: Vec<Option<([RuneId; 6], u32)>>,
     /// Vérification en avance, par niveau : les états prouvés sans issue.
     dead: Vec<Vec<DeadEnd>>,
@@ -352,6 +432,13 @@ struct Solver<'a> {
 }
 
 impl<'a> Solver<'a> {
+    fn gear(&self) -> GearPool<'_> {
+        GearPool {
+            artifacts: &self.artifacts,
+            relics: &self.relics,
+        }
+    }
+
     fn pool(&self) -> Vec<&'a Rune> {
         self.base
             .iter()
@@ -460,6 +547,8 @@ impl<'a> Solver<'a> {
         if t.rune_mode == RuneMode::Neglect {
             c.weights = [-1.0; 8];
             c.derived.weights = [0.0; 3];
+            c.gear.dmg = None;
+            c.gear.named.clear();
         }
         c
     }
@@ -532,11 +621,11 @@ impl<'a> Solver<'a> {
             config::tighten_max(&mut c, hi as f64);
         }
         let m = &self.levels[j].monster;
-        let (found, stats) = search::any_build(m, &self.pool(), &c);
+        let (found, stats) = search::any_build(m, &self.pool(), &self.gear(), &c);
         self.traces[j].search.add(stats);
-        if let Some(runes) = found {
-            let v = self.speed(m, &runes, &c) as u32;
-            self.witness[j] = Some((runes, v));
+        if let Some(build) = found {
+            let v = self.speed(m, &build.runes, &c) as u32;
+            self.witness[j] = Some((build.runes, v));
             return true;
         }
         let mine: Vec<RuneId> = self.chosen[k].as_ref().map_or(Vec::new(), |a| {
@@ -549,7 +638,7 @@ impl<'a> Solver<'a> {
         let mut freed = Vec::new();
         for &id in &mine {
             self.taken.remove(&id);
-            let (found, stats) = search::any_build(m, &self.pool(), &c);
+            let (found, stats) = search::any_build(m, &self.pool(), &self.gear(), &c);
             self.traces[j].search.add(stats);
             if found.is_some() {
                 self.taken.insert(id);
@@ -580,7 +669,7 @@ impl<'a> Solver<'a> {
                     config::tighten_min(&mut c, lo as f64);
                     config::tighten_max(&mut c, hi as f64);
                 }
-                let (found, stats) = search::any_build(m, &self.pool(), &c);
+                let (found, stats) = search::any_build(m, &self.pool(), &self.gear(), &c);
                 self.traces[j].search.add(stats);
                 found.is_none()
             };
@@ -627,14 +716,7 @@ impl<'a> Solver<'a> {
         self.taken.extend(&runes);
         let speed = self.speed(&t.monster, &runes, &c);
         self.speeds.insert(t.monster.unit_id, speed as u32);
-        self.chosen[k] = Some(Assignment {
-            unit_id: t.monster.unit_id,
-            name: t.name.clone(),
-            outcome,
-            criteria: c,
-            runes,
-            trace: Trace::default(),
-        });
+        self.chosen[k] = Some(assignment(self.account, t, outcome, runes, c));
     }
 
     fn unplace(&mut self, k: usize) {
@@ -664,10 +746,10 @@ impl<'a> Solver<'a> {
             config::tighten_max(&mut c, a.last().map_or(lo.saturating_sub(1), |&v| v) as f64);
         }
         self.progress(k, 1);
-        let (outcome, stats) = search::best_build_stats(m, &self.pool(), &c);
+        let (outcome, stats) = search::best_build_stats(m, &self.pool(), &self.gear(), &c);
         self.traces[k].search.add(stats);
         let runes = match &outcome {
-            SearchOutcome::Found { runes, .. } => runes.to_vec(),
+            SearchOutcome::Found { build, .. } => build.runes.to_vec(),
             // Il garde ses runes actuelles encore libres.
             _ => {
                 let mut ids: Vec<RuneId> = self
@@ -708,37 +790,38 @@ impl<'a> Solver<'a> {
                 Some(a) => contiguous_ranges(a).into_iter().map(Some).collect(),
                 None => vec![None],
             };
-            let mut best: Option<(f64, [RuneId; 6])> = None;
+            let mut best: Option<(f64, Build)> = None;
             for span in spans {
                 let mut c = c.clone();
                 if let Some((lo, hi)) = span {
                     config::tighten_min(&mut c, lo as f64);
                     config::tighten_max(&mut c, hi as f64);
                 }
-                let (outcome, stats) = search::best_build_stats(m, &pool, &c);
+                let (outcome, stats) = search::best_build_stats(m, &pool, &self.gear(), &c);
                 self.traces[k].search.add(stats);
-                if let SearchOutcome::Found { runes, score } = outcome
+                if let SearchOutcome::Found { build, score } = outcome
                     && best.is_none_or(|b| score > b.0 + EPS)
                 {
-                    best = Some((score, runes));
+                    best = Some((score, build));
                 }
             }
-            let Some((score, runes)) = best else {
+            let Some((score, build)) = best else {
                 return false;
             };
             self.traces[k].tried += 1;
-            let found = SearchOutcome::Found { runes, score };
-            self.place(k, found, runes.to_vec(), c, &allowed);
+            let found = SearchOutcome::Found { build, score };
+            self.place(k, found, build.runes.to_vec(), c, &allowed);
             return true;
         }
 
-        let mut builds = search::Builds::new(m, &pool, &c);
+        let mut builds = search::Builds::new(m, &pool, &self.gear(), &c);
         let mut tried = 0;
         loop {
             self.progress(k, tried + 1);
-            let Some(runes) = builds.next() else {
+            let Some(build) = builds.next() else {
                 break;
             };
+            let runes = build.runes;
             let speed = self.speed(m, &runes, &c) as u32;
             if allowed
                 .as_ref()
@@ -749,8 +832,9 @@ impl<'a> Solver<'a> {
             tried += 1;
             self.traces[k].tried += 1;
             let worn = runes.map(|id| self.by_id[&id]);
-            let score = search::objective(m, &search::with_gear(m, &worn, &c), &c);
-            let found = SearchOutcome::Found { runes, score };
+            let loadout = self.gear().loadout(&build);
+            let score = search::build_score(m, &worn, &loadout, &c);
+            let found = SearchOutcome::Found { build, score };
             self.place(k, found, runes.to_vec(), c.clone(), &allowed);
             if !self.followers_feasible(k) {
                 self.traces[k].rejected += 1;
@@ -859,6 +943,7 @@ const EPS: f64 = 1e-9;
 pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -> Vec<Assignment> {
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let full = pool(account, config);
+    let (artifacts, relics) = gear_pool(account, config);
     let target = |unit_id: u64| {
         config
             .targets
@@ -879,9 +964,13 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
             if t.rune_mode != RuneMode::Optimize {
                 return None;
             }
+            let gear = GearPool {
+                artifacts: &artifacts,
+                relics: &relics,
+            };
             match (
                 &a.outcome,
-                search::best_build(&t.monster, &full, &t.criteria),
+                search::best_build(&t.monster, &full, &gear, &t.criteria),
             ) {
                 (SearchOutcome::Found { .. }, SearchOutcome::Found { score, .. })
                     if score > EPS =>
@@ -892,14 +981,25 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
             }
         })
         .collect();
-    // (index dans `out`, poids (N − rang + 1) ÷ score seul, build par slot, score).
-    let mut parts: Vec<(usize, f64, [RuneId; 6], f64)> = Vec::new();
+    // (index dans `out`, poids (N − rang + 1) ÷ score seul, runes par slot, score, build).
+    let mut parts: Vec<(usize, f64, [RuneId; 6], f64, Build)> = Vec::new();
     for (i, s) in solo.iter().enumerate() {
-        let (Some(s), SearchOutcome::Found { runes, score }) = (s, &out[i].outcome) else {
+        let (Some(s), SearchOutcome::Found { build, score }) = (s, &out[i].outcome) else {
             continue;
         };
-        parts.push((i, (n - i) as f64 / s, *runes, *score));
+        parts.push((i, (n - i) as f64 / s, build.runes, *score, *build));
     }
+    // Chacun garde l'équipement que `solve_priority` lui a donné (ou en retire une pièce si ses
+    // nouvelles runes s'en passent mieux) : seules ses runes s'échangent.
+    // ponytail: le mode équilibré n'échange pas d'artefact ni de relique entre monstres.
+    let worn: Vec<(Vec<&Artifact>, Vec<&Relic>)> = out
+        .iter()
+        .map(|a| loadout_parts(&loadout_of(account, &a.artifacts, a.relic)))
+        .collect();
+    let gear_of = |i: usize| GearPool {
+        artifacts: &worn[i].0,
+        relics: &worn[i].1,
+    };
 
     let mut speeds: HashMap<u64, f64> = out
         .iter()
@@ -930,20 +1030,21 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
     let mut free: Vec<&Rune> = full.into_iter().filter(|r| !used.contains(&r.id)).collect();
 
     // Applique les nouveaux builds si tout tient et que l'objectif monte ; sinon ne touche rien.
-    let mut try_move = |parts: &mut [(usize, f64, [RuneId; 6], f64)],
+    let mut try_move = |parts: &mut [(usize, f64, [RuneId; 6], f64, Build)],
                         moves: &[(usize, [RuneId; 6])]| {
         let mut done = Vec::new();
         let mut gain = 0.0;
-        for &(p, build) in moves {
-            let (i, w, _, old) = parts[p];
+        for &(p, runes) in moves {
+            let (i, w, _, old, _) = parts[p];
             let t = target(out[i].unit_id);
-            let Some((score, speed)) =
-                score_and_speed(&t.monster, &t.criteria, &build.map(|id| by_id[&id]))
+            let worn = runes.map(|id| by_id[&id]);
+            let Some((score, speed, build)) =
+                score_and_speed(&t.monster, &t.criteria, &worn, &gear_of(i))
             else {
                 return false;
             };
             gain += w * (score - old);
-            done.push((p, build, score, speed));
+            done.push((p, runes, score, speed, build));
         }
         let saved: Vec<(u64, f64)> = done
             .iter()
@@ -959,9 +1060,10 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
             speeds.extend(saved);
             return false;
         }
-        for (p, build, score, _) in done {
-            parts[p].2 = build;
+        for (p, runes, score, _, build) in done {
+            parts[p].2 = runes;
             parts[p].3 = score;
+            parts[p].4 = build;
         }
         true
     };
@@ -994,26 +1096,39 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
         }
     }
 
-    for (i, _, build, score) in parts {
-        out[i].runes = build.to_vec();
-        out[i].outcome = SearchOutcome::Found {
-            runes: build,
-            score,
+    for (i, _, runes, score, build) in parts {
+        let t = target(out[i].unit_id);
+        let found = SearchOutcome::Found { build, score };
+        let c = out[i].criteria.clone();
+        let trace = std::mem::take(&mut out[i].trace);
+        out[i] = Assignment {
+            trace,
+            ..assignment(account, t, found, runes.to_vec(), c)
         };
     }
     PROGRESS.begin("");
     out
 }
 
-/// Score et vitesse de combat d'un build, ou `None` s'il sort des critères : `best_build` sur
-/// ses seules 6 runes, pour garder les règles au même endroit.
+/// Score, vitesse de combat et build (équipement retenu compris) de ces 6 runes, ou `None`
+/// s'ils sortent des critères : `best_build` sur ces seules runes et cet équipement, pour garder
+/// les règles au même endroit.
 fn score_and_speed(
     m: &Monster,
     c: &search::BuildCriteria,
-    build: &[&Rune; 6],
-) -> Option<(f64, f64)> {
-    match search::best_build(m, build, c) {
-        SearchOutcome::Found { score, .. } => Some((score, combat_speed(m, build, c))),
+    runes: &[&Rune; 6],
+    gear: &GearPool,
+) -> Option<(f64, f64, Build)> {
+    match search::best_build(m, runes, gear, c) {
+        SearchOutcome::Found { build, score } => Some((score, combat_speed(m, runes, c), build)),
         _ => None,
     }
+}
+
+/// Les artefacts et la relique d'un équipement, en listes (pour un `GearPool`).
+fn loadout_parts<'a>(loadout: &Loadout<'a>) -> (Vec<&'a Artifact>, Vec<&'a Relic>) {
+    (
+        loadout.artifacts.iter().flatten().copied().collect(),
+        loadout.relic.into_iter().collect(),
+    )
 }
