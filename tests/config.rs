@@ -37,6 +37,7 @@ fn bestiary() -> Bestiary {
         element: "Fire".into(),
         lead: None,
         image_filename: String::new(),
+        archetype: String::new(),
     };
     Bestiary(vec![
         entry(14105, "Rica"),
@@ -170,6 +171,7 @@ fn derived_bestiary() -> Bestiary {
                 element: None,
             }),
             image_filename: String::new(),
+            archetype: String::new(),
         },
         Entry {
             com2us_id: 90004,
@@ -177,6 +179,7 @@ fn derived_bestiary() -> Bestiary {
             element: "Fire".into(),
             lead: None,
             image_filename: String::new(),
+            archetype: String::new(),
         },
     ])
 }
@@ -519,6 +522,7 @@ fn raid_leads_apply_to_every_raid_team() {
             element: "Fire".into(),
             lead: Some(lead(19.0, "General", None)),
             image_filename: String::new(),
+            archetype: String::new(),
         },
         Entry {
             com2us_id: 90004,
@@ -526,6 +530,7 @@ fn raid_leads_apply_to_every_raid_team() {
             element: "Fire".into(),
             lead: Some(lead(23.0, "Element", Some("Fire"))),
             image_filename: String::new(),
+            archetype: String::new(),
         },
     ]);
     let cr = |content: &str| {

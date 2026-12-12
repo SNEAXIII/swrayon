@@ -125,6 +125,11 @@ comme `unit_style`, `None` pour `material`, `none` ou un vieux cache. Rafraîchi
 **Done when:** un test lit une entrée avec et sans `archetype` ; `Bestiary::archetype` rend la
 bonne valeur pour les 4 archétypes et `None` sinon.
 
+**Departures:**
+- `Entry::archetype` est une `String`.
+- L'API écrit `Attack`, `Defense`, `HP`, `Support` et `Material` (relevé le 2026-12-12) : la comparaison ignore la casse.
+- `data/bestiary.json` reste à rafraîchir avec `cargo bestiary` ; d'ici là, `archetype` rend `None` et aucun artefact d'archétype n'est proposé.
+
 ### Task 3: Une seule formule des dégâts (swcalc)
 
 **Files:** `src/damage.rs` (nouveau), `src/derived.rs`, `src/combat/damage.rs`, `src/config.rs`, `src/lib.rs`, `tests/derived.rs`, `tests/combat_engine.rs`, `tests/damage.rs` (nouveau)

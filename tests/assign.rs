@@ -91,6 +91,7 @@ fn bestiary() -> Bestiary {
         element: element.into(),
         lead,
         image_filename: String::new(),
+        archetype: String::new(),
     };
     Bestiary(vec![
         entry(
