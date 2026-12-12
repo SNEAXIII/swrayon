@@ -4,13 +4,18 @@ use std::collections::{HashMap, HashSet};
 
 use rayon::prelude::*;
 
-use crate::config::{self, Config, Mode, ResolvedMonster, RuneMode, SpeedTune, Team};
+use crate::bestiary::Bestiary;
+use crate::combat::{self, CombatPlan, Failure, Member, Run, Target};
+use crate::config::{self, Config, CriteriaFile, Mode, ResolvedMonster, RuneMode, SpeedTune, Team};
+use crate::dungeons::{Dungeons, Floor};
 use crate::export::{Account, Monster, Rune};
-use crate::gear::{self, Artifact, Loadout, Relic};
+use crate::gear::{self, Artifact, DmgMods, Loadout, Relic, RelicBonus, RelicProperty};
+use crate::report;
 use crate::search::{
     self, Build, BuildCriteria, GearPool, PROGRESS, RuneId, SearchOutcome, SearchStats,
 };
-use crate::stats::{self, Sheet};
+use crate::skills::Skills;
+use crate::stats::{self, Sheet, Stats};
 use crate::turns;
 
 #[derive(Debug, Clone)]
@@ -37,7 +42,203 @@ pub struct Assignment {
     /// Builds proposés (`ResolvedMonster::proposals` > 1, voir `propose`) : le build affecté,
     /// puis les meilleurs dont la paire d'artefacts diffère. Vide sinon.
     pub proposals: Vec<Build>,
+    /// Contrainte de kill (`optimize` avec un `KillCheck`) : ce que la simulation de son équipe
+    /// reproche aux builds retenus, « wave 2: missing 4 210 damage on Kuhn » ; `None` si elle
+    /// passe, ou hors équipe vérifiée. Le même texte sur chaque membre de l'équipe.
+    pub kill: Option<String>,
     pub trace: Trace,
+}
+
+/// Contrainte de kill : de quoi simuler les équipes **vérifiées**, celles dont le donjon a au
+/// moins une `[[team.wave]]` avec des tours.
+pub struct KillCheck<'a> {
+    pub skills: &'a Skills,
+    /// Une entrée par équipe de `Config::teams` (même index que `ResolvedMonster::team`) ;
+    /// `None` pour une équipe non vérifiée.
+    pub teams: Vec<Option<Verified<'a>>>,
+}
+
+/// Une équipe vérifiée : son plan, son étage et ses membres dans l'ordre du plan.
+pub struct Verified<'a> {
+    pub plan: CombatPlan,
+    pub floor: &'a Floor,
+    /// Noms écrits dans `TeamEntry::members`.
+    pub names: Vec<String>,
+    /// `unit_id` des membres, même ordre.
+    pub members: Vec<u64>,
+    /// CR que le lead donne à chaque membre, même ordre.
+    pub lead_cr: Vec<f64>,
+}
+
+impl Verified<'_> {
+    /// Le membre n° `position` tel que le plan le voit.
+    fn member(&self, position: usize) -> Member<'_> {
+        Member {
+            name: self.names.get(position).map_or("?", String::as_str),
+            position,
+            lead_cr: self.lead_cr.get(position).copied().unwrap_or(0.0),
+        }
+    }
+}
+
+impl<'a> KillCheck<'a> {
+    /// Les équipes vérifiées de `raw` (résolu en `config`) : un donjon connu de `dungeons` et au
+    /// moins une vague avec des tours.
+    pub fn new(
+        raw: &CriteriaFile,
+        config: &Config,
+        bestiary: &Bestiary,
+        skills: &'a Skills,
+        dungeons: &'a Dungeons,
+    ) -> Result<Self, String> {
+        let mut teams = Vec::with_capacity(config.teams.len());
+        for team in &config.teams {
+            let entry = raw.teams.iter().find(|e| e.name == team.name);
+            let floor = entry.and_then(|e| e.dungeon.as_deref().and_then(|n| dungeons.floor(n)));
+            let (Some(entry), Some(floor)) = (entry, floor) else {
+                teams.push(None);
+                continue;
+            };
+            if !entry.has_turns() {
+                teams.push(None);
+                continue;
+            }
+            let plan = combat::plan(entry, Some(floor), &entry.members)?;
+            let (_, members, lead_cr) = combat::team_members(config, entry, bestiary)?;
+            teams.push(Some(Verified {
+                plan,
+                floor,
+                names: entry.members.clone(),
+                members: members.iter().map(|t| t.monster.unit_id).collect(),
+                lead_cr,
+            }));
+        }
+        Ok(KillCheck { skills, teams })
+    }
+
+    fn team(&self, ti: Option<usize>) -> Option<&Verified<'a>> {
+        self.teams.get(ti?)?.as_ref()
+    }
+}
+
+/// Ce que la simulation d'une équipe reproche à ses builds.
+#[derive(Debug, Clone)]
+struct Verdict {
+    /// Vague ratée, à partir de 1.
+    wave: usize,
+    failure: Failure,
+    /// Positions (dans l'équipe) des membres dont le build peut changer l'issue ; vide si aucun
+    /// build n'y peut rien (erreur de séquence).
+    blame: Vec<usize>,
+    /// L'échec vaut aussi pour une borne (`combat::simulate_bound` avec des combattants
+    /// optimistes) : erreur de séquence, ou objectif en vie dans la première vague calculée,
+    /// `one_shot`.
+    bound: bool,
+}
+
+impl Verdict {
+    /// « wave 2: missing 4 210 damage on Kuhn », ou le texte de l'échec.
+    fn text(&self) -> String {
+        let what = match &self.failure {
+            Failure::Missing { remaining } => remaining
+                .iter()
+                .map(|(name, hp)| format!("missing {} damage on {name}", report::mana(*hp as u64)))
+                .collect::<Vec<_>>()
+                .join(", "),
+            f => f.to_string(),
+        };
+        format!("wave {}: {what}", self.wave)
+    }
+}
+
+/// Simule l'équipe `v` avec ces builds (un par membre, dans l'ordre du plan : sa cible et son
+/// `Assignment`). `None` si l'étage est nettoyé.
+///
+/// Les membres en cause (`Verdict::blame`) :
+/// - une séquence invalide ou un skill absent (`Invalid`, `NoSkill`) : aucun, ce n'est pas une
+///   affaire de builds ;
+/// - l'objectif encore en vie (`Missing`), ou un tour ` no_kill` qui tue (`Overkill`), alors
+///   que toutes les vagues jouées sont `one_shot` : ceux qui ont fait des dégâts. L'ordre
+///   suivait la séquence et aucun ennemi n'a joué : seuls leurs dégâts décident (la vitesse
+///   d'un autre ne fait que changer l'ordre, donc échouer autrement) ; personne si aucun n'a
+///   frappé ;
+/// - sinon (ordre, cut, allié mort…) : tous, la vitesse et la survie de chacun comptent.
+fn simulate_team(
+    v: &Verified,
+    skills: &Skills,
+    by_id: &HashMap<u64, &Rune>,
+    members: &[(&ResolvedMonster, &Assignment)],
+) -> Option<Verdict> {
+    let allies: Vec<combat::Fighter> = members
+        .iter()
+        .enumerate()
+        .map(|(position, (t, a))| {
+            let runes: Vec<&Rune> = a
+                .runes
+                .iter()
+                .filter_map(|id| by_id.get(id).copied())
+                .collect();
+            combat::fighter(t, &v.member(position), &runes, &a.criteria, skills)
+        })
+        .collect();
+    let run = combat::simulate(&v.plan, &allies, v.floor, skills);
+    judge(&v.plan, &run, allies.len())
+}
+
+/// Le verdict d'un déroulé de `n` alliés (voir `simulate_team`).
+fn judge(plan: &CombatPlan, run: &Run, n: usize) -> Option<Verdict> {
+    let failure = run.failure()?.clone();
+    let wave = run.waves.last().map_or(0, |w| w.wave);
+    let (blame, bound) = match &failure {
+        Failure::Invalid(_) | Failure::NoSkill { .. } => (Vec::new(), true),
+        Failure::Missing { .. } if one_shot_only(plan, run) => (dealers(run), first_computed(run)),
+        // Le lanceur a trop frappé, ou les autres trop peu avant lui : tous ceux qui frappent.
+        Failure::Overkill { .. } if one_shot_only(plan, run) => (dealers(run), false),
+        _ => ((0..n).collect(), false),
+    };
+    Some(Verdict {
+        wave,
+        failure,
+        blame,
+        bound,
+    })
+}
+
+/// La vague ratée de `run` est-elle la première calculée (les vagues d'avant sans séquence) ?
+/// Son état d'entrée ne dépend alors d'aucun build : `combat::simulate_bound` y borne le vrai
+/// déroulé.
+fn first_computed(run: &Run) -> bool {
+    let n = run.waves.len().saturating_sub(1);
+    run.waves[..n]
+        .iter()
+        .all(|w| w.status == combat::WaveStatus::NotComputed)
+}
+
+/// Toutes les vagues jouées de `run` sont-elles `one_shot` (aucun ennemi n'y frappe) ?
+fn one_shot_only(plan: &CombatPlan, run: &Run) -> bool {
+    run.waves
+        .iter()
+        .all(|w| plan.waves.iter().any(|p| p.wave == w.wave && p.one_shot))
+}
+
+/// Positions des alliés qui ont fait des dégâts dans `run` (skill ou passif).
+fn dealers(run: &Run) -> Vec<usize> {
+    let mut out: Vec<usize> = run
+        .waves
+        .iter()
+        .flat_map(|w| &w.turns)
+        .filter_map(|t| match t.actor {
+            Target::Ally(i) => {
+                let passive = t.passive.iter().flat_map(|p| &p.hits);
+                let hit = t.hits.iter().chain(passive).any(|h| h.damage > 0);
+                hit.then_some(i)
+            }
+            Target::Enemy(_) => None,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// Ce que `--debug` montre d'un monstre (vide hors recherche).
@@ -125,6 +326,7 @@ fn assignment(
         outcome,
         runes,
         proposals: Vec::new(),
+        kill: None,
         trace: Trace::default(),
     }
 }
@@ -191,7 +393,11 @@ fn equipped_build(account: &Account, t: &ResolvedMonster) -> Assignment {
 ///
 /// Les couches tournent en parallèle. Résultat : la couche physique, puis les équipes en preset
 /// dans l'ordre du fichier, chacune dans son ordre de traitement (`solve_priority`).
-pub fn optimize(account: &Account, config: &Config) -> Vec<Assignment> {
+///
+/// Avec `kill`, la contrainte de kill vaut en mode priorité (`solve_priority`) ; dans les deux
+/// modes, chaque membre d'une équipe vérifiée reçoit le verdict de la simulation de ses builds
+/// retenus (`Assignment::kill`).
+pub fn optimize(account: &Account, config: &Config, kill: Option<&KillCheck>) -> Vec<Assignment> {
     let on_team = |t: &ResolvedMonster, ti: usize| t.team == Some(ti);
     let mut layers: Vec<Config> = Vec::new();
     let physical: Vec<usize> = (0..config.teams.len())
@@ -221,11 +427,15 @@ pub fn optimize(account: &Account, config: &Config) -> Vec<Assignment> {
     layers
         .par_iter()
         .map(|c| {
-            let out = solve_priority(account, c);
             let mut out = match c.mode {
-                Mode::Priority => out,
-                Mode::Balanced => rebalance(account, c, out),
+                Mode::Priority => solve_priority(account, c, kill),
+                // ponytail: le mode équilibré ne vérifie pas la contrainte de kill (ni au départ,
+                // ni dans ses échanges) : le rapport dit seulement si l'étage est nettoyé.
+                Mode::Balanced => rebalance(account, c, solve_priority(account, c, None)),
             };
+            if let Some(kill) = kill {
+                settle_kill(account, c, kill, &mut out);
+            }
             propose(account, c, &mut out);
             out
         })
@@ -287,13 +497,32 @@ fn tag(config: &Config, text: &str) -> String {
 /// l'ordre des scores, mêlés à l'énumération (`Solver::try_place_from`) : le résultat reste
 /// l'optimum exact par priorité.
 ///
+/// Contrainte de kill (`kill`) : une équipe vérifiée (`KillCheck`) dont aucun membre n'est sans
+/// build est simulée dès que le dernier de ses membres traités est posé (`Solver::kill_ok`) ;
+/// un échec rejette ce build comme la vérification en avance. Si le build de ce dernier n'y
+/// est pour rien (`Verdict::blame`), aucun des siens n'y peut rien : la recherche revient
+/// directement au dernier membre en cause (`Solver::jump`). Un échec que nul build posé ne
+/// peut changer (séquence invalide, skill absent, ou seuls des monstres fixés en cause) cesse
+/// de contraindre l'équipe. Le dernier niveau, quand il clôt une équipe vérifiée, énumère ses
+/// builds comme les autres. Avant, à chaque niveau d'une équipe vérifiée, une borne
+/// (`Solver::bound_ok`) simule l'équipe avec ses membres pas encore posés au mieux, dans
+/// l'ordre de sa séquence : si l'objectif de la première vague calculée survit même ainsi, le
+/// build (ou tout le niveau) est rejeté sans chercher les suivants. Ce module ne pose pas
+/// `Assignment::kill` (`optimize` le fait).
+///
 /// Résultat dans l'ordre de traitement, les `keep` et `neglect` après les `optimize`.
 // ponytail: un groupe sans solution complète est parcouru en entier avant le repli (le monstre
 // bloqué prend son meilleur build sans regarder les suivants, et son équipe n'est plus
 // simulée) ; la vérification en avance ne voit qu'un suivant à la fois, donc exponentiel si les
 // runes manquent à plusieurs ensemble. Une borne de faisabilité par paire de monstres si ça
-// arrive.
-pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
+// arrive. Contrainte de kill : la borne ne coupe que l'objectif en vie dans la première vague
+// calculée (voir `combat::simulate_bound` pour ce qui la rend muette) ; un échec plus loin, ou
+// d'ordre, de cut ou d'allié mort, que nul build ne corrige se parcourt en entier.
+pub fn solve_priority<'a>(
+    account: &'a Account,
+    config: &'a Config,
+    kill: Option<&'a KillCheck<'a>>,
+) -> Vec<Assignment> {
     let mut order: Vec<&ResolvedMonster> = config.targets.iter().collect();
     order.sort_by_key(|t| (t.rune_mode != RuneMode::Optimize, t.priority));
     let (artifacts, relics) = gear_pool(account, config);
@@ -320,6 +549,10 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
         banned: Vec::new(),
         banned_artifacts: Vec::new(),
         blamed: Vec::new(),
+        skills: kill.map(|k| k.skills),
+        kill_teams: Vec::new(),
+        pinned: HashMap::new(),
+        jump: None,
     };
     let mut fixed: HashMap<u64, Assignment> = HashMap::new();
     for t in order.iter().filter(|t| t.rune_mode == RuneMode::Keep) {
@@ -457,6 +690,52 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
     s.at = vec![0; s.levels.len()];
     s.witness = vec![None; s.levels.len()];
     s.dead = vec![Vec::new(); s.levels.len()];
+    // Les équipes vérifiées de la couche : ses membres y sont tous (une couche prend toutes les
+    // copies d'une équipe). Un membre sans build (`alone`) : pas de simulation.
+    let mut seen: Vec<usize> = Vec::new();
+    for ti in config.targets.iter().filter_map(|t| t.team) {
+        let Some(v) = kill.and_then(|k| k.team(Some(ti))) else {
+            continue;
+        };
+        if seen.contains(&ti) {
+            continue;
+        }
+        seen.push(ti);
+        let targets: Option<Vec<&ResolvedMonster>> = v
+            .members
+            .iter()
+            .map(|&u| {
+                config
+                    .targets
+                    .iter()
+                    .find(|t| t.team == Some(ti) && t.monster.unit_id == u)
+            })
+            .collect();
+        let Some(targets) = targets else {
+            continue;
+        };
+        let last = targets
+            .iter()
+            .filter_map(|t| s.level_of(t.monster.unit_id))
+            .max();
+        let enforced = !targets
+            .iter()
+            .any(|t| alone.contains_key(&t.monster.unit_id));
+        let optimistic = match (enforced, kill) {
+            (true, Some(kill)) => s.optimistic(v, &targets, kill.skills),
+            _ => None,
+        };
+        s.kill_teams.push(KillTeam {
+            v,
+            targets,
+            last,
+            enforced,
+            memo: HashMap::new(),
+            optimistic,
+            bounds: HashMap::new(),
+        });
+    }
+    s.pinned = fixed.clone();
     s.labels = s
         .levels
         .iter()
@@ -527,16 +806,60 @@ struct DeadEnd {
     speeds: Option<(u32, u32)>,
 }
 
+/// Une équipe vérifiée dans le solveur.
+struct KillTeam<'a> {
+    v: &'a Verified<'a>,
+    /// Cible de chaque membre, dans l'ordre du plan.
+    targets: Vec<&'a ResolvedMonster>,
+    /// Niveau du dernier membre traité : sa pose déclenche la simulation. `None` si tous sont
+    /// fixés.
+    last: Option<usize>,
+    /// La simulation contraint-elle encore la recherche ?
+    enforced: bool,
+    /// (runes, artefacts, relique) de chaque membre → verdict.
+    memo: HashMap<Vec<BuildKey>, Option<Verdict>>,
+    /// Borne : le combattant optimiste de chaque membre qui a un niveau (`None` pour un membre
+    /// fixé) ; `None` si l'un d'eux n'a aucun build.
+    optimistic: Option<Vec<Option<combat::Fighter>>>,
+    /// Borne : builds des membres posés (`None` : optimiste) → verdict qui vaut pour une borne.
+    bounds: HashMap<Vec<Option<BuildKey>>, Option<Verdict>>,
+}
+
+/// Un build essayé par `GearAlts` : (runes, artefacts, relique).
+type Tried = ([RuneId; 6], [Option<u64>; 2], Option<u64>);
+
+/// Ce qui distingue un build pour la simulation.
+type BuildKey = (Vec<RuneId>, Vec<u64>, Option<u64>);
+
+/// Une pièce d'équipement d'un build, à écarter d'un nœud de `GearAlts` : les ids d'artefacts et
+/// de reliques ne partagent pas le même espace. Une relique ne s'écarte que pour un membre
+/// d'équipe vérifiée (elle n'est jamais prise, seuls ses dégâts comptent).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Piece {
+    Artifact(u64),
+    Relic(u64),
+}
+
+/// Les pièces d'un build.
+fn pieces(build: &Build) -> Vec<Piece> {
+    let artifacts = build
+        .artifacts
+        .iter()
+        .flatten()
+        .map(|&id| Piece::Artifact(id));
+    artifacts.chain(build.relic.map(Piece::Relic)).collect()
+}
+
 /// Mode priorité, au niveau k : les autres équipements des jeux de runes déjà essayés, mêlés par
 /// score à l'énumération `Builds` (voir `Solver::try_place_from`).
 #[derive(Default)]
 struct GearAlts {
-    /// (score, build, artefacts écartés de son nœud) à essayer.
-    queue: Vec<(f64, Build, Vec<u64>)>,
-    /// Nœuds déjà ouverts : (runes, artefacts écartés, triés).
-    nodes: HashSet<([RuneId; 6], Vec<u64>)>,
-    /// (runes, artefacts) déjà essayés sans issue.
-    failed: HashSet<([RuneId; 6], [Option<u64>; 2])>,
+    /// (score, build, pièces écartées de son nœud) à essayer.
+    queue: Vec<(f64, Build, Vec<Piece>)>,
+    /// Nœuds déjà ouverts : (runes, pièces écartées, triées).
+    nodes: HashSet<([RuneId; 6], Vec<Piece>)>,
+    /// (runes, artefacts, relique) déjà essayés sans issue.
+    failed: HashSet<Tried>,
     /// Jeux de runes sondés (`Solver::probe`) : `None` sans issue quel que soit l'équipement,
     /// `Some(score)` d'un build qui en a une (−∞ si la sonde n'a pas pu se faire).
     probed: HashMap<[RuneId; 6], Option<f64>>,
@@ -592,6 +915,14 @@ struct Solver<'a> {
     /// Vérification en avance : les artefacts du niveau en cours en cause dans le dernier échec
     /// de `has_build`.
     blamed: Vec<u64>,
+    /// Contrainte de kill : le cache des skills (`None` : pas de vérification).
+    skills: Option<&'a Skills>,
+    kill_teams: Vec<KillTeam<'a>>,
+    /// Les monstres fixés (`keep`, `neglect` gardé) et leur assignation.
+    pinned: HashMap<u64, Assignment>,
+    /// Contrainte de kill : (niveau, équipe de `kill_teams`) où revenir sans essayer les builds
+    /// des niveaux d'après, qui ne changent rien à l'échec.
+    jump: Option<(usize, usize)>,
 }
 
 /// Les critères lisent-ils un artefact pour être tenus ? Seuls un minimum de PV, d'ATK ou de DEF
@@ -605,6 +936,258 @@ fn needs_artifacts(c: &BuildCriteria) -> bool {
 }
 
 impl<'a> Solver<'a> {
+    /// Le niveau du monstre `unit_id`, s'il en a un.
+    fn level_of(&self, unit_id: u64) -> Option<usize> {
+        self.levels
+            .iter()
+            .position(|t| t.monster.unit_id == unit_id)
+    }
+
+    /// Le niveau k est-il membre d'une équipe encore vérifiée ? Son équipement compte alors
+    /// pour les dégâts de son équipe.
+    fn kill_member(&self, k: usize) -> bool {
+        let u = self.levels[k].monster.unit_id;
+        self.kill_teams
+            .iter()
+            .any(|kt| kt.enforced && kt.targets.iter().any(|t| t.monster.unit_id == u))
+    }
+
+    /// Le niveau k clôt-il une équipe encore vérifiée ?
+    fn kill_last(&self, k: usize) -> bool {
+        self.kill_teams
+            .iter()
+            .any(|kt| kt.enforced && kt.last == Some(k))
+    }
+
+    /// La simulation de l'équipe vérifiée n° i sur les builds posés et fixés, mémorisée par jeu
+    /// de builds. `None` si elle passe, ou si un membre n'a pas de build.
+    fn verdict(&mut self, i: usize) -> Option<Verdict> {
+        let skills = self.skills?;
+        let kt = &self.kill_teams[i];
+        let members: Vec<(&ResolvedMonster, &Assignment)> = kt
+            .targets
+            .iter()
+            .map(|&t| {
+                let u = t.monster.unit_id;
+                let a = match self.level_of(u) {
+                    Some(k) => self.chosen[k].as_ref(),
+                    None => self.pinned.get(&u),
+                };
+                Some((t, a?))
+            })
+            .collect::<Option<_>>()?;
+        let key: Vec<BuildKey> = members
+            .iter()
+            .map(|(_, a)| (a.runes.clone(), a.artifacts.clone(), a.relic))
+            .collect();
+        if let Some(v) = kt.memo.get(&key) {
+            return v.clone();
+        }
+        let v = simulate_team(kt.v, skills, &self.by_id, &members);
+        self.kill_teams[i].memo.insert(key, v.clone());
+        v
+    }
+
+    /// Contrainte de kill après la pose du niveau k : s'il clôt une équipe vérifiée, ses vagues
+    /// passent-elles ? Un échec dont le build du niveau k n'est pas en cause pose `jump` sur le
+    /// dernier niveau en cause ; un échec où aucun niveau n'est en cause (séquence invalide,
+    /// seuls des monstres fixés) cesse de contraindre l'équipe, qui passe.
+    fn kill_ok(&mut self, k: usize) -> bool {
+        let Some(i) = self
+            .kill_teams
+            .iter()
+            .position(|kt| kt.enforced && kt.last == Some(k))
+        else {
+            return true;
+        };
+        let Some(v) = self.verdict(i) else {
+            return true;
+        };
+        self.decide(i, k, &v)
+    }
+
+    /// Ce que l'échec `v` de l'équipe vérifiée n° i dit du niveau k : `false` s'il rejette le
+    /// build posé au niveau k (ou, non posé, tout build), avec `jump` sur le dernier niveau
+    /// posé en cause s'il est plus haut ; `true` si aucun niveau posé n'est en cause : l'échec
+    /// ne dépend que des monstres fixés et des membres pris au mieux, l'équipe cesse de
+    /// contraindre.
+    fn decide(&mut self, i: usize, k: usize, v: &Verdict) -> bool {
+        let levels: Vec<usize> = v
+            .blame
+            .iter()
+            .filter_map(|&p| self.level_of(self.kill_teams[i].targets[p].monster.unit_id))
+            .filter(|&l| self.chosen[l].is_some())
+            .collect();
+        if levels.contains(&k) {
+            return false;
+        }
+        match levels.into_iter().max() {
+            Some(t) => {
+                self.jump = Some((t, i));
+                false
+            }
+            None => {
+                self.kill_teams[i].enforced = false;
+                true
+            }
+        }
+    }
+
+    /// Borne de la contrainte de kill au niveau k (posé ou non) : l'équipe vérifiée de k, ses
+    /// membres posés ou fixés avec leurs builds, les autres au mieux (`optimistic`), jouée par
+    /// `combat::simulate_bound` (ordre de la séquence, CD 222 et 223 en entier, tours ` no_kill`
+    /// qui laissent 1 PV). Si l'objectif de la première vague calculée survit même ainsi
+    /// (`Verdict::bound`), aucune suite ne la fait passer : `decide`. Mémorisée par builds
+    /// posés.
+    fn bound_ok(&mut self, k: usize) -> bool {
+        let u = self.levels[k].monster.unit_id;
+        let Some(i) = self
+            .kill_teams
+            .iter()
+            .position(|kt| kt.enforced && kt.targets.iter().any(|t| t.monster.unit_id == u))
+        else {
+            return true;
+        };
+        let Some(skills) = self.skills else {
+            return true;
+        };
+        let kt = &self.kill_teams[i];
+        let Some(optimistic) = &kt.optimistic else {
+            return true;
+        };
+        let mut key: Vec<Option<BuildKey>> = Vec::with_capacity(kt.targets.len());
+        let mut allies: Vec<combat::Fighter> = Vec::with_capacity(kt.targets.len());
+        for (position, &t) in kt.targets.iter().enumerate() {
+            let u = t.monster.unit_id;
+            let placed = match self.level_of(u) {
+                Some(l) => self.chosen[l].as_ref(),
+                None => self.pinned.get(&u),
+            };
+            match (placed, &optimistic[position]) {
+                (Some(a), _) => {
+                    key.push(Some((a.runes.clone(), a.artifacts.clone(), a.relic)));
+                    let runes: Vec<&Rune> = a
+                        .runes
+                        .iter()
+                        .filter_map(|id| self.by_id.get(id).copied())
+                        .collect();
+                    let member = kt.v.member(position);
+                    allies.push(combat::fighter(t, &member, &runes, &a.criteria, skills));
+                }
+                (None, Some(f)) => {
+                    key.push(None);
+                    allies.push(f.clone());
+                }
+                (None, None) => return true,
+            }
+        }
+        let v = match kt.bounds.get(&key) {
+            Some(v) => v.clone(),
+            None => {
+                let run = combat::simulate_bound(&kt.v.plan, &allies, kt.v.floor, skills);
+                let v = run
+                    .and_then(|run| judge(&kt.v.plan, &run, allies.len()))
+                    .filter(|v| v.bound);
+                self.kill_teams[i].bounds.insert(key, v.clone());
+                v
+            }
+        };
+        match v {
+            Some(v) => self.decide(i, k, &v),
+            None => true,
+        }
+    }
+
+    /// Les combattants optimistes des membres de l'équipe `v` qui ont un niveau : chaque stat
+    /// (PV, ATK, DEF, SPD, CR, CD) à son maximum sur tout le pool de runes et d'équipement, aux
+    /// critères du membre sans ses minimums ni maximums (une recherche par stat) ; effets
+    /// d'artefacts au maximum par slot, propriété de relique au maximum des reliques sur ces
+    /// stats. Aucun build réel ne fait mieux sur une seule de ces valeurs. `None` si un membre
+    /// n'a aucun build.
+    // ponytail: la borne ne coupe que la première vague calculée (une vague nettoyée plus vite
+    // laisse d'autres cooldowns à la suivante). Elle suppose chaque formule de skill croissante
+    // en ATK, PV, DEF et SPD du lanceur et décroissante en DEF de la cible (vrai des formules
+    // connues, pas vérifié une à une), et qu'un kill plus tôt au tour du porteur d'un passif
+    // remis à zéro par un kill (Tempest) ne lui coûte aucun dégât sur l'objectif : en vrai, un
+    // déclenchement plus tard pourrait profiter d'un DEF↓ posé entre-temps.
+    fn optimistic(
+        &self,
+        v: &Verified,
+        targets: &[&'a ResolvedMonster],
+        skills: &Skills,
+    ) -> Option<Vec<Option<combat::Fighter>>> {
+        let gear = self.gear(&self.artifacts);
+        let mut out = Vec::with_capacity(targets.len());
+        for (position, &t) in targets.iter().enumerate() {
+            if self.level_of(t.monster.unit_id).is_none() {
+                out.push(None);
+                continue;
+            }
+            let m = &t.monster;
+            let mut sheet: Stats = [0.0; 8];
+            for f in [
+                Sheet::Hp,
+                Sheet::Atk,
+                Sheet::Def,
+                Sheet::Spd,
+                Sheet::Cr,
+                Sheet::Cd,
+            ] {
+                let mut c = t.criteria.clone();
+                c.weights = [0.0; 8];
+                c.weights[f] = 1.0;
+                c.score_cap = [None; 8];
+                c.min = [None; 8];
+                c.max = [None; 8];
+                c.derived.min = [None; 3];
+                c.derived.weights = [0.0; 3];
+                c.gear.named.clear();
+                c.gear.dmg = None;
+                PROGRESS.begin(format!("{}: best {:?} for the kill bound", t.name, f));
+                let SearchOutcome::Found { build, .. } =
+                    search::best_build(m, &self.base, &gear, &c)
+                else {
+                    return None;
+                };
+                let runes: Vec<&Rune> = build.runes.iter().map(|id| self.by_id[id]).collect();
+                let loadout = build_loadout(self.account, &build);
+                sheet[f] = stats::sheet_with_gear(m, &runes, &loadout)[f];
+            }
+            let c = &t.criteria;
+            let fits: Vec<&Artifact> = self
+                .artifacts
+                .iter()
+                .copied()
+                .filter(|a| search::artifact_fits(m, c, a))
+                .collect();
+            let best_of = |slot: u8| {
+                fits.iter()
+                    .filter(|a| a.slot == slot)
+                    .fold(DmgMods::default(), |acc, a| {
+                        acc.max(&DmgMods::of(&Loadout {
+                            artifacts: [Some(*a), None],
+                            relic: None,
+                        }))
+                    })
+            };
+            let mods = best_of(1).plus(&best_of(2));
+            let relics: Vec<RelicProperty> =
+                self.relics.iter().map(|r| RelicProperty::of(r)).collect();
+            let relic = |read: &Stats| {
+                relics
+                    .iter()
+                    .fold(RelicBonus::default(), |acc, p| acc.max(&p.bonus(read)))
+            };
+            let speed = stats::combat_speed(m, &sheet, c.spd_bonus_pct);
+            let combat = c.derived.combat_stats_with(m, &sheet, speed, &relic);
+            let member = v.member(position);
+            out.push(Some(combat::assemble(
+                t, &member, &sheet, combat, mods, skills,
+            )));
+        }
+        Some(out)
+    }
+
     /// Les artefacts encore libres.
     fn free_artifacts(&self) -> Vec<&'a Artifact> {
         self.artifacts
@@ -990,14 +1573,32 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// Les niveaux k et suivants, avec le repli décrit dans `solve_priority`.
+    /// Les niveaux k et suivants, avec le repli décrit dans `solve_priority` : le monstre bloqué
+    /// prend son meilleur build, et ni la simulation de tours ni la contrainte de kill de son
+    /// équipe ne contraignent plus.
     fn place_from(&mut self, k: usize) {
-        if k == self.levels.len() || self.try_place_from(k) {
+        if k == self.levels.len() {
             return;
+        }
+        loop {
+            if self.try_place_from(k) {
+                return;
+            }
+            // Une équipe vérifiée qui échoue par des niveaux déjà posés pour de bon (repli) : plus
+            // rien n'y change, elle cesse de contraindre et le niveau k réessaie.
+            match self.jump.take() {
+                Some((t, i)) if t < k => self.kill_teams[i].enforced = false,
+                _ => break,
+            }
         }
         let m = &self.levels[k].monster;
         if let Some(ti) = self.team_of(m.unit_id) {
             self.teams[ti].enforced = false;
+        }
+        for kt in &mut self.kill_teams {
+            if kt.targets.iter().any(|t| t.monster.unit_id == m.unit_id) {
+                kt.enforced = false;
+            }
         }
         let allowed = self.allowed_speeds(k);
         let mut c = self.criteria(k);
@@ -1043,6 +1644,9 @@ impl<'a> Solver<'a> {
     /// sonde (`probe`) essaie son meilleur build sans aucun artefact disputé : s'il échoue,
     /// aucun équipement du jeu ne réussit ; s'il réussit, seuls les nœuds au-dessus de son score
     /// restent utiles.
+    ///
+    /// Membre d'une équipe vérifiée, ses artefacts et sa relique comptent pour les dégâts : tous
+    /// sont disputés, et la sonde ne prouve rien (sans eux, l'équipe frappe moins fort).
     fn try_place_from(&mut self, k: usize) -> bool {
         let Some(&t) = self.levels.get(k) else {
             return true;
@@ -1057,11 +1661,17 @@ impl<'a> Solver<'a> {
             config::tighten_min(&mut c, lo as f64);
             config::tighten_max(&mut c, hi as f64);
         }
+        // Contrainte de kill : sans issue même avec ce niveau et les suivants au mieux, aucun de
+        // ses builds n'y change rien.
+        if !self.bound_ok(k) {
+            return false;
+        }
         let pool = self.pool();
         let free = self.free_artifacts();
 
-        if k + 1 == self.levels.len() {
-            // Personne après lui : son meilleur build sur chaque plage de vitesses permises.
+        if k + 1 == self.levels.len() && !self.kill_last(k) {
+            // Personne après lui : son meilleur build sur chaque plage de vitesses permises. S'il
+            // clôt une équipe vérifiée, il énumère comme les autres jusqu'à ce qu'elle passe.
             self.progress(k, 1);
             let spans = match &allowed {
                 Some(a) => contiguous_ranges(a).into_iter().map(Some).collect(),
@@ -1091,6 +1701,10 @@ impl<'a> Solver<'a> {
             return true;
         }
 
+        // ponytail: contrainte de kill, l'équipement passe par la dominance de la recherche, qui ne
+        // voit que ce qui compte au score et aux critères : un artefact dont l'apport n'existe
+        // qu'au simulateur (CD de première attaque 411, CD sur le slot d'un passif) peut être
+        // écarté par un autre, et un jeu qui ne tue qu'avec lui n'est pas trouvé.
         let mut builds = search::Builds::new(m, &pool, &self.gear(&free), &c);
         let contested = self.contested(k, &free, &c);
         let mut alts = GearAlts::default();
@@ -1130,7 +1744,7 @@ impl<'a> Solver<'a> {
                 self.push_node(k, &mut alts, build.runes, ban, &c, floor);
                 continue;
             }
-            let key = (build.runes, build.artifacts);
+            let key = (build.runes, build.artifacts, build.relic);
             let blame = if alts.failed.contains(&key) {
                 None
             } else {
@@ -1138,6 +1752,9 @@ impl<'a> Solver<'a> {
                 match self.attempt(k, build, score, &c, &allowed) {
                     Ok(()) => break,
                     Err(blame) => {
+                        if self.jumps_over(k) {
+                            break;
+                        }
                         alts.failed.insert(key);
                         self.take_bans(&mut builds, &mut alts);
                         blame
@@ -1145,10 +1762,26 @@ impl<'a> Solver<'a> {
                 }
             };
             self.expand(k, &mut alts, &contested, (build, ban, blame), &c, &allowed);
+            if self.jumps_over(k) {
+                break;
+            }
             self.take_bans(&mut builds, &mut alts);
         }
         self.traces[k].search.add(builds.stats);
         self.chosen[k].is_some()
+    }
+
+    /// Contrainte de kill : un échec plus bas revient-il au-dessus du niveau k (`jump`) ? Arrivé
+    /// à son niveau, le saut s'arrête là.
+    fn jumps_over(&mut self, k: usize) -> bool {
+        match self.jump {
+            Some((t, _)) if t < k => true,
+            Some(_) => {
+                self.jump = None;
+                false
+            }
+            None => false,
+        }
     }
 
     /// Le prochain build de l'énumération dont la vitesse est permise, avec son score.
@@ -1178,7 +1811,8 @@ impl<'a> Solver<'a> {
     /// Pose `build` au niveau k, puis cherche les suivants. `Ok` : tout est posé. Sinon rien ne
     /// reste posé à partir de k, et l'erreur dit ce qui a manqué : `Some(artefacts du build en
     /// cause)` si un suivant n'avait plus de build (vérification en avance), `None` si la
-    /// recherche des suivants a échoué.
+    /// simulation de l'équipe qu'il clôt échoue (`kill_ok`) ou si la recherche des suivants a
+    /// échoué.
     fn attempt(
         &mut self,
         k: usize,
@@ -1190,7 +1824,9 @@ impl<'a> Solver<'a> {
         self.traces[k].tried += 1;
         let found = SearchOutcome::Found { build, score };
         self.place(k, found, build.runes.to_vec(), c.clone(), allowed);
-        let out = if !self.followers_feasible(k) {
+        let out = if !self.kill_ok(k) || !self.bound_ok(k) {
+            Err(None)
+        } else if !self.followers_feasible(k) {
             self.traces[k].rejected += 1;
             Err(Some(std::mem::take(&mut self.blamed)))
         } else if self.try_place_from(k + 1) {
@@ -1213,42 +1849,59 @@ impl<'a> Solver<'a> {
             .extend(std::mem::take(&mut self.banned_artifacts));
     }
 
-    /// Les artefacts libres que le niveau k peut porter et qu'un suivant qui a besoin d'artefacts
-    /// (`needs_artifacts`) pourrait porter. Les autres ne changent rien à l'issue des suivants :
-    /// un suivant sans tel minimum passe aussi bien sans artefact.
-    fn contested(&self, k: usize, free: &[&Artifact], c: &BuildCriteria) -> HashSet<u64> {
+    /// Les pièces disputées du niveau k : les artefacts libres qu'il peut porter et qu'un suivant
+    /// qui a besoin d'artefacts pourrait porter. Les autres ne changent rien à l'issue des
+    /// suivants : un suivant sans tel besoin passe aussi bien sans artefact. Un suivant en a
+    /// besoin s'il a un minimum de PV, d'ATK, de DEF ou dérivé (`needs_artifacts`), ou s'il est
+    /// membre d'une équipe vérifiée (ses dégâts et sa survie en dépendent). Membre d'une équipe
+    /// vérifiée, le niveau k dispute tous ses artefacts et toutes les reliques : ils font ses
+    /// dégâts.
+    fn contested(&self, k: usize, free: &[&Artifact], c: &BuildCriteria) -> HashSet<Piece> {
         let m = &self.levels[k].monster;
+        let mine = self.kill_member(k);
         let needy: Vec<(&Monster, BuildCriteria)> = (k + 1..self.levels.len())
+            .filter(|&j| self.kill_member(j) || needs_artifacts(&self.criteria(j)))
             .map(|j| (&self.levels[j].monster, self.criteria(j)))
-            .filter(|(_, c)| needs_artifacts(c))
             .collect();
-        free.iter()
+        let artifacts = free
+            .iter()
             .filter(|a| search::artifact_fits(m, c, a))
-            .filter(|a| needy.iter().any(|(n, cn)| search::artifact_fits(n, cn, a)))
-            .map(|a| a.id)
-            .collect()
+            .filter(|a| mine || needy.iter().any(|(n, cn)| search::artifact_fits(n, cn, a)))
+            .map(|a| Piece::Artifact(a.id));
+        let relics = self
+            .relics
+            .iter()
+            .filter(|_| mine)
+            .map(|r| Piece::Relic(r.id));
+        artifacts.chain(relics).collect()
     }
 
     /// Après l'échec de `build` (son nœud écartait `ban`) : les nœuds de son jeu de runes qui
-    /// évitent chacun un des artefacts à éviter. Sans artefact disputé à éviter, le jeu est sans
+    /// évitent chacun une des pièces à éviter. Sans pièce disputée à éviter, le jeu est sans
     /// issue quel que soit l'équipement.
-    // ponytail: un nœud par artefact à éviter, jusqu'à 2^d pour un jeu dont les artefacts
+    // ponytail: un nœud par pièce à éviter, jusqu'à 2^d pour un jeu dont les artefacts
     // disputés bloquent tour à tour un suivant, chacun une recherche des suivants ; un échec
     // profond accuse tous ses artefacts disputés. Retenir l'artefact en cause si ça ralentit.
+    // ponytail: contrainte de kill, les nœuds n'écartent que des pièces : un équipement qui
+    // ajoute une pièce à un équipement raté sans le dépasser en score (un artefact de valeur
+    // nulle à la place de « aucun ») n'est jamais essayé, même s'il ferait tuer.
     fn expand(
         &mut self,
         k: usize,
         alts: &mut GearAlts,
-        contested: &HashSet<u64>,
-        (build, ban, blame): (Build, Vec<u64>, Option<Vec<u64>>),
+        contested: &HashSet<Piece>,
+        (build, ban, blame): (Build, Vec<Piece>, Option<Vec<u64>>),
         c: &BuildCriteria,
         allowed: &Option<Vec<u32>>,
     ) {
         let runes = build.runes;
-        let avoid: Vec<u64> = blame
-            .unwrap_or_else(|| build.artifacts.iter().flatten().copied().collect())
+        let avoid: Vec<Piece> = match blame {
+            Some(ids) => ids.into_iter().map(Piece::Artifact).collect(),
+            None => pieces(&build),
+        };
+        let avoid: Vec<Piece> = avoid
             .into_iter()
-            .filter(|id| contested.contains(id))
+            .filter(|p| contested.contains(p))
             .collect();
         if avoid.is_empty() {
             alts.probed.insert(runes, None);
@@ -1284,19 +1937,23 @@ impl<'a> Solver<'a> {
         &mut self,
         k: usize,
         alts: &mut GearAlts,
-        contested: &HashSet<u64>,
+        contested: &HashSet<Piece>,
         runes: [RuneId; 6],
         c: &BuildCriteria,
         allowed: &Option<Vec<u32>>,
     ) -> Option<f64> {
-        let mut all: Vec<u64> = contested.iter().copied().collect();
+        // Ses dégâts dépendent de son équipement : sans pièce disputée, rien n'est prouvé.
+        if self.kill_member(k) {
+            return Some(f64::NEG_INFINITY);
+        }
+        let mut all: Vec<Piece> = contested.iter().copied().collect();
         all.sort();
         let mut ban = all.clone();
-        ban.extend(&alts.banned_artifacts);
+        ban.extend(alts.banned_artifacts.iter().map(|&id| Piece::Artifact(id)));
         let Some((score, build)) = self.best_gear(k, runes, &ban, c) else {
             return Some(f64::NEG_INFINITY);
         };
-        let key = (runes, build.artifacts);
+        let key = (runes, build.artifacts, build.relic);
         if alts.failed.contains(&key) {
             return None;
         }
@@ -1314,19 +1971,19 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// Met en file le meilleur build du nœud (runes, artefacts écartés `ban`), s'il dépasse
+    /// Met en file le meilleur build du nœud (runes, pièces écartées `ban`), s'il dépasse
     /// `floor`.
     fn push_node(
         &mut self,
         k: usize,
         alts: &mut GearAlts,
         runes: [RuneId; 6],
-        ban: Vec<u64>,
+        ban: Vec<Piece>,
         c: &BuildCriteria,
         floor: f64,
     ) {
         let mut all = ban.clone();
-        all.extend(&alts.banned_artifacts);
+        all.extend(alts.banned_artifacts.iter().map(|&id| Piece::Artifact(id)));
         if let Some((score, build)) = self.best_gear(k, runes, &all, c)
             && score > floor + EPS
         {
@@ -1334,12 +1991,13 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// Le meilleur build du niveau k sur ces 6 runes, sans les artefacts `ban` ni ceux déjà pris.
+    /// Le meilleur build du niveau k sur ces 6 runes, sans les pièces `ban` ni les artefacts déjà
+    /// pris.
     fn best_gear(
         &mut self,
         k: usize,
         runes: [RuneId; 6],
-        ban: &[u64],
+        ban: &[Piece],
         c: &BuildCriteria,
     ) -> Option<(f64, Build)> {
         let m = &self.levels[k].monster;
@@ -1347,9 +2005,19 @@ impl<'a> Solver<'a> {
         let free: Vec<&Artifact> = self
             .free_artifacts()
             .into_iter()
-            .filter(|a| !ban.contains(&a.id))
+            .filter(|a| !ban.contains(&Piece::Artifact(a.id)))
             .collect();
-        let (outcome, stats) = search::best_build_stats(m, &worn, &self.gear(&free), c);
+        let relics: Vec<&Relic> = self
+            .relics
+            .iter()
+            .copied()
+            .filter(|r| !ban.contains(&Piece::Relic(r.id)))
+            .collect();
+        let gear = GearPool {
+            artifacts: &free,
+            relics: &relics,
+        };
+        let (outcome, stats) = search::best_build_stats(m, &worn, &gear, c);
         // Les compteurs seuls : les candidats par slot restent ceux de l'énumération.
         self.traces[k].search.add(SearchStats {
             candidates: Vec::new(),
@@ -1441,6 +2109,53 @@ fn ranges_text(values: &[u32]) -> String {
 
 /// Tolérance des comparaisons de stats et d'objectif.
 const EPS: f64 = 1e-9;
+
+/// Contrainte de kill, au rapport : chaque équipe vérifiée de `config` est simulée sur les builds
+/// de `out`, et le verdict va dans `Assignment::kill` de chacun de ses membres (« not
+/// simulated » si un membre n'a pas de build).
+pub fn settle_kill(account: &Account, config: &Config, kill: &KillCheck, out: &mut [Assignment]) {
+    let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
+    let mut teams: Vec<usize> = config.targets.iter().filter_map(|t| t.team).collect();
+    teams.sort();
+    teams.dedup();
+    for ti in teams {
+        let Some(v) = kill.team(Some(ti)) else {
+            continue;
+        };
+        let find = |u: u64| {
+            out.iter()
+                .position(|a| a.unit_id == u && a.team == Some(ti))
+        };
+        let at: Vec<Option<usize>> = v.members.iter().map(|&u| find(u)).collect();
+        let text = match at
+            .iter()
+            .position(|i| i.is_none_or(|i| !matches!(out[i].outcome, SearchOutcome::Found { .. })))
+        {
+            Some(p) => Some(format!(
+                "not simulated: {} has no build",
+                v.names.get(p).map_or("?", |n| n.trim())
+            )),
+            None => {
+                let members: Option<Vec<(&ResolvedMonster, &Assignment)>> = at
+                    .iter()
+                    .flatten()
+                    .map(|&i| {
+                        let a = &out[i];
+                        let t = config
+                            .targets
+                            .iter()
+                            .find(|t| t.team == Some(ti) && t.monster.unit_id == a.unit_id)?;
+                        Some((t, a))
+                    })
+                    .collect();
+                members.and_then(|m| simulate_team(v, kill.skills, &by_id, &m).map(|v| v.text()))
+            }
+        };
+        for i in at.into_iter().flatten() {
+            out[i].kill = text.clone();
+        }
+    }
+}
 
 /// Mode équilibré, depuis le résultat de `solve_priority` (ordre de priorité). Maximise
 /// Σ (N − rang + 1) × score relatif, où rang est la position (1 = le plus prioritaire) après tri
@@ -1637,6 +2352,8 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
 /// aucun artefact arrête donc les propositions (toute autre en ajouterait un sans en libérer
 /// aucun) ; de même, une paire qui garde un artefact d'une précédente en ajoutant l'autre slot
 /// n'est jamais proposée.
+// ponytail: les propositions ne sont pas simulées : une proposition peut faire échouer la
+// contrainte de kill de son équipe, même quand le build affecté la tient.
 pub fn propose(account: &Account, config: &Config, out: &mut [Assignment]) {
     let base = pool(account, config);
     let (artifacts, relics) = gear_pool(account, config);

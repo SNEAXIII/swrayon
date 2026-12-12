@@ -53,6 +53,9 @@ pub struct PlannedTurn {
     /// PV du lanceur avant le skill : `Low` (PV bas de l'équipe) ou `Full` ; `None` : les PV
     /// simulés.
     pub hp: Option<HpState>,
+    /// Suffixe ` no_kill` : le skill ne doit tuer ni sa cible, ni (AoE) aucun ennemi de la vague,
+    /// sinon la vague échoue (`Failure::Overkill`).
+    pub no_kill: bool,
 }
 
 /// Le plan d'une vague de l'étage.
@@ -115,14 +118,21 @@ fn slot_of(word: &str) -> Option<Result<u8, String>> {
     })
 }
 
-/// Sépare un sélecteur de PV final : `"Kuhn low"` donne `("Kuhn", Some(Low))`.
-fn split_hp(text: &str) -> (&str, Option<HpState>) {
-    let text = text.trim();
-    match text.rsplit_once(' ') {
-        Some((head, "low")) => (head.trim(), Some(HpState::Low)),
-        Some((head, "full")) => (head.trim(), Some(HpState::Full)),
-        _ => (text, None),
+/// Sépare les suffixes finaux, dans n'importe quel ordre : un sélecteur de PV (`low`, `full`)
+/// et `no_kill`. `"Kuhn low no_kill"` donne `("Kuhn", Some(Low), true)`.
+fn split_suffixes(text: &str) -> (&str, Option<HpState>, bool) {
+    let mut text = text.trim();
+    let (mut hp, mut no_kill) = (None, false);
+    while let Some((head, last)) = text.rsplit_once(' ') {
+        match last {
+            "low" if hp.is_none() => hp = Some(HpState::Low),
+            "full" if hp.is_none() => hp = Some(HpState::Full),
+            "no_kill" if !no_kill => no_kill = true,
+            _ => break,
+        }
+        text = head.trim();
     }
+    (text, hp, no_kill)
 }
 
 /// Un ennemi de la vague par son nom : `Kuhn`, `Golem 2`. Refuse un nom ambigu ou inconnu.
@@ -177,13 +187,14 @@ fn parse_turn(members: &[String], wave: &[Enemy], text: &str) -> Result<PlannedT
     let (name, slot) = split_slot(left)?;
     let actor =
         member_index(members, name).ok_or_else(|| format!("\"{name}\" is not in the team"))?;
-    let (right, hp) = split_hp(right);
+    let (right, hp, no_kill) = split_suffixes(right);
     let target = turn_target(members, wave, right)?;
     Ok(PlannedTurn {
         actor,
         slot,
         target,
         hp,
+        no_kill,
     })
 }
 
@@ -280,9 +291,10 @@ pub fn format_turn(turn: &PlannedTurn, members: &[String], wave_enemies: &[Enemy
         Some(HpState::Full) => " full",
         None => "",
     };
+    let no_kill = if turn.no_kill { " no_kill" } else { "" };
     match turn.slot {
-        Some(slot) => format!("{actor} S{slot} -> {target}{hp}"),
-        None => format!("{actor} -> {target}{hp}"),
+        Some(slot) => format!("{actor} S{slot} -> {target}{hp}{no_kill}"),
+        None => format!("{actor} -> {target}{hp}{no_kill}"),
     }
 }
 

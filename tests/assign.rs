@@ -1,10 +1,13 @@
 use swrayon::assign::{self, Assignment};
 use swrayon::bestiary::{Bestiary, Entry, Lead};
-use swrayon::config::{self, Config};
+use swrayon::combat::{self, Member};
+use swrayon::config::{self, Config, CriteriaFile};
+use swrayon::dungeons::{Dungeons, Enemy, Floor};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
 use swrayon::gear::{Artifact, Relic, RelicFamily, RelicStat};
 use swrayon::report;
-use swrayon::search::{self, GearPool, SearchOutcome};
+use swrayon::search::{self, Build, GearPool, SearchOutcome};
+use swrayon::skills::Skills;
 use swrayon::stats::{self, Sheet};
 
 fn monster(unit_id: u64, master_id: u32, element: u8, spd: f64) -> Monster {
@@ -128,7 +131,7 @@ fn run() -> (Account, Config, Vec<Assignment>) {
     let account = account();
     let toml = std::fs::read_to_string("tests/fixtures/criteria.toml").unwrap();
     let config = config::parse(&toml, &account, &bestiary()).unwrap();
-    let result = assign::solve_priority(&account, &config);
+    let result = assign::solve_priority(&account, &config, None);
     (account, config, result)
 }
 
@@ -240,7 +243,7 @@ speed_tune = ["Rica >= Pyro + 3"]
 "#;
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::solve_priority(&account, &config);
+    let result = assign::solve_priority(&account, &config, None);
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
     assert!(
         matches!(pyro.outcome, SearchOutcome::Found { .. }),
@@ -288,7 +291,7 @@ members = [\"Pyro\"]
     ] {
         let config = config::parse(&toml, &account, &bestiary()).unwrap();
         assert!(config.speed_tunes.is_empty());
-        let result = assign::solve_priority(&account, &config);
+        let result = assign::solve_priority(&account, &config, None);
         let pyro = get(&result, 2);
         assert_eq!(pyro.criteria.min[Sheet::Spd], Some(178.0), "{toml}");
         assert_eq!(speed(&account, pyro, &account.monsters[1]), 178.0, "{toml}");
@@ -455,12 +458,12 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
 #[test]
 fn balance_raises_second_monster_without_breaking_criteria() {
     let (account, config) = balance_case("balanced");
-    let before = assign::solve_priority(&account, &config);
+    let before = assign::solve_priority(&account, &config, None);
     let (rel, before) = objective(&account, &config, &before);
     assert_eq!(rel[0], 1.0);
     assert!(rel[1] < 0.01, "{rel:?}");
 
-    let balanced = assign::optimize(&account, &config);
+    let balanced = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &balanced);
     let (rel, after) = objective(&account, &config, &balanced);
     assert!(after > before + 0.3, "{before} → {after}");
@@ -478,7 +481,7 @@ fn balance_raises_second_monster_without_breaking_criteria() {
 fn glouton_alias_is_the_priority_mode() {
     let (account, config) = balance_case("glouton");
     assert!(config.mode == config::Mode::Priority);
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert!(
         get(&result, 2)
             .runes
@@ -494,7 +497,7 @@ fn balance_keeps_speed_tunes() {
         .unwrap()
         .replace("\"priority\"", "\"balanced\"");
     let config = config::parse(&toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     let rica_speed = speed(&account, get(&result, 1), &account.monsters[0]);
     let pyro_speed = speed(&account, get(&result, 2), &account.monsters[1]);
@@ -596,7 +599,7 @@ speed_tune = ["Pyro >= 270"]
         panic!("Rica without a build alone");
     };
 
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
     let SearchOutcome::Found { score, .. } = rica.outcome else {
@@ -634,7 +637,7 @@ speed_tune = ["Pyro >= 270"]
 "#;
     let account = account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     let (rica, lushen, pyro) = (get(&result, 1), get(&result, 3), get(&result, 2));
     assert!(rica.trace.rejected > 0, "{:?}", rica.trace);
@@ -692,7 +695,7 @@ enemies = [200]
             .clone()
     };
 
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     assert_eq!(cut(&result), None);
     let rica = get(&result, 1);
@@ -743,7 +746,7 @@ speed_tune = ["Lushen >= Rica + 1"]
 "#;
     let account = lushen_account();
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     let lushen = get(&result, 3);
     assert_eq!(lushen.runes, [11, 12, 13, 14, 15, 16]);
     assert_eq!(speed(&account, lushen, &account.monsters[2]), 251.0);
@@ -781,13 +784,13 @@ fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
         &bestiary(),
     )
     .unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_eq!(get(&result, 3).runes, [11, 12, 13, 14, 15, 16]);
 
     // 25 048 PV avec elles, 30 000 demandés : le build le plus modeste qui passe. La rune 32
     // (slot 2, PV% 63 + 30) suffit, pour moins de rolls que deux runes PV% 30 ailleurs.
     let config = config::parse(&toml("min = { HP = 30000 }"), &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     let lushen = get(&result, 3);
     assert!(
@@ -905,7 +908,7 @@ fn search_picks_artifacts_and_relic_from_the_pool() {
     let toml = "excluded = [\"Veromos\"]\n[[monster]]\nname = \"Pyro\"\npriority = 1\n\
                 weights = { HP = 1 }";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     let pyro = get(&result, 2);
     let SearchOutcome::Found { build, score } = pyro.outcome else {
         panic!("{pyro:?}");
@@ -944,7 +947,7 @@ priority = 2
 weights = { HP = 1 }
 ";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_eq!(get(&result, 1).artifacts, [1]);
     assert_eq!(get(&result, 2).artifacts, [2]);
 }
@@ -972,7 +975,7 @@ weights = { HP = 1 }
 min = { HP = 26400 }
 ";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
     assert_eq!(
@@ -1029,7 +1032,7 @@ weights = { HP = 1 }
 proposals = 3
 ";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     let pyro = get(&result, 2);
     let SearchOutcome::Found { build, .. } = pyro.outcome else {
         panic!("{pyro:?}");
@@ -1079,7 +1082,7 @@ members = [\"Rica\", \"Pyro\"]
 speed_tune = [\"Rica >= Pyro + 3\"]
 ";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_valid(&account, &config, &result);
     let (rica, pyro) = (get(&result, 1), get(&result, 2));
     assert_eq!(rica.artifacts, [1]);
@@ -1135,7 +1138,7 @@ fn monster_in_two_preset_teams_gets_two_builds_that_share_gear() {
     ];
     let config = config::parse(PRESET_TEAMS, &account, &bestiary()).unwrap();
     assert_eq!(config.targets.len(), 3);
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     assert_eq!(result.len(), 3);
     // Ordre : les équipes dans l'ordre du fichier, chacune dans l'ordre de traitement.
     let order: Vec<_> = result.iter().map(|a| (a.unit_id, a.team)).collect();
@@ -1205,7 +1208,7 @@ preset = false
 members = [\"Lushen\"]
 ";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
-    let result = assign::optimize(&account, &config);
+    let result = assign::optimize(&account, &config, None);
     // La couche physique d'abord : Rica (hors équipe) puis Lushen ; puis l'équipe p.
     let order: Vec<_> = result.iter().map(|a| (a.unit_id, a.team)).collect();
     assert_eq!(order, [(1, None), (3, Some(1)), (2, Some(0))]);
@@ -1215,4 +1218,511 @@ members = [\"Lushen\"]
     assert!(rica.runes.contains(&52));
     assert!(!lushen.runes.contains(&52));
     assert!(pyro.runes.contains(&52), "{pyro:?}");
+}
+
+// Contrainte de kill : un étage d'une vague, un mannequin seul (DEF 0, SPD 1 : il ne joue
+// jamais avant la fin de la séquence) ; Pyro frappe d'un S1 à 1 × ses PV max.
+
+fn dummy_floor(hp: u32) -> Dungeons {
+    let dummy = Enemy {
+        name: "Dummy".into(),
+        hp,
+        def: 0,
+        spd: 1,
+        ..Enemy::default()
+    };
+    Dungeons(vec![Floor {
+        name: "Test B1".into(),
+        waves: vec![vec![dummy]],
+    }])
+}
+
+fn body_slam() -> Skills {
+    serde_json::from_str(
+        r#"[{"com2us_id": 777, "name": "Body Slam", "slot": 1, "passive": false, "hits": 1,
+        "multiplier_formula": "{MAX HP}", "multiplier_formula_raw": [["ATTACK_TOT_HP", "*", 1.0]],
+        "upgrades": []}]"#,
+    )
+    .unwrap()
+}
+
+/// Pyro porte le S1 de `body_slam`.
+fn kill_account() -> Account {
+    let mut account = account();
+    account.monsters[1].skills = vec![(777, 1)];
+    account
+}
+
+/// `members` contre le mannequin, Pyro seul à frapper.
+fn kill_toml(monsters: &str, members: &str) -> CriteriaFile {
+    kill_toml_turns(monsters, members, r#""Pyro S1 -> Dummy""#)
+}
+
+/// `members` contre le mannequin, avec ces tours.
+fn kill_toml_turns(monsters: &str, members: &str, turns: &str) -> CriteriaFile {
+    let toml = format!(
+        r#"excluded = ["Veromos"]
+{monsters}
+[[team]]
+name = "test"
+content = "dungeon"
+dungeon = "Test B1"
+members = [{members}]
+[[team.wave]]
+wave = 1
+turns = [{turns}]
+"#
+    );
+    toml::from_str(&toml).unwrap()
+}
+
+/// Les dégâts du S1 de Pyro avec `build` (contre un mannequin qui ne meurt pas).
+fn slam_damage(account: &Account, raw: &CriteriaFile, skills: &Skills, build: &Build) -> u32 {
+    let dungeons = dummy_floor(u32::MAX / 2);
+    let config = config::resolve(raw, account, &bestiary(), Some(skills), Some(&dungeons)).unwrap();
+    let entry = &raw.teams[0];
+    let pyro = entry.members.iter().position(|n| n == "Pyro").unwrap();
+    let t = config
+        .targets
+        .iter()
+        .find(|t| t.monster.unit_id == 2)
+        .unwrap();
+    let runes: Vec<&Rune> = build
+        .runes
+        .iter()
+        .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
+        .collect();
+    let loadout = assign::build_loadout(account, build);
+    let c = search::with_loadout(&t.monster, &loadout, &t.criteria);
+    let member = Member {
+        name: "Pyro",
+        position: pyro,
+        lead_cr: 0.0,
+    };
+    let fighter = combat::fighter(t, &member, &runes, &c, skills);
+    let floor = &dungeons.0[0];
+    let mut allies = combat::fighters(&config, entry, account, &bestiary(), skills, None).unwrap();
+    allies[pyro] = fighter;
+    let plan = combat::plan(entry, Some(floor), &entry.members).unwrap();
+    let run = combat::simulate(&plan, &allies, floor, skills);
+    run.waves[0].turns[0].hits[0].damage
+}
+
+/// Le solveur avec la contrainte de kill contre un mannequin de `hp` PV.
+fn solve_kill(account: &Account, raw: &CriteriaFile, skills: &Skills, hp: u32) -> Vec<Assignment> {
+    let dungeons = dummy_floor(hp);
+    let config = config::resolve(raw, account, &bestiary(), Some(skills), Some(&dungeons)).unwrap();
+    let kill = assign::KillCheck::new(raw, &config, &bestiary(), skills, &dungeons).unwrap();
+    assert!(kill.teams[0].is_some(), "the team must be verified");
+    assign::optimize(account, &config, Some(&kill))
+}
+
+fn found_build(a: &Assignment) -> (Build, f64) {
+    match a.outcome {
+        SearchOutcome::Found { build, score } => (build, score),
+        _ => panic!("{a:?}"),
+    }
+}
+
+/// Pyro (poids SPD) seul : son meilleur build ne tue pas le mannequin (PV = ses dégâts + 1).
+/// Le solveur prend le premier build, par score décroissant, qui le tue : celui que donne une
+/// énumération de tous ses builds (`search::Builds`) simulés un par un.
+#[test]
+fn kill_takes_the_next_build_that_clears_the_floor() {
+    let account = kill_account();
+    let skills = body_slam();
+    let raw = kill_toml(
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }",
+        "\"Pyro\"",
+    );
+    let free = dummy_floor(1);
+    let config = config::resolve(&raw, &account, &bestiary(), Some(&skills), Some(&free)).unwrap();
+    let alone = assign::optimize(&account, &config, None);
+    let (best, best_score) = found_build(get(&alone, 2));
+    let hp = slam_damage(&account, &raw, &skills, &best) + 1;
+
+    // L'attendu, indépendamment du solveur : le premier build de l'énumération qui tue.
+    let t = &config.targets[0];
+    let pool = assign::pool(&account, &config);
+    let builds = search::Builds::new(&t.monster, &pool, &GearPool::default(), &t.criteria);
+    let expected = builds
+        .take(5000)
+        .find(|b| slam_damage(&account, &raw, &skills, b) >= hp)
+        .expect("a build that kills");
+
+    let result = solve_kill(&account, &raw, &skills, hp);
+    let pyro = get(&result, 2);
+    let (build, score) = found_build(pyro);
+    assert_eq!(pyro.kill, None);
+    assert_eq!(build.runes, expected.runes);
+    assert!(score < best_score - 1e-9, "{score} vs {best_score}");
+    assert!(slam_damage(&account, &raw, &skills, &build) >= hp);
+}
+
+/// Aucun build ne tue (10 millions de PV) : repli sur le meilleur build, et le rapport dit ce
+/// qui manque.
+#[test]
+fn kill_fallback_reports_the_missing_damage() {
+    let account = kill_account();
+    let skills = body_slam();
+    let raw = kill_toml(
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }",
+        "\"Pyro\"",
+    );
+    let hp = 10_000_000;
+    let result = solve_kill(&account, &raw, &skills, hp);
+    let pyro = get(&result, 2);
+    let (build, _) = found_build(pyro);
+
+    let free = dummy_floor(hp);
+    let config = config::resolve(&raw, &account, &bestiary(), Some(&skills), Some(&free)).unwrap();
+    let (best, _) = found_build(get(&assign::optimize(&account, &config, None), 2));
+    assert_eq!(build, best);
+    let missing = u64::from(hp - slam_damage(&account, &raw, &skills, &best));
+    let text = format!("wave 1: missing {} damage on Dummy", report::mana(missing));
+    assert_eq!(pyro.kill.as_deref(), Some(text.as_str()));
+
+    let r = report::build(&account, &bestiary(), &config.teams, &result);
+    assert_eq!(r.teams[0].kill.as_deref(), Some(text.as_str()));
+    assert!(
+        report::render(&r).contains(&format!("Floor not cleared: {text}")),
+        "{}",
+        report::render(&r)
+    );
+}
+
+/// Rica (n°1) et Pyro (n°2), de Feu et au poids PV, dans la même équipe : Rica prend
+/// l'artefact 1 (PV +1 500), Pyro le 2 (+1 200), et Pyro ne tue pas (PV du mannequin = ses
+/// dégâts + 1). Rica cède son meilleur artefact : avec le 1, Pyro tue. Ni Rica ni Pyro ne
+/// changent de runes.
+#[test]
+fn kill_makes_a_member_give_up_its_best_artifact() {
+    let mut account = kill_account();
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, None),
+    ];
+    let skills = body_slam();
+    let raw = kill_toml(
+        "[[monster]]\nname = \"Rica\"\npriority = 1\nweights = { HP = 1 }\n\
+         [[monster]]\nname = \"Pyro\"\npriority = 2\nweights = { HP = 1 }",
+        "\"Pyro\", \"Rica\"",
+    );
+    let free = dummy_floor(1);
+    let config = config::resolve(&raw, &account, &bestiary(), Some(&skills), Some(&free)).unwrap();
+    let alone = assign::optimize(&account, &config, None);
+    let (rica0, pyro0) = (get(&alone, 1), get(&alone, 2));
+    assert_eq!(
+        (&rica0.artifacts[..], &pyro0.artifacts[..]),
+        (&[1][..], &[2][..])
+    );
+    let (pyro_build, _) = found_build(pyro0);
+    let hp = slam_damage(&account, &raw, &skills, &pyro_build) + 1;
+    let with_best = Build {
+        artifacts: [Some(1), None],
+        ..pyro_build
+    };
+    assert!(slam_damage(&account, &raw, &skills, &with_best) >= hp);
+
+    let result = solve_kill(&account, &raw, &skills, hp);
+    let (rica, pyro) = (get(&result, 1), get(&result, 2));
+    assert_eq!(
+        (&rica.artifacts[..], &pyro.artifacts[..]),
+        (&[2][..], &[1][..])
+    );
+    assert_eq!((&rica.runes, &pyro.runes), (&rica0.runes, &pyro0.runes));
+    assert_eq!((rica.kill.as_deref(), pyro.kill.as_deref()), (None, None));
+}
+
+/// Pyro (n°1, poids SPD) frappe, Rica (n°2, poids PV) ne fait rien. Avec Rica au mieux (la
+/// borne), un build de Pyro qui ne tue pas échoue déjà : il est rejeté sans faire chercher
+/// Rica, qui n'essaie qu'un build, le dernier.
+#[test]
+fn kill_bound_rejects_a_head_build_without_searching_the_others() {
+    let account = kill_account();
+    let skills = body_slam();
+    let raw = kill_toml(
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }\n\
+         [[monster]]\nname = \"Rica\"\npriority = 2\nweights = { HP = 1 }",
+        "\"Pyro\", \"Rica\"",
+    );
+    let free = dummy_floor(1);
+    let config = config::resolve(&raw, &account, &bestiary(), Some(&skills), Some(&free)).unwrap();
+    let (best, _) = found_build(get(&assign::optimize(&account, &config, None), 2));
+    let hp = slam_damage(&account, &raw, &skills, &best) + 1;
+
+    let result = solve_kill(&account, &raw, &skills, hp);
+    let (pyro, rica) = (get(&result, 2), get(&result, 1));
+    let (build, _) = found_build(pyro);
+    assert!(slam_damage(&account, &raw, &skills, &build) >= hp);
+    assert_eq!((pyro.kill.as_deref(), rica.kill.as_deref()), (None, None));
+    assert!(pyro.trace.tried > 1, "{:?}", pyro.trace);
+    assert_eq!(rica.trace.tried, 1, "{:?}", rica.trace);
+}
+
+/// Banc de la contrainte de kill : les critères résolus contre un mannequin de `hp` PV, pour
+/// énumérer et simuler les builds des membres à la main.
+struct Bench {
+    account: Account,
+    raw: CriteriaFile,
+    skills: Skills,
+    dungeons: Dungeons,
+    config: Config,
+}
+
+impl Bench {
+    fn new(account: Account, raw: CriteriaFile, hp: u32) -> Bench {
+        let skills = body_slam();
+        let dungeons = dummy_floor(hp);
+        let config =
+            config::resolve(&raw, &account, &bestiary(), Some(&skills), Some(&dungeons)).unwrap();
+        Bench {
+            account,
+            raw,
+            skills,
+            dungeons,
+            config,
+        }
+    }
+
+    fn target(&self, unit: u64) -> &swrayon::config::ResolvedMonster {
+        self.config
+            .targets
+            .iter()
+            .find(|t| t.monster.unit_id == unit && t.team == Some(0))
+            .unwrap()
+    }
+
+    fn position(&self, unit: u64) -> usize {
+        self.config.teams[0]
+            .members
+            .iter()
+            .position(|&u| u == unit)
+            .unwrap()
+    }
+
+    fn fighter(&self, unit: u64, build: &Build) -> combat::Fighter {
+        let t = self.target(unit);
+        let runes: Vec<&Rune> = build
+            .runes
+            .iter()
+            .map(|id| self.account.runes.iter().find(|r| r.id == *id).unwrap())
+            .collect();
+        let c = search::with_loadout(
+            &t.monster,
+            &assign::build_loadout(&self.account, build),
+            &t.criteria,
+        );
+        let member = Member {
+            name: &self.raw.teams[0].members[self.position(unit)],
+            position: self.position(unit),
+            lead_cr: 0.0,
+        };
+        combat::fighter(t, &member, &runes, &c, &self.skills)
+    }
+
+    /// Le déroulé avec ces builds (les autres membres : runes en place), contre un mannequin de
+    /// `hp` PV ; `bound` : dans l'ordre de la séquence (`combat::simulate_bound`).
+    fn run(&self, builds: &[(u64, &Build)], hp: u32) -> swrayon::combat::Run {
+        self.play(builds, hp, false)
+    }
+
+    fn play(&self, builds: &[(u64, &Build)], hp: u32, bound: bool) -> swrayon::combat::Run {
+        let entry = &self.raw.teams[0];
+        let mut allies = combat::fighters(
+            &self.config,
+            entry,
+            &self.account,
+            &bestiary(),
+            &self.skills,
+            None,
+        )
+        .unwrap();
+        for (unit, build) in builds {
+            allies[self.position(*unit)] = self.fighter(*unit, build);
+        }
+        let floor = &dummy_floor(hp).0[0];
+        let plan = combat::plan(entry, Some(floor), &entry.members).unwrap();
+        if bound {
+            combat::simulate_bound(&plan, &allies, floor, &self.skills).unwrap()
+        } else {
+            combat::simulate(&plan, &allies, floor, &self.skills)
+        }
+    }
+
+    /// Les dégâts des tours de `unit` avec `build`, dans l'ordre de la séquence quelles que
+    /// soient les vitesses.
+    fn damage(&self, unit: u64, build: &Build) -> u32 {
+        let run = self.play(&[(unit, build)], u32::MAX / 2, true);
+        let me = combat::Target::Ally(self.position(unit));
+        run.waves[0]
+            .turns
+            .iter()
+            .filter(|t| t.actor == me)
+            .flat_map(|t| &t.hits)
+            .map(|h| h.damage)
+            .sum()
+    }
+
+    /// Tous les builds de `unit` sur le pool complet, par score décroissant. Sur un pool réduit,
+    /// ce sont les mêmes, dans le même ordre, sans ceux qui prennent une rune retirée.
+    fn builds(&self, unit: u64) -> Vec<(f64, Build)> {
+        let t = self.target(unit);
+        let pool = assign::pool(&self.account, &self.config);
+        search::Builds::new(&t.monster, &pool, &GearPool::default(), &t.criteria)
+            .take(5000)
+            .map(|b| {
+                let runes: Vec<&Rune> = b
+                    .runes
+                    .iter()
+                    .map(|id| self.account.runes.iter().find(|r| r.id == *id).unwrap())
+                    .collect();
+                let score =
+                    search::build_score(&t.monster, &runes, &Default::default(), &t.criteria);
+                (score, b)
+            })
+            .collect()
+    }
+
+    fn solve(&self) -> Vec<Assignment> {
+        let kill = assign::KillCheck::new(
+            &self.raw,
+            &self.config,
+            &bestiary(),
+            &self.skills,
+            &self.dungeons,
+        )
+        .unwrap();
+        assign::optimize(&self.account, &self.config, Some(&kill))
+    }
+}
+
+fn disjoint(a: &Build, b: &Build) -> bool {
+    a.runes.iter().all(|r| !b.runes.contains(r))
+}
+
+fn score_of(a: &Assignment) -> f64 {
+    found_build(a).1
+}
+
+/// Pyro (n°1, poids SPD) frappe, Rica (n°2, poids PV), posée en dernier, ne fait rien : le
+/// premier couple, dans l'ordre de priorité (Pyro par score, puis Rica par score), qui nettoie
+/// l'étage, trouvé en simulant les couples un par un, est celui du solveur (aux égalités de
+/// score près).
+#[test]
+fn kill_with_a_last_non_dealer_matches_brute_force() {
+    let mut account = kill_account();
+    account.monsters[1].skills = vec![(777, 1)];
+    let raw = kill_toml(
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }\n\
+         [[monster]]\nname = \"Rica\"\npriority = 2\nweights = { HP = 1 }",
+        "\"Pyro\", \"Rica\"",
+    );
+    let probe = Bench::new(account.clone(), raw.clone(), 1);
+    let pyro = probe.builds(2);
+    let hp = probe.damage(2, &pyro[0].1) + 1;
+    let bench = Bench::new(account, raw, hp);
+    let rica = bench.builds(1);
+    // Le vrai simulateur seul décide, couple par couple.
+    let expected = pyro
+        .iter()
+        .find_map(|(sp, p)| {
+            rica.iter()
+                .filter(|(_, r)| disjoint(p, r))
+                .find(|(_, r)| bench.run(&[(2, p), (1, r)], hp).failure().is_none())
+                .map(|(sr, _)| (*sp, *sr))
+        })
+        .expect("a pair that clears the floor");
+
+    let result = bench.solve();
+    let (p, r) = (get(&result, 2), get(&result, 1));
+    assert_eq!((p.kill.as_deref(), r.kill.as_deref()), (None, None));
+    assert!(
+        (score_of(p) - expected.0).abs() < 1e-9,
+        "{} vs {}",
+        score_of(p),
+        expected.0
+    );
+    assert!(
+        (score_of(r) - expected.1).abs() < 1e-9,
+        "{} vs {}",
+        score_of(r),
+        expected.1
+    );
+    assert!(score_of(p) < pyro[0].0 - 1e-9);
+}
+
+/// Pyro (n°1) et Lushen (n°3) frappent, Rica (n°2, poids PV) entre eux ne fait rien mais prend
+/// les runes PV dont Lushen a besoin. Le mannequin a 1 PV de plus que ce que Pyro et Lushen
+/// font avec leurs meilleurs builds : Rica doit céder une rune PV. Résultat comparé au premier
+/// triplet, dans l'ordre de priorité, qui nettoie l'étage.
+#[test]
+fn kill_backtracks_through_a_non_dealer_between_two_dealers() {
+    let mut account = kill_account();
+    account.monsters[2].skills = vec![(777, 1)];
+    let raw = kill_toml_turns(
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }\n\
+         [[monster]]\nname = \"Rica\"\npriority = 2\nweights = { HP = 1 }\n\
+         [[monster]]\nname = \"Lushen\"\npriority = 3\nweights = { SPD = 1 }",
+        "\"Pyro\", \"Rica\", \"Lushen\"",
+        r#""Pyro S1 -> Dummy", "Lushen S1 -> Dummy""#,
+    );
+    let probe = Bench::new(account.clone(), raw.clone(), 1);
+    let (pyro, rica, lushen) = (probe.builds(2), probe.builds(1), probe.builds(3));
+    let p0 = pyro[0].1;
+    let r0 = rica.iter().find(|(_, r)| disjoint(&p0, r)).unwrap().1;
+    let l0 = lushen
+        .iter()
+        .find(|(_, l)| disjoint(&p0, l) && disjoint(&r0, l))
+        .unwrap()
+        .1;
+    let hp = probe.damage(2, &p0) + probe.damage(3, &l0) + 1;
+    let bench = Bench::new(account, raw, hp);
+    // Le vrai simulateur seul décide, triplet par triplet.
+    let mut expected = None;
+    'search: for (sp, p) in &pyro {
+        for (sr, r) in rica.iter().filter(|(_, r)| disjoint(p, r)) {
+            for (sl, l) in &lushen {
+                if disjoint(p, l)
+                    && disjoint(r, l)
+                    && bench.run(&[(2, p), (1, r), (3, l)], hp).failure().is_none()
+                {
+                    expected = Some((*sp, *sr, *sl));
+                    break 'search;
+                }
+            }
+        }
+    }
+    let expected = expected.expect("a triple that clears the floor");
+
+    let result = bench.solve();
+    let (p, r, l) = (get(&result, 2), get(&result, 1), get(&result, 3));
+    assert_eq!(p.kill, None);
+    let got = (score_of(p), score_of(r), score_of(l));
+    assert!(
+        (got.0 - expected.0).abs() < 1e-9
+            && (got.1 - expected.1).abs() < 1e-9
+            && (got.2 - expected.2).abs() < 1e-9,
+        "{got:?} vs {expected:?}"
+    );
+    // Rica a bien cédé quelque chose : son build n'est plus son meilleur.
+    assert!(score_of(r) < rica.iter().find(|(_, r)| disjoint(&p0, r)).unwrap().0 - 1e-9);
+}
+
+/// Une séquence qu'aucun build ne peut jouer (Rica n'a pas de S1) ne contraint pas : Rica
+/// garde son meilleur build, et le rapport dit pourquoi l'étage n'est pas nettoyé.
+#[test]
+fn kill_stops_checking_a_sequence_no_build_can_play() {
+    let account = kill_account();
+    let raw = kill_toml_turns(
+        "[[monster]]\nname = \"Rica\"\npriority = 1\nweights = { HP = 1 }",
+        "\"Rica\"",
+        r#""Rica S1 -> Dummy""#,
+    );
+    let bench = Bench::new(account, raw, 1000);
+    let result = bench.solve();
+    let rica = get(&result, 1);
+    let best = assign::optimize(&bench.account, &bench.config, None);
+    assert_eq!(found_build(rica).0, found_build(get(&best, 1)).0);
+    assert_eq!(rica.kill.as_deref(), Some("wave 1: Rica has no skill S1"));
 }

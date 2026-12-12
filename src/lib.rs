@@ -65,12 +65,29 @@ pub fn compute(
         dungeons.as_ref(),
     )
     .map_err(|e| format!("{} : {e}", criteria_path.display()))?;
+    let mut warnings: Vec<String> = account_warnings
+        .into_iter()
+        .chain(config.warnings.clone())
+        .collect();
+    // Contrainte de kill : les équipes dont le donjon a des tours sont simulées par le solveur.
+    let kill = match (&skills, &dungeons) {
+        (Some(skills), Some(dungeons)) if !current => Some(
+            assign::KillCheck::new(&raw, &config, &bestiary, skills, dungeons)
+                .map_err(|e| format!("{} : {e}", criteria_path.display()))?,
+        ),
+        _ => {
+            if !current && raw.teams.iter().any(config::TeamEntry::has_turns) {
+                warnings.push("skills not loaded: the teams' waves are not simulated".into());
+            }
+            None
+        }
+    };
     let (report, assignments) = if current {
         let assignments = assign::equipped_builds(&account, &config);
         let report = report::build(&account, &bestiary, &config.teams, &assignments);
         (report, assignments)
     } else {
-        let assignments = assign::optimize(&account, &config);
+        let assignments = assign::optimize(&account, &config, kill.as_ref());
         let before = assign::equipped_builds(&account, &config);
         let report =
             report::build_compared(&account, &bestiary, &config.teams, &before, &assignments);
@@ -87,10 +104,7 @@ pub fn compute(
         report,
         assignments,
         path,
-        warnings: account_warnings
-            .into_iter()
-            .chain(config.warnings)
-            .collect(),
+        warnings,
     })
 }
 

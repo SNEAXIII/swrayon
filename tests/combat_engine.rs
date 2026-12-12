@@ -1,6 +1,6 @@
 use swrayon::combat::{
     CombatPlan, Condition, Failure, Fighter, FighterGear, PlannedTurn, Priority, PriorityTarget,
-    Target, WavePlan, WaveStatus, simulate, suggest_sequence,
+    Target, WavePlan, WaveStatus, simulate, simulate_bound, suggest_sequence,
 };
 use swrayon::config::{HpState, Team, element_name};
 use swrayon::dungeons::{Dungeons, Enemy, Floor};
@@ -57,6 +57,7 @@ fn turn(actor: usize, slot: Option<u8>, enemy: usize) -> PlannedTurn {
         slot,
         target: Target::Enemy(enemy),
         hp: None,
+        no_kill: false,
     }
 }
 
@@ -506,6 +507,7 @@ fn an_aoe_skill_aimed_at_an_ally_hits_nobody() {
         slot: Some(1),
         target: Target::Ally(1),
         hp: None,
+        no_kill: false,
     };
     let p = plan(vec![wave(1, false, Some(vec![ally_target]))], 2);
     let run = simulate(&p, &allies, &floor, &no_skills());
@@ -1855,4 +1857,145 @@ fn slot_and_first_hit_crit_dmg_apply_to_a_damaging_passive() {
     // 3,7 × ATK 2 000 × (1 + 0,3 de montées + CD 80 + 50 (S3) + 20 (1er coup)).
     let expected: f64 = 3.7 * 2_000.0 * (1.3 + 1.5) * 1000.0 / (1142.0 + 3.572 * 100.0) * 0.972;
     assert_eq!(passive.hits[0].damage, expected.floor() as u32);
+}
+
+/// Un tour ` no_kill` qui tue sa cible fait échouer la vague ; sans le suffixe, elle est nettoyée.
+#[test]
+fn a_no_kill_turn_that_kills_fails_the_wave() {
+    let allies = vec![hitter("Fire", 15.0, vec![striking(1, None, 3.0, false)])];
+    let floor = floor(vec![vec![foe("Golem", "Wind", 1_000, 0)]]);
+    let mut t = turn(0, Some(1), 0);
+    t.no_kill = true;
+    let run = simulate(
+        &plan(vec![wave(1, true, Some(vec![t]))], 1),
+        &allies,
+        &floor,
+        &no_skills(),
+    );
+    let failure = run.failure().cloned();
+    assert_eq!(
+        failure,
+        Some(Failure::Overkill {
+            actor: "Teshar".into(),
+            target: "Golem".into()
+        })
+    );
+    assert_eq!(
+        failure.unwrap().to_string(),
+        "Teshar killed Golem too early"
+    );
+    let t = turn(0, Some(1), 0);
+    let run = simulate(
+        &plan(vec![wave(1, true, Some(vec![t]))], 1),
+        &allies,
+        &floor,
+        &no_skills(),
+    );
+    assert_eq!(run.waves[0].status, WaveStatus::Cleared);
+}
+
+/// Prilea (forte) puis Teshar (S1 + Tempest) sur le Golem. Dans la borne, Prilea tue le Golem :
+/// le S1 de Teshar ne touche rien et Tempest ne part pas, ce qu'un vrai Prilea plus faible
+/// n'aurait pas fait. La borne ne dit rien. Avec ` no_kill` sur le tour de Prilea, le Golem
+/// garde 1 PV, Teshar le tue et Tempest frappe le Crystal : la borne vaut. En vrai, Prilea tue
+/// le Golem malgré ` no_kill` : la vague échoue.
+#[test]
+fn the_bound_needs_living_targets_and_caps_no_kill_turns() {
+    let mut tempest = striking(3, Some(3), 3.7, true);
+    tempest.name = "Tempest (Passive)".into();
+    tempest.passive = true;
+    let prilea = Fighter {
+        name: "Prilea".into(),
+        ..hitter("Fire", 15.0, vec![striking(1, None, 10.0, false)])
+    };
+    let teshar = Fighter {
+        position: 1,
+        ..hitter("Fire", 15.0, vec![striking(1, None, 1.0, false), tempest])
+    };
+    let allies = vec![prilea, teshar];
+    let floor = floor(vec![vec![
+        foe("Golem", "Wind", 10_000, 0),
+        foe("Crystal", "Wind", 100_000, 0),
+    ]]);
+    let sequence = |no_kill: bool| {
+        let mut first = turn(0, Some(1), 0);
+        first.no_kill = no_kill;
+        let p = plan(
+            vec![wave(1, true, Some(vec![first, turn(1, Some(1), 0)]))],
+            2,
+        );
+        CombatPlan {
+            waves: vec![WavePlan {
+                objective: vec![0, 1],
+                ..p.waves[0].clone()
+            }],
+            ..p
+        }
+    };
+    assert_eq!(
+        simulate_bound(&sequence(false), &allies, &floor, &no_skills()),
+        None
+    );
+
+    let run = simulate_bound(&sequence(true), &allies, &floor, &no_skills()).unwrap();
+    let turns = &run.waves[0].turns;
+    assert_eq!(turns[0].hits[0].hp_left, 1);
+    assert_eq!(turns[1].hits[0].hp_left, 0);
+    let passive = turns[1].passive.as_ref().expect("Tempest fires");
+    assert!(passive.hits.iter().any(|h| h.target_name == "Crystal"));
+    assert!(matches!(run.failure(), Some(Failure::Missing { .. })));
+
+    let real = simulate(&sequence(true), &allies, &floor, &no_skills());
+    assert!(matches!(real.failure(), Some(Failure::Overkill { .. })));
+}
+
+/// Borne : Prilea tue le Golem, puis sa liste de priorités lit `if def_break` sur le Golem mort.
+/// En vrai, vivant, il aurait pu porter DEF↓ et faire choisir un autre skill : la borne ne dit
+/// rien. Sans condition, elle vaut.
+#[test]
+fn the_bound_ignores_conditions_read_on_dead_enemies() {
+    let prilea = Fighter {
+        name: "Prilea".into(),
+        ..hitter(
+            "Fire",
+            15.0,
+            vec![
+                striking(1, None, 10.0, false),
+                striking(2, None, 1.0, true),
+                striking(3, None, 1.0, true),
+            ],
+        )
+    };
+    let allies = vec![prilea];
+    let floor = floor(vec![vec![
+        foe("Golem", "Wind", 1_000, 0),
+        foe("Crystal", "Wind", 1_000_000, 0),
+    ]]);
+    let entry = |slot: u8, condition: Option<Condition>| Priority {
+        slot,
+        target: None,
+        condition,
+    };
+    let bound = |list: Vec<Priority>| {
+        let p = plan(
+            vec![wave(
+                1,
+                true,
+                Some(vec![turn(0, Some(1), 0), turn(0, None, 0)]),
+            )],
+            1,
+        );
+        let p = CombatPlan {
+            priorities: vec![list],
+            waves: vec![WavePlan {
+                objective: vec![0, 1],
+                ..p.waves[0].clone()
+            }],
+            ..p
+        };
+        simulate_bound(&p, &allies, &floor, &no_skills())
+    };
+    let conditional = vec![entry(2, Some(Condition::DefBreak)), entry(3, None)];
+    assert_eq!(bound(conditional), None);
+    assert!(bound(vec![entry(3, None)]).is_some());
 }

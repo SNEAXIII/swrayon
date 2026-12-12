@@ -26,6 +26,11 @@ pub fn is_passive(skill: &Skill) -> bool {
     skill.passive || skill.name == TEMPEST
 }
 
+/// Le combattant a-t-il un passif remis à zéro quand un ennemi meurt à son tour (Tempest) ?
+pub(super) fn resets_on_kill(f: &super::Fighter) -> bool {
+    f.skills.iter().any(|(s, _)| s.name == TEMPEST)
+}
+
 /// Le cooldown du skill à son niveau : celui du niveau max (montées comprises) ou de base.
 pub(super) fn cooldown(skill: &Skill, level: u8) -> Option<u8> {
     if level >= skill.max_level() {

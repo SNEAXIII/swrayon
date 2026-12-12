@@ -34,6 +34,11 @@ pub struct TeamReport {
     /// Avec les runes en place (`run` seulement).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub before: Option<TurnOrder>,
+    /// Contrainte de kill : ce que la simulation reproche aux builds retenus d'une équipe
+    /// vérifiée (`Assignment::kill`), « wave 2: missing 4 210 damage on Kuhn » ; omis si l'étage
+    /// est nettoyé ou si l'équipe n'est pas vérifiée.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kill: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -717,6 +722,10 @@ pub fn build(
                 name: t.name.clone(),
                 order: turns::simulate(t, &speeds),
                 before: None,
+                kill: assignments
+                    .iter()
+                    .filter(|a| a.team == Some(ti))
+                    .find_map(|a| a.kill.clone()),
             }
         })
         .collect();
@@ -1018,6 +1027,9 @@ pub fn render(report: &Report) -> String {
                 order(&mut out, &t.order, " after");
             }
             None => order(&mut out, &t.order, ""),
+        }
+        if let Some(kill) = &t.kill {
+            let _ = writeln!(out, "   Floor not cleared: {kill}");
         }
         out.push('\n');
     }

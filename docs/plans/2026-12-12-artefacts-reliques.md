@@ -461,6 +461,68 @@ vérifie pas (`// ponytail:` et dette).
 tue ; sans build qui tue, le rapport dit ce qui manque ; le temps de `nb12astar` est mesuré et
 noté en **Departures** (au-delà de 2× le temps de base : ligne de dette).
 
+**Departures:**
+- Noms codés :
+  - `assign::{KillCheck { skills, teams }, KillCheck::new(raw, config, bestiary, skills, dungeons), Verified { plan, floor, names, members, lead_cr }, settle_kill}`, `Assignment::kill: Option<String>`, `report::TeamReport::kill` ;
+  - `combat::{Member { name, position, lead_cr }, fighter, assemble, team_members, simulate_bound}` : `fighter` donne le combattant de n'importe quel build (runes + critères d'une `Assignment`), `fighters` s'en sert sans rapport ;
+  - `PlannedTurn::no_kill`, `Failure::Overkill { actor, target }` (décidé avec l'utilisateur pendant la revue).
+- Signatures : `optimize(account, config, kill: Option<&KillCheck>)` et `solve_priority(account, config, kill)` ; les tests passent `None`.
+- Fichiers en plus : `src/combat/{fighters,engine,mod,plan,passives}.rs`, `tests/report.rs` (champ `kill`), `tests/combat_engine.rs`, `tests/combat_plan.rs`, `docs/dette-technique.md`.
+- Suffixe ` no_kill` d'un tour de séquence, combinable avec ` low` / ` full` dans n'importe quel ordre (`Prilea S1 -> Golem 1 no_kill`, `Teshar S2 -> Kuhn low no_kill`) :
+  - `format_turn` l'écrit après le sélecteur de PV, et l'éditeur de la GUI le garde (il clone le tour) ; la case est pour la tâche 11 ;
+  - au simulateur, si le skill du tour tue sa cible (en AoE : un ennemi de la vague), la vague échoue : `Overkill`, « Prilea killed Golem 1 too early ». Le passif déclenché après n'est pas concerné ;
+  - au solveur, `Overkill` met en cause ceux qui frappent (le lanceur, et ceux qui ont trop peu frappé avant lui) ;
+  - README : tâche 12.
+- Verdict au rapport : posé par `optimize` (`settle_kill`) après `rebalance`, dans les deux modes, sur chaque membre de l'équipe ; `report::build` le reprend dans `TeamReport::kill`. Texte « wave 2: missing 4 210 damage on Kuhn » (vague en tête, plusieurs objectifs séparés par des virgules), sinon le texte de l'échec ; « not simulated: X has no build » si un membre n'a pas de build. Rendu texte : « Floor not cleared: … ».
+- Quand : à la pose du dernier membre de l'équipe parmi les niveaux ; un membre fixé (`keep`, `neglect` gardé) compte avec son build en place ; une équipe dont un membre n'a aucun build n'est pas vérifiée. Le dernier niveau énumère (`Builds` + `GearAlts`) quand il clôt une équipe vérifiée.
+- Membres en cause d'un échec (`Verdict::blame`) :
+  - `Invalid` et `NoSkill` ne dépendent d'aucun build : l'équipe cesse de contraindre ;
+  - `Missing` dans des vagues toutes `one_shot` : ceux qui ont fait des dégâts (l'ordre suivait la séquence, aucun ennemi n'a joué). Si le dernier posé n'en est pas, la recherche revient au dernier membre en cause (`Solver::jump`) ; s'il n'y a que des monstres fixés, l'équipe cesse de contraindre ;
+  - tout autre échec (`OrderMismatch`, `Cut`, `AllyDied`, `OnCooldown`, `NoPriority`, `Stalled`) : tous les membres, la vitesse et la survie de chacun comptent.
+- **Borne** (en plus du plan) : sans elle, `criteria-gb12teshar.toml` tourne plus de 3 min. Les Medium Crystals de la vague 1 survivent à tous les builds de Prilea, dernier niveau, qui les énumère tous avant de rendre la main aux niveaux du dessus.
+  - À chaque niveau d'une équipe vérifiée, `Solver::bound_ok` simule l'équipe avec ses membres posés et, pour les autres, un combattant optimiste. Ce combattant prend chaque stat (PV, ATK, DEF, SPD, CR, CD) à son maximum sur tout le pool, une recherche par stat au début de la couche, ainsi que les effets d'artefacts et la propriété de relique au maximum.
+  - `combat::simulate_bound` joue la première vague calculée seulement : séquence dans son ordre, sans ticks ni ennemis, CD 222 et 223 en entier, et un tour ` no_kill` qui ne fait pas tomber ses cibles sous 1 PV (un vrai build qui passe ne les tue pas non plus).
+  - La borne ne dit rien dans trois cas : un tour à cible unique vise un ennemi déjà mort (en vrai, plus faible, il l'aurait touché et son passif serait parti) ; un ennemi meurt au tour d'un autre que le porteur d'un passif remis à zéro par un kill (Tempest) ; une condition de priorité (`if def_break`) est lue sur un ennemi déjà mort ; un skill joué lit les PV actuels de la cible.
+  - Si l'objectif survit même ainsi, le build (ou tout le niveau) est rejeté sans chercher les suivants, et la recherche revient au dernier membre posé qui a frappé.
+  - Une première version (ordre seul, toutes les vagues) était fausse : passif perdu sur une cible tuée plus tôt, état reporté d'une vague nettoyée plus vite. Elle a été refaite à la revue.
+  - `// ponytail:` et ligne de dette pour ce qui reste supposé : formules monotones, et un kill plus tôt au tour du porteur de Tempest sans coût (un déclenchement plus tard pourrait profiter d'un DEF↓).
+- Exactitude de `GearAlts` (tâche 7) :
+  - un membre d'équipe vérifiée dispute tous ses artefacts **et** toutes les reliques ;
+  - un suivant membre d'une équipe vérifiée compte comme ayant besoin d'artefacts ;
+  - les nœuds écartent des pièces (`Piece::{Artifact, Relic}`) ;
+  - la sonde ne prouve rien pour un membre d'équipe vérifiée : sautée ;
+  - `has_build` reste une condition nécessaire, sans simulation.
+- Repli : le monstre bloqué n'est plus soumis ni à la simulation de tours ni à la contrainte de kill de son équipe. Un saut qui vise un niveau déjà posé pour de bon (repli) désactive l'équipe et le niveau réessaie.
+- `compute` : `KillCheck` est construit si les skills et les donjons sont chargés (`run` seulement, pas `current`). Sinon, avertissement « skills not loaded: the teams' waves are not simulated », en pratique inatteignable : des tours chargent les skills, et un cache absent est une erreur.
+- Mode équilibré : pas de vérification, verdict au rapport (`// ponytail:`).
+- 4 `// ponytail:` ajoutés en plus de ceux du plan :
+  - équipements sur-ensembles jamais essayés ;
+  - dominance de l'équipement au score (411, CD d'un passif) ;
+  - borne (première vague seulement, formules monotones, Tempest) ;
+  - propositions non simulées.
+
+  Ils ont 5 lignes de dette, et la ligne « sans solution complète » est mise à jour.
+- Vraies données :
+  - `criteria-gb12teshar.toml` : les meilleurs builds ratent la vague 1 (Medium Crystals à 10 463 PV chacun : le passif *Tempest* n'est pas dans `DMG`). Avec la contrainte, Teshar 213,6 → 211,3, Luna 181,2 → 179,7, Homunculus 169,3 → 168,7, et `cargo combat … --team gb12 --build` nettoie les 4 vagues ;
+  - `criteria-gb12teshar-nb12astar.toml` n'a pas de `[[team.wave]]` : rien n'y est vérifié.
+- Temps (release, même machine, binaire de la tâche 9 entre parenthèses) :
+  - `nb12astar` : 20,0 s (19,9 s) ;
+  - `gb12teshar` : 1,5 s (1,0 s ; les 6 recherches par membre de la borne). Avec ` no_kill` sur les tours `Prilea S1` (copie hors dépôt) : 1,5 s, mêmes builds. La borne rejette les 90 premiers builds de Teshar (les Crystals survivent même avec les autres au mieux).
+
+  Pas de ligne de dette de temps.
+- Tests :
+  - `tests/assign.rs` :
+    - le build suivant qui tue, comparé à l'énumération ;
+    - le repli et le texte du rapport ;
+    - un artefact cédé ;
+    - la borne qui rejette un build de tête ;
+    - deux membres, le dernier posé sans dégâts, comparé à une recherche exhaustive des couples (le vrai simulateur seul décide, sans préfiltre par la borne) ;
+    - un membre sans dégâts entre deux qui frappent (il doit céder une rune), comparé aux triplets ;
+    - `NoSkill`, qui arrête la vérification ;
+  - `tests/combat_engine.rs` : `Overkill` ; la borne muette sur une cible morte, utile avec ` no_kill` (Tempest se déclenche) ; muette sur une condition lue sur un ennemi mort ;
+  - `tests/combat_plan.rs` : aller-retour de ` no_kill`.
+- GUI : `TeamReport::kill` n'est pas encore affiché (tâche 11).
+
 ### Task 11: GUI
 
 **Files:** `gui/src/result/cards.rs`, `gui/src/result/mod.rs`, `gui/src/combat/editor.rs`, `gui/src/combat/timeline.rs`, `gui/src/teams/` (case preset), `gui/src/monsters/` (champs `hp`, `proposals`)
