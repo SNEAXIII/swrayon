@@ -2,7 +2,8 @@
 
 [← README](../README.md)
 
-> Statut : **livré le 2026-12-10**. Les décisions du 2026-12-09 ci-dessous restent la référence.
+> Statut : **livré le 2026-12-10** ; équipement, coups un par un, sélecteur de PV, `no_kill` et
+> skills au max ajoutés le 2026-12-13 ([artefacts et reliques](artefacts-reliques.md)). Les décisions du 2026-12-09 ci-dessous restent la référence.
 > Deux entrées : la CLI `cargo combat <toml> [--team <nom>] [--build] [--export <fichier>]` et l'onglet
 > « Combat » de la GUI (`cargo gui`). Exemple complet : [`data/criteria-gb12teshar.toml`](../data/criteria-gb12teshar.toml).
 
@@ -10,7 +11,7 @@
 
 - passifs de boss (seuls *Tempest* de Teshar et un repli à la main existent), passifs ennemis ;
 - soins, boucliers, contrôles (stun, gel, sommeil), retraits de barre d'attaque (`Decrease ATB`) ;
-- artefacts et reliques : décidés, pas encore codés ([fiche](artefacts-reliques.md)) ;
+- Restore (soins de relique), buff SPD d'artefact (206), PV perdus, vol de vie, résurrection ([fiche](artefacts-reliques.md)) ;
 - skills ennemis au niveau 1 (SWARFARM ne donne pas leur niveau) ;
 - notes SWARFARM hors liste blanche : l'effet est signalé, pas appliqué ;
 - chances d'effet, RES, tirage de variance (voir [dette technique](dette-technique.md)).
@@ -40,7 +41,13 @@ l'export et les buffs des skills joués.
 | Affichage | ★ une **frise par vague** : une carte par tour (icône, skill, cible), les effets en pastilles, les PV des alliés et des ennemis en barres après chaque tour. Les vagues qui passent sont pliées (verdict) et se déplient ; le run **s'arrête à la première vague ratée**, dépliée jusqu'à l'échec, car les skills et les cooldowns des vagues suivantes en dépendent |
 | Effets joués | ★ les buffs et debuffs simples et prévisibles, des deux côtés : DEF↓, ATK↑, ignore DEF, marque, hausse de barre d'attaque. Ils viennent des effets SWARFARM, et une petite table codée à la main couvre les passifs (Teshar *Tempest*, Luna « si PV pleins »). Un effet inconnu est signalé sur la carte, jamais ignoré en silence. Les **notes** SWARFARM d'un effet suivent une liste blanche, au pire cas : position du coup, « Guaranteed… », « After attacking » s'appliquent ; « If at full HP » et « Elemental Advantage » (contre la cible) s'évaluent ; toute autre note signale l'effet et ne l'applique pas. Les debuffs d'un skill se posent à la fin du skill, comme au dernier coup |
 | Chances | ★ tes effets passent à 100 %, sans RES ni chance |
-| Hors V1 | boucliers, soins, retraits de barre d'attaque, contrôles (stun, gel, sommeil : ignorés des deux côtés). Les effets d'artefacts, les reliques et le sélecteur de PV du lanceur entreront ensuite ([fiche](artefacts-reliques.md), décidé le 2026-12-12) |
+| Hors V1 | boucliers, soins, retraits de barre d'attaque, contrôles (stun, gel, sommeil : ignorés des deux côtés), buff SPD d'artefact, PV perdus, vol de vie, résurrection |
+| Équipement | ★ **entré le 2026-12-13** ([fiche](artefacts-reliques.md)) : effets d'artefact (CD par skill, 411 sur le premier coup de chaque cible, 224 hors AoE, 222 et 223 selon les PV de la cible, dégâts en plus par coup, élément, CD reçus), effet du buff ATK (204, 226), reliques Conquest (DMG%) et Resolute (réductions des coups ennemis) |
+| Coup par coup | ★ chaque coup d'un skill allié évalue la formule avec **les PV du moment** de la cible et du lanceur, et s'arrondit seul : un coup sur cible morte est perdu. Un coup ennemi garde tous ses coups ensemble |
+| PV du lanceur | ★ sélecteur par tour, ` low` (PV à `low_hp` % de l'équipe, 30 par défaut) ou ` full`, pour les coups de ce tour seulement ; ses PV simulés ne changent pas. Sans suffixe : ses PV réels |
+| `no_kill` | ★ suffixe ` no_kill` d'un tour (combinable avec ` low` / ` full`) : si son skill tue sa cible (en AoE : un ennemi de la vague), la vague échoue (« Prilea killed Golem 1 too early ») |
+| Niveau des skills | ★ chaque skill allié se joue au **niveau max**, dégâts et cooldown. Un skill sous le max dans l'export est signalé : badge « S3 lv 3/4 — simulated at max » dans la frise, ligne d'alerte dans `swrayon combat`, `skills_not_max` au rapport. Les ennemis gardent leur niveau |
+| Contrainte de kill | ★ l'optimiseur simule ce moteur au pire scénario sur les équipes dont tous les membres ont un build, et rejette celles qui ne nettoient pas l'étage ([piste faite](piste-simu-optimiseur.md)) |
 | Vitesse | ★ pas d'option à part : le simulateur réutilise le moteur de ticks du speed tune (`turns.rs`), **vague par vague**, face aux vrais ennemis de la vague. Toute l'équipe doit avoir joué, boosts compris, avant le premier tour ennemi ; sinon le cut s'affiche en rouge sur la frise, à son tour. L'optimiseur garde sa référence à l'échelle du donjon (169 / 164 / 90 en GB12), plus stricte |
 | Entre vagues | ★ PV, cooldowns et buffs restants passent à la vague suivante ; **changer de salle avance chaque cooldown d'un tour** (passif compris) ; la barre d'attaque repart de 0 |
 | Périmètre V1 | ★ un moteur générique pour tous les donjons de `dungeons.json`, validé d'abord sur la team GB12 Teshar (Prilea, Teshar, Teon ou Konamiya, Luna, Homunculus) |
@@ -76,14 +83,17 @@ one_shot = false
 turns = ["..."]
 ```
 
+Suffixes d'un tour : `Teshar S2 -> Kuhn low no_kill`. Voir le [README](../README.md).
+
 Une cible ennemie se nomme par son nom, numérotée de gauche à droite en cas de doublon (`Golem 2`).
 
 ## Ce qui existe déjà
 
 - **Tours** : simulation des ticks à 7 %, cuts et full boosts déclarés (`boosts = ["Teon -> Teshar"]`),
   voir [tours](tours.md).
-- **Dégâts** : formule SWARFARM d'un skill, montées au max, crit moyen ou forcé, DEF de la cible,
-  buff ATK en option d'équipe, voir [EHP et dégâts](ehp-degats.md).
+- **Dégâts** : formule SWARFARM d'un skill, montées au max, formule de swcalc (défense, montées
+  additives dans le crit), DEF de la cible, buff ATK en option d'équipe, voir
+  [EHP et dégâts](ehp-degats.md).
 - **Ennemis** : PV, DEF, SPD, RES et élément de chaque ennemi, vague par vague, pour 11 donjons.
 - **Manque** : le cache `data/skills.json` ne garde ni les effets, ni le cooldown, ni la portée
   (AoE ou cible unique). L'API SWARFARM les donne pourtant de façon structurée :

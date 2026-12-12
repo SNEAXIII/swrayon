@@ -560,3 +560,11 @@ un exemple. Vérifier que chaque `// ponytail:` ajouté par les tâches 1 à 11 
 
 **Done when:** `grep -rn "ponytail:" src gui/src` ne montre aucun raccourci nouveau sans ligne
 dans `docs/dette-technique.md` ; les liens des fiches touchées marchent.
+
+**Departures:**
+- Fiche `artefacts-reliques.md` : statut « codé », section « Décidé à l'interview », ordre de la recherche (runes, puis artefacts, puis relique) et temps mesurés. Amendement ajouté à l'ADR 0001 au lieu de le réécrire.
+- Pistes : `piste-artefacts.md` « faite », `piste-simu-optimiseur.md` « faite » (la contrainte de kill, pas le « minimum `DMG` calculé » d'origine).
+- README : un tableau des options TOML (`preset`, `low_hp`, `hp`, `proposals`, `artifact_weights`, suffixes ` low` / ` full` / ` no_kill`) et la consigne de relancer `cargo bestiary` une fois (archétype).
+- `criteria.example.toml` : exemple commenté. Aucun test ne le lit ; vérifié à la main avec une copie décommentée passée à `config::read` (test jeté, non gardé).
+- Dette : deux lignes ajoutées, « `DMG` ignore les dégâts des passifs » (avec un `// ponytail:` sur le filtre `!s.passive` de `config.rs`) et « Relique Conquest dans le DMG% additif » (la fiche renvoyait déjà à la dette ; `// ponytail:` ajouté dans `gear.rs`). Les autres `// ponytail:` de la branche avaient déjà leur ligne ; aucune ligne ne renvoie à une tâche de ce plan.
+- `ehp-degats.md` : `1140 + 3,5` remplacé par `1142 + 3,572` ; la ligne des sources garde la formule du wiki, datée.

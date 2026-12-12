@@ -433,6 +433,8 @@ impl RelicProperty {
             RelicFamily::Valiant => out.atk_pct = v,
             RelicFamily::Timeless => out.def_pct = v,
             RelicFamily::Primal => out.hp_pct = v,
+            // ponytail: Conquest entre dans le terme additif DMG% (choix prudent, aucune source ne
+            // dit s'il multiplie à part ; écart 1 à 1,5 %).
             RelicFamily::Conquest => out.dmg_pct = v,
             RelicFamily::Resolute => out.reduction = v,
             // ponytail: Restore (soins) n'a pas d'effet sur les dégâts ni les stats : ignorée.

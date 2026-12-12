@@ -2,8 +2,9 @@
 
 [← README](../README.md)
 
-**Statut : reprise le 2026-12-11**, voir [artefacts et reliques](artefacts-reliques.md). Écartée pour la V1 : on ne les
-déplace pas.
+**Statut : faite le 2026-12-13**, voir [artefacts et reliques](artefacts-reliques.md) (codé) et
+l'[ADR 0001](adr/0001-artefacts-dans-la-recherche.md). Écartée pour la V1 (on ne les déplaçait
+pas), reprise le 2026-12-11.
 
 - Ce que ça aurait été : 2 slots par monstre (élément, type), une main stat HP/ATK/DEF imposée et
   des substats pondérées par effet nommé.

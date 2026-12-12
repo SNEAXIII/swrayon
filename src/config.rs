@@ -1144,6 +1144,8 @@ impl DamageCtx<'_> {
             .skills
             .iter()
             .filter_map(|&(id, _)| skills.get(id))
+            // ponytail: les passifs (Tempest de Teshar) ne comptent pas dans `DMG` : l'objectif
+            // sous-estime ces monstres ; le simulateur et la contrainte de kill les jouent.
             .filter(|s| !s.passive)
             .collect();
         let skill_of = |slot: u8| own.iter().find(|s| u8::try_from(s.slot) == Ok(slot));

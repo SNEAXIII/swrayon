@@ -8,7 +8,7 @@
 >
 > **Rouvert le 2026-12-12** ([artefacts et reliques](artefacts-reliques.md)) : défense
 > `1000 / (1142 + 3,572 × DEF)` et montées de skill additives dans le crit, d'après swcalc, à
-> valider sur un coup réel ; subs d'artefact et reliques comptés dans `DMG`.
+> valider sur un coup réel ; subs d'artefact et reliques comptés dans `DMG`. **Codé le 2026-12-13.**
 
 Critère : un minimum de dégâts doit pouvoir écarter un build, y compris pour un skill qui ne tape
 pas sur l'ATK : Luna S3 et Shamann S2 tapent sur les PV max de la cible, d'autres skills tapent sur
@@ -21,7 +21,7 @@ les PV, la DEF ou la SPD du monstre.
 | SWOP option 1, « standard formula » | `ATK × (1 + crit)`, sans skill | faux : seule l'ATK compte |
 | ★ Dégâts d'un skill choisi | formule SWARFARM du skill, montées de skill au niveau max, crit | justes |
 
-★ Dégâts d'un skill = `formule(stats) × (1 + Σ « Damage +x % » des montées) × crit`, où :
+★ Dégâts d'un skill = `formule(stats) × crit × DMG% × défense`, où le crit est un seul terme additif `1 + CD + Σ « Damage +x % » des montées` (swcalc), et où :
 
 - **formule** : `multiplier_formula_raw` de SWARFARM, déjà structurée. Par exemple Luna S3 vaut
   `7,2 × ATK + 0,15 × PV max de la cible`, et Shamann S2 `3,5 × ATK + 0,18 × PV max de la cible`.
@@ -30,10 +30,16 @@ les PV, la DEF ou la SPD du monstre.
 - **variables** : celles du monstre (ATK, `ATTACK_TOT_HP`, DEF, `ATTACK_SPEED`) viennent de la
   recherche. Celles de la cible (`TARGET_TOT_HP`, `TARGET_DEF`, `TARGET_SPEED`) viennent de la
   cible de l'équipe.
-- **crit** : la moyenne, × (1 + CR × CD), CR de fiche plafonné à 100 % (ni lead ni avantage
-  d'élément). `assume_crit = true` dans le `[[monster]]` : toujours critique, × (1 + CD) ; pour un crit
+- **crit** : hors donjon, la moyenne `1 + CR × CD`, CR de fiche plafonné à 100 % (ni lead ni
+  avantage d'élément) ; les montées de skill s'ajoutent à `CD` (additives, et non plus multiplicatives).
+  Dans une équipe de donjon, un coup est critique seulement si CR de fiche + lead + avantage
+  d'élément contre cette cible ≥ 100, ou avec `assume_crit` ; sinon il ne l'est pas. `assume_crit = true` dans le `[[monster]]` : toujours critique, × (1 + CD) ; pour un crit
   garanti, ajoute alors un minimum séparé de CR ≥ 100.
-- **défense de la cible** : × `1000 / (1140 + 3,5 × DEF cible)`, la formule du jeu.
+- **séquence** : pour un monstre qui a des tours dans les `[[team.wave]]` de son équipe, `DMG` est
+  la **somme de ses tours**, chacun contre sa vraie cible (un skill `aoe` contre tous les ennemis de
+  la vague), cibles à PV pleins ; sans tour, le `skill` du `[[monster]]`. Les passifs ne comptent
+  pas ([dette](dette-technique.md)). Le lanceur est à PV pleins, ou à `low_hp` % avec `hp = "low"`.
+- **défense de la cible** : × `1000 / (1142 + 3,572 × DEF cible)`, la formule du jeu d'après swcalc (ex-`1140 + 3,5`).
 
 ## Règles retenues
 
@@ -92,9 +98,9 @@ gérés.
 | Version | E.HP | E.HP D (défense cassée) |
 |---|---|---|
 | SWOP 2016 (`optimize.php`) | `PV × (1000 + 3 × DEF) / 1000` | `PV × (1000 + 1,5 × DEF) / 1000` |
-| ★ Formule du jeu | `PV × (1140 + 3,5 × DEF) / 1000` | même formule, DEF × 0,3 (Défense cassée −70 %) |
+| ★ Formule du jeu | `PV × (1142 + 3,572 × DEF) / 1000` | même formule, DEF × 0,3 (Défense cassée −70 %) |
 
-La formule du jeu vient de la réduction des dégâts, `1000 / (1140 + 3,5 × DEF)` : l'E.HP vaut
+La formule du jeu vient de la réduction des dégâts, `1000 / (1142 + 3,572 × DEF)` : l'E.HP vaut
 donc les PV divisés par la part des dégâts que le monstre encaisse.
 
 ## Fiabilité
@@ -107,7 +113,7 @@ monstre, pas pour prédire le chiffre affiché.
 | Formules des skills | SWARFARM, données de la communauté | bonne ; un rééquilibrage récent peut manquer |
 | Montées de skill | SWARFARM, niveau max | bonne |
 | Crit × (1 + CD) | mécanique connue | bonne |
-| Défense `1000 / (1140 + 3,5 × DEF)` | wiki communautaire | moyenne |
+| Défense `1000 / (1142 + 3,572 × DEF)` | swcalc (relevés en jeu à ~0,1 %) | moyenne |
 | Coups multiples | `hits` de SWARFARM : 1 à 8 coups, mais 102 skills à 0 (donnée manquante) | moyenne : total = formule × coups, 1 coup si 0 |
 | Tours au max, SPD de combat | mémoire et hypothèse | à vérifier |
 
@@ -157,7 +163,7 @@ coupait trop peu (candidats triés sur CR/SPD seuls) : le poids `DMG` passe en p
 - [cvbarros/swoptimizer](https://github.com/cvbarros/swoptimizer) : `optimize.php`,
   `calculateAtkDps` et `calculateEffectiveHp`, le code du SWOP web de 2016.
 - [Equations, Summoners War Sky Arena Wiki](https://summonerswar.fandom.com/wiki/Equations) :
-  `f_def = 1000 / (1140 + 3,5 × DEF)`.
+  `f_def = 1000 / (1140 + 3,5 × DEF)`, remplacée par celle de swcalc (1142 ; 3,572) le 2026-12-13.
 - [Mise à jour 8.1.4, MuMu Player](https://www.mumuplayer.com/blog/summoners-war-8.1.4-update.html) :
   les bâtiments de gloire et les drapeaux deviennent des compétences d'invocateur.
 - [sw-forge, `monsters-stats-calc.js`](https://github.com/antajl/sw-forge) : `wizard_skill_list`,
