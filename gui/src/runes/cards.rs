@@ -12,8 +12,8 @@ use crate::result::{GREEN, ORANGE};
 const RUNES: &str = "https://swarfarm.com/static/herders/images/runes";
 const STARS: &str = "https://swarfarm.com/static/herders/images/stars";
 
-const CARD_WIDTH: f32 = 250.0;
-const CARD_HEIGHT: f32 = 290.0;
+const CARD_WIDTH: f32 = 190.0;
+const CARD_HEIGHT: f32 = 260.0;
 const GAP: f32 = 8.0;
 /// Côté de l'icône de rune ; les calques SWARFARM sont dessinés pour 50 px.
 const ICON: f32 = 60.0;
@@ -150,12 +150,16 @@ fn card(ui: &mut egui::Ui, row: &Row) {
         .show(ui, |ui| {
             ui.set_width(CARD_WIDTH);
             ui.set_height(CARD_HEIGHT);
+            // Lignes serrées : les rangées horizontales collent à leur texte au lieu de
+            // prendre la hauteur d'un bouton.
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.spacing_mut().interact_size.y = 0.0;
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     rune_icon(ui, rune, ICON);
                     ui.vertical(|ui| {
                         let set = stats::set_name(rune.set_id).unwrap_or("?");
-                        ui.label(RichText::new(format!("{set} Rune ({})", rune.slot)).strong());
+                        ui.label(RichText::new(format!("{set} ({})", rune.slot)).strong());
                         let ancient = if rune.ancient { "Ancient " } else { "" };
                         ui.label(
                             RichText::new(format!("{ancient}{rarity_name}")).color(rarity_color),
@@ -187,22 +191,22 @@ fn card(ui: &mut egui::Ui, row: &Row) {
                     sub_line(ui, s, rune.ancient);
                 }
                 ui.separator();
+                ui.small(v.archetype.map_or("—", |a| a.name()));
                 ui.small(format!(
-                    "{} · coh {} · value {} · pot {} · rank {}",
-                    v.archetype.map_or("—", |a| a.name()),
+                    "coh {} · value {} · pot {} · rank {}",
                     pct(v.coherence),
                     pct(v.value),
                     pct(v.potential),
                     pct(v.rank),
                 ));
                 if let Some(g) = &v.gem {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         small(ui, gem_icon(g.ancient));
                         ui.label(g.text());
                     });
                 }
                 if let Some(g) = v.grinds.first() {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         small(ui, grind_icon(g.ancient));
                         ui.colored_label(GOLD, coherence::grinds_text(&v.grinds));
                     });

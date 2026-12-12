@@ -210,10 +210,7 @@ impl Filters {
             .iter()
             .map(|&s| (s, s.name().to_string()))
             .collect();
-        let sets: Vec<(u8, String)> = stats::SETS
-            .iter()
-            .map(|s| (s.0, s.1.to_string()))
-            .collect();
+        let sets: Vec<(u8, String)> = stats::SETS.iter().map(|s| (s.0, s.1.to_string())).collect();
         let slots: Vec<(u8, String)> = (1..=6).map(|s| (s, s.to_string())).collect();
         let rarities: Vec<(u8, String)> = (1..=5)
             .map(|q| (q, RARITY[usize::from(q) - 1].0.to_string()))
@@ -329,7 +326,9 @@ fn multi<T: Copy + PartialEq>(
     let not = egui::Button::selectable(
         m.not,
         if m.not {
-            egui::RichText::new("NOT").small().color(ui.visuals().error_fg_color)
+            egui::RichText::new("NOT")
+                .small()
+                .color(ui.visuals().error_fg_color)
         } else {
             egui::RichText::new("NOT").small()
         },
@@ -352,7 +351,9 @@ fn multi<T: Copy + PartialEq>(
             .collect::<Vec<_>>()
             .join(", ");
         if m.not {
-            egui::RichText::new(names).color(ui.visuals().error_fg_color).into()
+            egui::RichText::new(names)
+                .color(ui.visuals().error_fg_color)
+                .into()
         } else {
             names.into()
         }
