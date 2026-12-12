@@ -4,6 +4,9 @@
 > et l'onglet « Runes » de la GUI ([plan](plans/2026-12-07-coherence-runes.md)). Un outil qui juge chaque rune du compte : garder,
 > vendre, meuler, et surtout **quelle gemme poser sur quelle rune** pour la rendre cohérente.
 > Retour au [README](../README.md).
+>
+> Valeur espérée par archétype et grille archétype × slot : 2026-12-11
+> ([plan](plans/2026-12-11-runes-par-archetype.md)).
 
 ## Ce qui existe
 
@@ -88,6 +91,7 @@ antiques jusqu'à SPD 11 ; aucune gemme normale au-dessus des maximums légendai
 | Main stat des slots 2/4/6 | ★ **doit servir l'archétype**, sinon l'archétype est exclu pour cette rune ; les mains des slots 1/3/5 (fixes) ne comptent pas | simple pénalité |
 | Base des verdicts | ★ deux chiffres : **cohérence** (part des rolls utiles) et **valeur** (rolls utiles ÷ 8, ceux d'une rune parfaite) ; **Vendre** si la valeur, même après la meilleure gemme et les meules max, reste sous **90 %** (réglable ; 50 % au départ, relevé quand le potentiel est devenu le potentiel max) | cohérence seule ; aucun verdict |
 | Monter | ★ **si tout est encore possible** : potentiel max = chaque palier restant compte 1 roll utile, plus la meilleure gemme et les meules au max (décidé le 2026-12-07 après un cas réel : une rune +9 se vendait plus vite qu'une +12 équivalente) | toujours jusqu'à +12 ; aucun verdict |
+| Valeur espérée | ★ **valeur + apport moyen des paliers restants jusqu'à +12**, par archétype : un palier monte une sub au hasard (ou en ajoute une, tirée parmi les stats absentes, sous 4 subs) et vaut un **roll moyen** (milieu de la fourchette 6★ ÷ roll max, ~0,8 roll pour une stat utile en %). Sous +12, la pire sub hors archétype, **jamais la SPD**, est **supposée gemmée** (valeur basse légendaire ; elle perd sa valeur et ses montées espérées), signalé par un avertissement ; aucune meule. **Pas calculée** sous 3 subs et sous +9 : la rune sort de la grille. Sert à classer runes finies et à monter ensemble, par archétype et par slot (décidé le 2026-12-11) | potentiel max (chaque palier = 1 roll utile, gonfle les runes à monter) ; roll max par palier |
 | Runes antiques | ★ **maximums normaux** : une antique peut dépasser 100 % de valeur ; ses gemmes et meules proposées sont antiques | maximums antiques |
 | Runes rapides | ★ **les X runes les plus rapides de chaque slot ne sont jamais vendues** (SPD des subs et de l'innée, meule comprise, ex aequo compris ; X = 10, réglable (50 au départ, jugé trop large) : `--fast`, « keep top SPD » dans la GUI). Décidé le 2026-12-07 après une Vampire SPD 24 marquée à vendre | SPD ≥ 18 fixe ; rang protecteur ; SPD comptée double ; seuil plus bas |
 | Runes équipées | ★ **« À remplacer »** avec le monstre qui la porte, au lieu de « Vendre » ; une rune verrouillée en jeu (`rune_lock_list`) n'est jamais à vendre | vendre comme les autres ; inventaire seul |

@@ -369,6 +369,87 @@ fn potential(a: Archetype, rune: &Rune) -> f64 {
         .fold(maxed(base.clone()), f64::max)
 }
 
+/// Le roll moyen d'une sub 6★ : le milieu de sa fourchette.
+fn roll_mean(stat: Stat) -> f64 {
+    use Stat::*;
+    match stat {
+        HpPct | AtkPct | DefPct => 6.5,
+        Spd | Cr => 5.0,
+        Cd => 5.5,
+        Res | Acc => 6.0,
+        Hp => 255.0,
+        Atk | Def => 15.0,
+    }
+}
+
+/// Rolls utiles que la rune gagnera en moyenne pour `a` d'ici +12 : un palier monte une sub au
+/// hasard, ou en ajoute une, de stat tirée parmi celles absentes, tant qu'il y en a moins de 4 ;
+/// chaque montée vaut un roll moyen. Sous +12, la pire sub qui ne sert pas `a` (jamais la SPD) est supposée
+/// gemmée à +12 (valeur basse légendaire) : elle perd sa valeur et ses montées, la gemme
+/// supposée revient avec le gain. `None` sous 3 subs et sous +9 : trop tôt pour juger.
+// ponytail: seules les subs connues peuvent être gemmées ; une 4e sub à venir, même hors
+// archétype, compte à sa moyenne.
+fn expected_gain(a: Archetype, rune: &Rune, lines: &[Line]) -> Option<(f64, Option<GemTip>)> {
+    if rune.subs.len() < 3 && rune.upgrade < 9 {
+        return None;
+    }
+    let left = [3, 6, 9, 12].iter().filter(|&&p| p > rune.upgrade).count();
+    let roll = |stat: Stat| a.contribution(stat, roll_mean(stat));
+    let present = |stat: Stat| {
+        rune.main.stat == stat
+            || rune.innate.is_some_and(|i| i.stat == stat)
+            || rune.subs.iter().any(|s| s.stat == stat)
+    };
+    let absent: Vec<f64> = Stat::ALL
+        .into_iter()
+        .filter(|&s| !present(s))
+        .map(roll)
+        .collect();
+    let new_sub = absent.iter().sum::<f64>() / absent.len().max(1) as f64;
+    // L'apport d'un roll sur chaque sub ; une sub ajoutée, de stat inconnue, vaut la moyenne.
+    let mut subs: Vec<f64> = rune.subs.iter().map(|s| roll(s.stat)).collect();
+    // Apport espéré des montées sur chaque sub connue.
+    let mut into = vec![0.0; rune.subs.len()];
+    let mut gain = 0.0;
+    for _ in 0..left {
+        if subs.len() < 4 {
+            gain += new_sub;
+            subs.push(new_sub);
+        } else {
+            let n = subs.len() as f64;
+            gain += subs.iter().sum::<f64>() / n;
+            for (acc, r) in into.iter_mut().zip(&subs) {
+                *acc += r / n;
+            }
+        }
+    }
+    if rune.upgrade >= GEM_LEVEL {
+        return Some((gain, None));
+    }
+    // La gemme : sur une sub qui ne sert pas `a`, la stat qui lui rapporte le plus.
+    let gem = gem_options(a, rune, lines)
+        .filter_map(|(i, stat)| {
+            let l = &lines[i];
+            let k = l.sub?;
+            // Une sub SPD n'est jamais gemmée, même pour un archétype lent.
+            if roll(l.stat) > 0.0 || l.stat == Stat::Spd {
+                return None;
+            }
+            let value = gem_range(stat).min;
+            let lost = a.contribution(l.stat, l.base + l.grind) + into[k];
+            Some(GemTip {
+                sub: l.stat,
+                stat,
+                value,
+                gain: a.contribution(stat, value) - lost,
+                ancient: rune.ancient,
+            })
+        })
+        .filter(|t| t.gain > 1e-9)
+        .max_by(|x, y| x.gain.total_cmp(&y.gain));
+    Some((gain + gem.map_or(0.0, |g| g.gain), gem))
+}
+
 /// Le verdict sur une rune, dans l'ordre d'affichage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Verdict {
@@ -426,12 +507,28 @@ pub struct RuneVerdict {
     pub values: [Option<f64>; 10],
     /// Parmi les runes les plus rapides de son slot : jamais vendue.
     pub fast: bool,
+    /// La valeur espérée dans chaque archétype, dans l'ordre d'`Archetype::ALL` : la valeur plus
+    /// l'apport moyen des paliers restants jusqu'à +12 et la gemme supposée ; `None` si sa main
+    /// l'exclut ou si la rune a moins de 3 subs sous +9.
+    pub expected: [Option<f64>; 10],
+    /// La gemme que la valeur espérée suppose, par archétype : à signaler, elle n'est pas posée.
+    pub expected_gems: [Option<GemTip>; 10],
 }
 
 impl RuneVerdict {
     /// La valeur de la rune dans `a`, `None` si sa main l'exclut.
     pub fn value_in(&self, a: Archetype) -> Option<f64> {
         self.values[Archetype::ALL.iter().position(|&x| x == a)?]
+    }
+
+    /// La valeur espérée de la rune dans `a`, `None` si sa main l'exclut.
+    pub fn expected_in(&self, a: Archetype) -> Option<f64> {
+        self.expected[Archetype::ALL.iter().position(|&x| x == a)?]
+    }
+
+    /// La gemme que la valeur espérée dans `a` suppose.
+    pub fn expected_gem_in(&self, a: Archetype) -> Option<GemTip> {
+        self.expected_gems[Archetype::ALL.iter().position(|&x| x == a)?]
     }
 }
 
@@ -534,6 +631,12 @@ fn judge(rune: &Rune, sell: f64) -> RuneVerdict {
     let lines = lines(rune);
     let fits = Archetype::ALL.map(|a| a.accepts(rune).then(|| fit(a, &lines)));
     let values = fits.map(|f| f.map(|(useful, _)| useful / PERFECT));
+    let mut expected_gems = [None; 10];
+    let expected = std::array::from_fn(|i| {
+        let (gain, gem) = expected_gain(Archetype::ALL[i], rune, &lines)?;
+        expected_gems[i] = gem;
+        Some(values[i]? + gain / PERFECT)
+    });
     let best = Archetype::ALL
         .into_iter()
         .zip(fits)
@@ -557,6 +660,8 @@ fn judge(rune: &Rune, sell: f64) -> RuneVerdict {
             grinds: vec![],
             values,
             fast: false,
+            expected,
+            expected_gems,
         };
     };
     let value = useful / PERFECT;
@@ -593,6 +698,8 @@ fn judge(rune: &Rune, sell: f64) -> RuneVerdict {
         grinds,
         values,
         fast: false,
+        expected,
+        expected_gems,
     }
 }
 
