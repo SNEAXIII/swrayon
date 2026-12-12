@@ -20,7 +20,7 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | Build | ★ 6 runes + 2 artefacts + 1 relique. Provenance, donneurs et coût de retrait couvrent les artefacts |
 | Pool | ★ les 830 artefacts du compte, équipés et libres, aux mêmes règles que les runes : un monstre exclu garde ses artefacts, `garder` et `negliger` aussi |
 | Contenu | ★ les effets d'artefacts et de reliques jouent pareil dans tous les modes, RTA comprise ; seul le gain de barre par tick change en RTA (1,5 %, voir [tours](tours.md)), donc seul le speed tune est touché |
-| Slots | ★ slot 1 = artefact de l'élément du monstre ; slot 2 = artefact de son archétype SWARFARM, ajouté au cache `bestiary`. Les 6 artefacts à `unit_style` 98 sont écartés tant qu'on ne sait pas ce que c'est |
+| Slots | ★ slot 1 = artefact de l'élément du monstre ; slot 2 = artefact de son archétype SWARFARM, ajouté au cache `bestiary`. Les artefacts **intangibles** vont à tous : `unit_style` 98 = intangible d'archétype (6 sur le compte, vérifié en jeu le 2026-12-12) ; intangible d'élément, aucun sur le compte. **Un seul intangible par monstre**. Artefacts réservés aux monstres 6★ |
 | Score | ★ un effet compte s'il se traduit en stat déjà utilisée : main fixe → fiche (minimums de fiche compris) ; CD du skill choisi, dégâts en plus, dégâts infligés à l'élément de la cible → `DMG`. Les autres effets (vol de vie, soin, précision…) ne comptent qu'avec un **poids nommé** dans le TOML, en rolls d'artefact (1 = roll max SWARFARM) |
 | Recherche | ★ les 2 artefacts entrent dans la même recherche que les runes, comme deux slots de plus. Avant la recherche, on ne garde par monstre que les artefacts non dominés sur les effets qui comptent pour lui. Sans SPD ni CR, ils ne touchent pas au speed tune |
 | Coût de retrait | ★ par rang, **vérifié en jeu** le 2026-12-12 : commun 300, magique 2 000, rare 5 000, héros 15 000, légendaire 30 000 mana. Les 830 artefacts du compte sont légendaires : 30 000 chacun hors preset |
@@ -217,14 +217,13 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
 |---|---|---|
 | Tranche entière | facultatif : la description de la relique de Teshar affiche-t-elle une valeur active ? Écart sous 0,1 % de dégâts | rien de bloquant |
 | Montées additives dans le crit | facultatif : le wiki Fandom donne déjà `stat × multiplicateur × (100 % + montées + CD)`, comme swcalc (relevé le 2026-12-12) | rien : décidé |
-| `unit_style` 98 | ouvrir un des 6 artefacts (source 50001) : introuvable en ligne | slot d'archétype |
 
 ## Inconnues
 
 - Relique : plafond ; ordre des `type` 3–7, 10, 11, 13, 15 ; nombre max de monstres par relique
   (100 d'après la note officielle d'avril, 150 d'après gacha.gg et SWLens : sans effet ici).
 - Artefacts : courbe des CD selon les PV de l'ennemi (222, 223) entre les deux bouts donnés par
-  Ellia, supposée linéaire ; `unit_style` 98.
+  Ellia, supposée linéaire ; code de l'intangible d'élément dans l'export (aucun sur le compte).
 
 ## Presets de deck (sortis le 2026-04-30)
 
@@ -270,6 +269,9 @@ dans les presets, coût en mana au chargement.
   payante à la lecture directe).
 - [News Steam de Summoners War](https://steamcommunity.com/app/2426960/allnews/) : presets sans
   mana (résumé de recherche), artefacts et reliques absents de la Dimension Arena (2026-11-04).
+- [Steel Fortress Abyss](https://summonerswarskyarena.info/steel-fortress-abyss/) et
+  [v8.1.9](https://summonerswar.spokland.com/game/update/v8.1.9_update_notice-2023-12-29) : artefacts
+  intangibles, tous archétypes ou tous éléments, un seul par monstre, sans conversion.
 - [Ellia's Wiki, Artifacts](https://elliabot.neocities.org/game_mechanics/artifacts/) et
   [Damage calculations](https://elliabot.neocities.org/game_mechanics/damage_calculations/) : calcul
   de chaque effet d'artefact, exemples, arrondis, formule « en construction ». Lu le 2026-12-12.
