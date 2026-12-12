@@ -410,14 +410,19 @@ fn objective(account: &Account, config: &Config, result: &[Assignment]) -> (Vec<
     (rel, obj)
 }
 
-/// Chaque build trouvé respecte ses critères de base : `best_build` sur ses seules 6 runes le
-/// retrouve, avec le même score.
+/// Chaque build trouvé respecte ses critères de base : `best_build` sur ses seules 6 runes et son
+/// équipement le retrouve, avec le même score. Aucune rune ni aucun artefact n'est pris deux fois.
 fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
     let mut seen = std::collections::HashSet::new();
+    let mut seen_artifacts = std::collections::HashSet::new();
     for a in result {
         assert!(
             a.runes.iter().all(|id| seen.insert(*id)),
             "duplicate rune: {a:?}"
+        );
+        assert!(
+            a.artifacts.iter().all(|id| seen_artifacts.insert(*id)),
+            "duplicate artifact: {a:?}"
         );
         let t = config
             .targets
@@ -433,7 +438,14 @@ fn assert_valid(account: &Account, config: &Config, result: &[Assignment]) {
             weights: a.criteria.weights,
             ..t.criteria.clone()
         };
-        match search::best_build(&t.monster, &own, &GearPool::default(), &c) {
+        let worn = assign::loadout(account, a);
+        let artifacts: Vec<&Artifact> = worn.artifacts.iter().flatten().copied().collect();
+        let relics: Vec<&Relic> = worn.relic.into_iter().collect();
+        let gear = GearPool {
+            artifacts: &artifacts,
+            relics: &relics,
+        };
+        match search::best_build(&t.monster, &own, &gear, &c) {
             SearchOutcome::Found { score: s, .. } => assert!((s - score).abs() < 1e-9, "{a:?}"),
             other => panic!("{} outside the criteria: {other:?}", a.name),
         }
@@ -909,4 +921,177 @@ fn search_picks_artifacts_and_relic_from_the_pool() {
         "{} vs {score}",
         r.monsters[0].score
     );
+}
+
+/// Rica (n°1) et Pyro (n°2), toutes deux de Feu et au poids PV, veulent l'artefact 1 (PV 1 500)
+/// plutôt que le 2 (PV 1 200) : Rica, prioritaire, le prend, Pyro a le 2.
+#[test]
+fn two_monsters_never_share_an_artifact() {
+    let mut account = account();
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, None),
+    ];
+    let toml = "excluded = [\"Veromos\"]
+[[monster]]
+name = \"Rica\"
+priority = 1
+weights = { HP = 1 }
+[[monster]]
+name = \"Pyro\"
+priority = 2
+weights = { HP = 1 }
+";
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config);
+    assert_eq!(get(&result, 1).artifacts, [1]);
+    assert_eq!(get(&result, 2).artifacts, [2]);
+}
+
+/// Même duel, mais Pyro exige 26 400 PV : avec les runes que Rica lui laisse (25 048 PV), seul
+/// l'artefact 1 (+1 500) les donne. Rica garde ses 6 runes PV et cède l'artefact 1 (−300 PV),
+/// plutôt que de céder une rune PV (−3 000 PV) en gardant l'artefact : le retour en arrière
+/// revoit son équipement, pas seulement ses runes.
+#[test]
+fn first_monster_gives_up_its_best_artifact_for_the_second() {
+    let mut account = account();
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, None),
+    ];
+    let toml = "excluded = [\"Veromos\"]
+[[monster]]
+name = \"Rica\"
+priority = 1
+weights = { HP = 1 }
+[[monster]]
+name = \"Pyro\"
+priority = 2
+weights = { HP = 1 }
+min = { HP = 26400 }
+";
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config);
+    assert_valid(&account, &config, &result);
+    let (rica, pyro) = (get(&result, 1), get(&result, 2));
+    assert_eq!(
+        (&rica.artifacts[..], &pyro.artifacts[..]),
+        (&[2][..], &[1][..])
+    );
+    assert!(
+        rica.runes.iter().all(|id| (31..=36).contains(id)),
+        "{rica:?}"
+    );
+    let pyro_hp = stats::sheet_with_gear(
+        &account.monsters[1],
+        &runes_of(&account, pyro),
+        &assign::loadout(&account, pyro),
+    )[Sheet::Hp];
+    assert!(pyro_hp >= 26400.0, "{pyro_hp}");
+
+    // L'optimum exact pour Rica : son meilleur build sans l'artefact 1.
+    let rica_t = &config.targets[0];
+    let without: Vec<&Artifact> = account.artifacts.iter().filter(|a| a.id != 1).collect();
+    let gear = GearPool {
+        artifacts: &without,
+        relics: &[],
+    };
+    let SearchOutcome::Found { score: best, .. } = search::best_build(
+        &rica_t.monster,
+        &assign::pool(&account, &config),
+        &gear,
+        &rica_t.criteria,
+    ) else {
+        panic!("Rica without a build");
+    };
+    let SearchOutcome::Found { score, .. } = rica.outcome else {
+        panic!("{rica:?}");
+    };
+    assert!((score - best).abs() < 1e-9, "{score} vs {best}");
+}
+
+/// `proposals = 3` : trois builds aux artefacts différents, du meilleur au moins bon ; le
+/// premier est le build affecté. Le rapport les liste.
+#[test]
+fn proposals_give_different_artifact_pairs() {
+    let mut account = account();
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, None),
+        hp_artifact(3, 2, 1000.0, None),
+    ];
+    let toml = "excluded = [\"Veromos\"]
+[[monster]]
+name = \"Pyro\"
+priority = 1
+weights = { HP = 1 }
+proposals = 3
+";
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config);
+    let pyro = get(&result, 2);
+    let SearchOutcome::Found { build, .. } = pyro.outcome else {
+        panic!("{pyro:?}");
+    };
+    let pairs: Vec<[Option<u64>; 2]> = pyro.proposals.iter().map(|b| b.artifacts).collect();
+    assert_eq!(pairs, [[Some(1), None], [Some(2), None], [Some(3), None]]);
+    assert_eq!(pyro.proposals[0], build);
+
+    let r = report::build(&account, &bestiary(), &config.teams, &result);
+    let m = &r.monsters[0];
+    assert_eq!(m.proposals.len(), 3);
+    assert!((m.proposals[0].score - m.score).abs() < 1e-9);
+    assert!(m.proposals[1].score < m.proposals[0].score);
+    let text = report::render(&r);
+    assert!(text.contains("   Proposals:\n     1. score "), "{text}");
+
+    let err = config::parse(&toml.replace("= 3", "= 0"), &account, &bestiary()).unwrap_err();
+    assert!(err.contains("proposals must be at least 1"), "{err}");
+}
+
+/// Rica (n°1, poids SPD, 26 400 PV min) n'atteint son minimum avec ses runes rapides que grâce à
+/// l'artefact 1 ; Pyro (n°2, poids SPD) prend ensuite la vitesse la plus haute que permet
+/// « Rica >= Pyro + 3 ». Sans l'artefact 1, Rica devrait poser une rune PV et passerait sous la
+/// vitesse de Pyro + 3 : une telle proposition casserait le speed tune, elle n'est pas faite.
+#[test]
+fn proposals_keep_the_speed_tunes_against_final_speeds() {
+    let mut account = account();
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, None),
+    ];
+    let toml = "excluded = [\"Veromos\"]
+[[monster]]
+name = \"Rica\"
+priority = 1
+weights = { SPD = 1 }
+min = { HP = 26400 }
+proposals = 2
+[[monster]]
+name = \"Pyro\"
+priority = 2
+weights = { SPD = 1 }
+[[team]]
+name = \"e\"
+content = \"arena\"
+members = [\"Rica\", \"Pyro\"]
+speed_tune = [\"Rica >= Pyro + 3\"]
+";
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config);
+    assert_valid(&account, &config, &result);
+    let (rica, pyro) = (get(&result, 1), get(&result, 2));
+    assert_eq!(rica.artifacts, [1]);
+    let pyro_speed = speed(&account, pyro, &account.monsters[1]).floor();
+    for p in &rica.proposals {
+        let worn: Vec<&Rune> = p
+            .runes
+            .iter()
+            .map(|id| account.runes.iter().find(|r| r.id == *id).unwrap())
+            .collect();
+        let v = assign::combat_speed(&account.monsters[0], &worn, &rica.criteria).floor();
+        assert!(v >= pyro_speed + 3.0, "{v} < {pyro_speed} + 3: {p:?}");
+    }
+    // Aucun build sans l'artefact 1 ne tient : seule reste la proposition affectée.
+    assert_eq!(rica.proposals.len(), 1, "{:?}", rica.proposals);
 }

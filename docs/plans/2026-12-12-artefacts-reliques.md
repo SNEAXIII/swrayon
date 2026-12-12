@@ -329,6 +329,37 @@ leurs artefacts ; seule la première est affectée.
 rapport de la fixture montre provenance et coût d'un artefact pris à un autre monstre ;
 `proposals = 3` donne 3 paires différentes, la première égale au build affecté.
 
+**Departures:**
+- Exactitude du mode priorité :
+  - `Builds` garde « un jeu de runes, son meilleur équipement ». Quand un build échoue, le niveau cherche les autres équipements du même jeu (`best_build` sur ses 6 runes, artefacts écartés retirés du pool) et les mêle par score à l'énumération (`GearAlts`).
+  - Seuls comptent les artefacts **disputés** : ceux qu'un suivant avec un minimum de PV, d'ATK, de DEF ou dérivé pourrait porter (`needs_artifacts`). Un suivant sans tel minimum passe aussi bien sans artefact.
+  - Un échec dit quels artefacts éviter : ceux en cause dans la vérification en avance (`has_build` libère aussi les artefacts du niveau k, un à un, après les runes), sinon tous les artefacts disputés du build.
+  - Chaque nœud (runes, artefacts écartés) ouvre un nœud par artefact à éviter : ensembles « au moins un de chaque échec », comme les propositions.
+  - Au premier échec d'un jeu, une sonde essaie son meilleur build sans aucun artefact disputé. Si elle échoue, aucun équipement du jeu n'a d'issue. Si elle réussit, seuls les nœuds au-dessus de son score restent utiles.
+  - `// ponytail:` et ligne de dette pour le pire cas (2^d nœuds, sonde qui double la recherche d'un jeu qui échoue pour ses runes).
+- `Builds::ban_artifact` est retiré : il ôtait de la file le jeu de runes entier, alors qu'il reste permis avec un autre équipement, à un score plus bas que sa place. Les artefacts écartés par la vérification en avance passent par `GearAlts`. La règle d'exclusion de `has_build` devient « une seule pièce en cause » (rune ou artefact) au lieu d'« une seule rune qui va au suivant » ; l'état est prouvé sans issue dans les deux cas.
+- `DeadEnd` et le témoin de `has_build` portent les artefacts. Un monstre sans build (repli, `Impossible` seul) garde ses artefacts en place encore libres, comme ses runes.
+- Noms :
+  - `search::artifact_fits` ;
+  - `assign::{build_loadout, propose, Assignment::proposals: Vec<Build>}` ;
+  - `config::{MonsterEntry::proposals: Option<u32>, ResolvedMonster::proposals}` (0 : erreur) ;
+  - `report::{ArtifactReport, RelicReport, ProposalReport, Donor::artifacts}`, `MonsterReport::{artifacts, relic, proposals}`.
+- `src/config.rs`, `src/search.rs`, `src/combat/fighters.rs` et `tests/combat_fighters.rs` sont touchés en plus ; `src/lib.rs` ne l'est pas (`assign::optimize` appelle `propose`).
+- Propositions :
+  - une paire n'est que ses artefacts : une paire sans artefact arrête les propositions, et une paire qui garde un artefact d'une précédente en ajoutant l'autre slot n'est jamais proposée (elle ne libère rien) ;
+  - seuls les ensembles minimaux d'artefacts bannis sont cherchés ;
+  - aux critères de l'affectation. Les autres gardent leurs builds : une proposition tient, contre leurs vitesses **finales**, les speed tunes et les équipes sans cut (à ennemis ou à boosts) que tient le build affecté (`proposal_speeds`, même règle que `rebalance`). Chaque recherche se fait par plage contiguë de vitesses permises, de sa vitesse sans runes (ou son minimum) à la plus grande qu'il atteint sur le pool restant, et le meilleur build de toutes les plages l'emporte ;
+  - pas de propositions pour un `keep`.
+- Rapport :
+  - effets utiles = poids écrit, ou effet sans lequel `DMG` baisse quand `DMG` compte (poids converti `gear.dmg` ou minimum ; testé pour les trois) ;
+  - `removal_cost` d'un artefact = son coût de retrait s'il est pris à un autre monstre, 0 sinon ;
+  - le monstre paie ses artefacts perdus et ceux pris hors du groupe, comme les runes ;
+  - « engraved » = déjà gravée sur ce monstre ;
+  - les nouveaux champs JSON sont omis quand ils sont vides (un TOML sans artefact garde le même `result.json`).
+- `combat::fighters` avec un rapport prend la relique du build (`MonsterReport::relic`) : la ligne de dette du simulateur est retirée.
+- Lignes de dette retirées : « Artefacts non exclusifs », « `Builds` : un seul équipement par jeu de runes », « Simulateur avec un rapport : aucune propriété de relique ».
+- `nb12astar` : 20,4 et 20,9 s (20,1 s avant la tâche, même machine). Mêmes runes qu'avant ; 18 artefacts, tous distincts (le score total baisse : plusieurs monstres partageaient le meilleur). `proposals = 3` sur Teshar : + 0,2 s.
+
 ### Task 8: Presets d'équipe
 
 **Files:** `src/config.rs`, `src/assign.rs`, `src/report.rs`, `src/combat/fighters.rs`, `src/main.rs`, `tests/config.rs`, `tests/assign.rs`, `tests/report.rs`

@@ -7,10 +7,11 @@ use serde::Serialize;
 
 use crate::assign::{self, Assignment};
 use crate::bestiary::Bestiary;
-use crate::config::Team;
+use crate::config::{self, Team};
 use crate::derived::Derived;
-use crate::export::{Account, Rune, Stat};
-use crate::search::{self, SearchOutcome};
+use crate::export::{Account, Monster, Rune, Stat};
+use crate::gear::{self, Artifact, DmgMods, Loadout, Relic, RelicBonus};
+use crate::search::{self, BuildCriteria, SearchOutcome};
 use crate::stats::{self, Sheet, Stats};
 use crate::turns::{self, TurnOrder};
 
@@ -63,6 +64,63 @@ pub struct MonsterReport {
     /// `cap_acc` : sa précision face à la RES max des ennemis du donjon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accuracy: Option<Accuracy>,
+    /// Artefacts du build, par slot.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artifacts: Vec<ArtifactReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relic: Option<RelicReport>,
+    /// Builds proposés (`proposals` > 1) : le premier est le build affecté.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub proposals: Vec<ProposalReport>,
+}
+
+/// Un artefact d'un build.
+#[derive(Debug, Clone, Serialize)]
+pub struct ArtifactReport {
+    pub id: u64,
+    /// 1 élément, 2 archétype.
+    pub slot: u8,
+    /// Son élément ou son archétype : « Fire », « Attack ».
+    pub kind: String,
+    pub rank: u8,
+    pub level: u8,
+    /// « HP 1500 », vide sans main.
+    pub main: String,
+    /// Les effets qui comptent dans le score du build : « CD S3 +6% ».
+    pub effects: Vec<String>,
+    pub origin: Origin,
+    /// Mana pour le retirer de son porteur (`gear::removal_cost` de son rang), s'il est pris à
+    /// un autre monstre ; 0 sinon.
+    pub removal_cost: u64,
+}
+
+/// La relique d'un build.
+#[derive(Debug, Clone, Serialize)]
+pub struct RelicReport {
+    pub id: u64,
+    /// Famille et stat lue : « Valiant (SPD) ».
+    pub name: String,
+    pub level: u8,
+    /// « ATK% 20 », vide sans main.
+    pub main: String,
+    /// Ce que donne sa propriété sur ce build : « ATK +12% », « none ».
+    pub bonus: String,
+    /// Déjà gravée sur ce monstre.
+    pub engraved: bool,
+}
+
+/// Un build proposé.
+#[derive(Debug, Clone, Serialize)]
+pub struct ProposalReport {
+    pub score: f64,
+    /// `DMG`, si le monstre a un skill de dégâts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dmg: Option<f64>,
+    pub ehp: f64,
+    pub runes: Vec<u64>,
+    pub artifacts: Vec<ArtifactReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relic: Option<RelicReport>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -135,6 +193,234 @@ pub struct Donor {
     pub unit_id: u64,
     pub name: String,
     pub runes: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub artifacts: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+/// Mana pour retirer un artefact, selon son rang (0 pour un rang inconnu).
+fn artifact_cost(a: &Artifact) -> u64 {
+    gear::removal_cost(a.rank).map_or(0, u64::from)
+}
+
+/// D'où vient une pièce portée par `owner` dans l'export, pour le monstre `unit_id`.
+fn origin_of(owner: Option<u64>, unit_id: u64, name: &dyn Fn(u64) -> String) -> Origin {
+    match owner {
+        Some(o) if o == unit_id => Origin::Equipped,
+        Some(o) => Origin::TakenFrom {
+            unit_id: o,
+            name: name(o),
+        },
+        None => Origin::Free,
+    }
+}
+
+/// Un nombre sans décimale inutile : 6 → « 6 », 5.5 → « 5.5 ».
+fn number(v: f64) -> String {
+    format!("{}", (v * 100.0).round() / 100.0)
+}
+
+/// Les effets de `art` qui comptent dans le score : un poids écrit (`artifact_weights`), ou un
+/// effet que `DMG` lit quand `DMG` compte (poids ou minimum) : sans lui, `DMG` baisse. `c` est
+/// évalué sur `loadout` (`search::with_loadout`), `sheet` et `speed` sont ceux du build.
+fn useful_effects(
+    m: &Monster,
+    art: &Artifact,
+    loadout: &Loadout,
+    c: &BuildCriteria,
+    sheet: &Stats,
+    speed: f64,
+) -> Vec<String> {
+    let d = &c.derived;
+    let dmg_counts = c.gear.dmg.is_some() || d.used(Derived::Dmg);
+    let relic = |read: &Stats| {
+        d.gear
+            .relic
+            .map_or(RelicBonus::default(), |p| p.bonus(read))
+    };
+    let dmg = |l: &Loadout| d.values_with(m, sheet, speed, &DmgMods::of(l), &relic)[0];
+    let full = dmg(loadout);
+    let mut out = Vec::new();
+    for (i, &(id, v)) in art.effects.iter().enumerate() {
+        let named = c.gear.named.iter().any(|&(n, w)| n == id && w != 0.0);
+        let counts = named
+            || dmg_counts && {
+                let mut without = art.clone();
+                without.effects.remove(i);
+                let mut l: Loadout = *loadout;
+                for slot in &mut l.artifacts {
+                    if slot.is_some_and(|a| a.id == art.id) {
+                        *slot = Some(&without);
+                    }
+                }
+                dmg(&l) < full - 1e-9
+            };
+        if counts {
+            let name = gear::effect_name(id).unwrap_or("?");
+            out.push(format!("{name} +{}%", number(v)));
+        }
+    }
+    out
+}
+
+/// « Fire » pour un artefact d'élément, « Attack » pour un artefact d'archétype.
+fn artifact_kind(a: &Artifact) -> String {
+    if a.slot == 1 {
+        return config::element_name(a.element).to_string();
+    }
+    match a.archetype {
+        1 => "Attack",
+        2 => "Defense",
+        3 => "HP",
+        4 => "Support",
+        _ => "?",
+    }
+    .to_string()
+}
+
+/// Les artefacts et la relique d'un build, `c` évalué sur `loadout`.
+fn gear_reports(
+    m: &Monster,
+    loadout: &Loadout,
+    c: &BuildCriteria,
+    sheet: &Stats,
+    speed: f64,
+    name: &dyn Fn(u64) -> String,
+) -> (Vec<ArtifactReport>, Option<RelicReport>) {
+    let artifacts = loadout
+        .artifacts
+        .iter()
+        .flatten()
+        .map(|art| {
+            let origin = origin_of(art.owner, m.unit_id, name);
+            let removal_cost = match origin {
+                Origin::TakenFrom { .. } => artifact_cost(art),
+                _ => 0,
+            };
+            ArtifactReport {
+                id: art.id,
+                slot: art.slot,
+                kind: artifact_kind(art),
+                rank: art.rank,
+                level: art.level,
+                main: art.main.map_or(String::new(), |(s, v)| {
+                    format!("{} {}", s.name(), number(v))
+                }),
+                effects: useful_effects(m, art, loadout, c, sheet, speed),
+                origin,
+                removal_cost,
+            }
+        })
+        .collect();
+    let relic = loadout.relic.map(|r| {
+        let bonus = c.derived.combat_stats(m, sheet, speed).relic;
+        relic_report(m, r, &bonus)
+    });
+    (artifacts, relic)
+}
+
+fn relic_report(m: &Monster, r: &Relic, bonus: &RelicBonus) -> RelicReport {
+    let parts: Vec<String> = [
+        ("HP", bonus.hp_pct),
+        ("ATK", bonus.atk_pct),
+        ("DEF", bonus.def_pct),
+        ("DMG", bonus.dmg_pct),
+        ("damage taken −", bonus.reduction),
+    ]
+    .into_iter()
+    .filter(|(_, v)| *v > 0.0)
+    .map(|(n, v)| match n.strip_suffix('−') {
+        Some(n) => format!("{n}−{}%", number(v)),
+        None => format!("{n} +{}%", number(v)),
+    })
+    .collect();
+    RelicReport {
+        id: r.id,
+        name: format!("{:?} ({})", r.family, r.stat.sheet().name()),
+        level: r.upgrade,
+        main: r.main.map_or(String::new(), |(s, v)| {
+            format!("{} {}", s.name(), number(v))
+        }),
+        bonus: if parts.is_empty() {
+            "none".to_string()
+        } else {
+            parts.join(", ")
+        },
+        engraved: r.engraved.contains(&m.unit_id),
+    }
+}
+
+impl ArtifactReport {
+    /// « Artifact 1 (Fire) HP 1500 · CD S3 +6% · taken from Bravo (removal 30 000) ».
+    pub fn text(&self) -> String {
+        let main = if self.main.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", self.main)
+        };
+        let effects = if self.effects.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", self.effects.join(", "))
+        };
+        let cost = if self.removal_cost > 0 {
+            format!(" (removal {})", mana(self.removal_cost))
+        } else {
+            String::new()
+        };
+        format!(
+            "Artifact {} ({}){main}{effects} · {}{cost}",
+            self.slot,
+            self.kind,
+            self.origin.text()
+        )
+    }
+}
+
+impl RelicReport {
+    /// « Relic Valiant (SPD) +15: ATK% 20 · bonus ATK +12% · engraved ».
+    pub fn text(&self) -> String {
+        let main = if self.main.is_empty() {
+            String::new()
+        } else {
+            format!(" {} ·", self.main)
+        };
+        format!(
+            "Relic {} +{}:{main} bonus {} · {}",
+            self.name,
+            self.level,
+            self.bonus,
+            if self.engraved {
+                "engraved"
+            } else {
+                "not engraved"
+            }
+        )
+    }
+}
+
+impl ProposalReport {
+    /// « score 85.3 · DMG 18000 · EHP 30000 · Fire HP 1500, Attack ATK 100 ».
+    pub fn text(&self) -> String {
+        let dmg = self.dmg.map_or(String::new(), |v| format!(" · DMG {v:.0}"));
+        let artifacts: Vec<String> = self
+            .artifacts
+            .iter()
+            .map(|a| format!("{} {} ({})", a.kind, a.main, a.origin.text()))
+            .collect();
+        let artifacts = if artifacts.is_empty() {
+            "no artifact".to_string()
+        } else {
+            artifacts.join(", ")
+        };
+        format!(
+            "score {:.1}{dmg} · EHP {:.0} · {artifacts}",
+            self.score, self.ehp
+        )
+    }
 }
 
 // ponytail: table à vérifier en jeu.
@@ -211,7 +497,8 @@ pub fn build(
     let monster = |unit_id: u64| account.monsters.iter().find(|m| m.unit_id == unit_id);
     let name = |unit_id: u64| unit_name(account, bestiary, unit_id);
     let group: Vec<u64> = assignments.iter().map(|a| a.unit_id).collect();
-    let mut donors: BTreeMap<u64, usize> = BTreeMap::new();
+    // (runes, artefacts) pris à chaque donneur.
+    let mut donors: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
 
     let mut monsters = Vec::with_capacity(assignments.len());
     for a in assignments {
@@ -235,7 +522,7 @@ pub fn build(
                     Some(o) => {
                         if !group.contains(&o) {
                             cost += removal_cost(r);
-                            *donors.entry(o).or_default() += 1;
+                            donors.entry(o).or_default().0 += 1;
                         }
                         Origin::TakenFrom {
                             unit_id: o,
@@ -289,6 +576,45 @@ pub fn build(
                 value: values[k as usize],
             })
             .collect();
+        let (artifacts, relic) = gear_reports(m, &loadout, &a.criteria, &sheet, speed, &name);
+        // Ses artefacts actuels qu'il perd, plus ceux pris à un donneur.
+        cost += account
+            .artifacts
+            .iter()
+            .filter(|x| x.owner == Some(m.unit_id) && !x.intangible)
+            .filter(|x| !a.artifacts.contains(&x.id))
+            .map(artifact_cost)
+            .sum::<u64>();
+        for art in &artifacts {
+            if let Origin::TakenFrom { unit_id: o, .. } = art.origin
+                && !group.contains(&o)
+            {
+                cost += art.removal_cost;
+                donors.entry(o).or_default().1 += 1;
+            }
+        }
+        let proposals = a
+            .proposals
+            .iter()
+            .map(|b| {
+                let runes: Vec<&Rune> = b.runes.iter().map(|id| by_id[id]).collect();
+                let loadout = assign::build_loadout(account, b);
+                let c = search::with_loadout(m, &loadout, &a.criteria);
+                let joker = stats::intangible_set(&runes);
+                let sheet = c.derived.gear.apply(stats::sheet_stats(m, &runes, joker));
+                let speed = assign::combat_speed(m, &runes, &c);
+                let values = c.derived.values(m, &sheet, speed);
+                let (artifacts, relic) = gear_reports(m, &loadout, &c, &sheet, speed, &name);
+                ProposalReport {
+                    score: search::build_score(m, &runes, &loadout, &a.criteria),
+                    dmg: (!c.derived.uses.is_empty()).then_some(values[Derived::Dmg as usize]),
+                    ehp: values[Derived::Ehp as usize],
+                    runes: b.runes.to_vec(),
+                    artifacts,
+                    relic,
+                }
+            })
+            .collect();
         let accuracy = d.boss_res.map(|res| Accuracy {
             boss_res: res,
             capped_at: (res - 15.0).max(0.0),
@@ -315,18 +641,27 @@ pub fn build(
             before: None,
             derived,
             accuracy,
+            artifacts,
+            relic,
+            proposals,
         });
     }
 
     let mut donors: Vec<Donor> = donors
         .into_iter()
-        .map(|(unit_id, runes)| Donor {
+        .map(|(unit_id, (runes, artifacts))| Donor {
             unit_id,
             name: name(unit_id),
             runes,
+            artifacts,
         })
         .collect();
-    donors.sort_by(|a, b| b.runes.cmp(&a.runes).then_with(|| a.name.cmp(&b.name)));
+    donors.sort_by(|a, b| {
+        b.runes
+            .cmp(&a.runes)
+            .then(b.artifacts.cmp(&a.artifacts))
+            .then_with(|| a.name.cmp(&b.name))
+    });
     let teams = teams
         .iter()
         .map(|t| {
@@ -538,21 +873,25 @@ pub fn turns_text(order: &TurnOrder) -> String {
 }
 
 impl Report {
-    /// « aucun », ou « Nom (2 runes), … ».
+    /// « aucun », ou « Nom (2 runes, 1 artifact), … ».
     pub fn donors_text(&self) -> String {
         if self.donors.is_empty() {
             return "none".to_string();
         }
+        let count = |n: usize, what: &str| match n {
+            0 => None,
+            1 => Some(format!("1 {what}")),
+            n => Some(format!("{n} {what}s")),
+        };
         let donors: Vec<String> = self
             .donors
             .iter()
             .map(|d| {
-                format!(
-                    "{} ({} rune{})",
-                    d.name,
-                    d.runes,
-                    if d.runes > 1 { "s" } else { "" }
-                )
+                let parts: Vec<String> = [count(d.runes, "rune"), count(d.artifacts, "artifact")]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                format!("{} ({})", d.name, parts.join(", "))
             })
             .collect();
         donors.join(", ")
@@ -606,6 +945,18 @@ pub fn render(report: &Report) -> String {
                 r.origin.text(),
                 tips
             );
+        }
+        for a in &m.artifacts {
+            let _ = writeln!(out, "   {}", a.text());
+        }
+        if let Some(r) = &m.relic {
+            let _ = writeln!(out, "   {}", r.text());
+        }
+        if !m.proposals.is_empty() {
+            let _ = writeln!(out, "   Proposals:");
+            for (i, p) in m.proposals.iter().enumerate() {
+                let _ = writeln!(out, "     {}. {}", i + 1, p.text());
+            }
         }
         out.push('\n');
     }

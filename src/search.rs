@@ -437,6 +437,18 @@ fn relic_points(m: &Monster, b: &RelicBonus) -> Stats {
     out
 }
 
+/// L'artefact peut-il aller à ce monstre ? Jamais un intangible ; seulement à un 6★, de son
+/// élément (slot 1) ou de son archétype (slot 2, `GearCriteria::archetype`).
+pub fn artifact_fits(m: &Monster, c: &BuildCriteria, a: &Artifact) -> bool {
+    !a.intangible
+        && m.stars == 6
+        && match a.slot {
+            1 => a.element == m.element,
+            2 => c.gear.archetype == Some(a.archetype),
+            _ => false,
+        }
+}
+
 pub fn best_build(
     m: &Monster,
     pool: &[&Rune],
@@ -501,16 +513,16 @@ pub fn any_build(
     (found.map(|(_, idx)| ids.build(&idx)), info)
 }
 
-/// Les builds d'un monstre qui respectent ses critères, du meilleur score au moins bon (à score
-/// égal, dans l'ordre d'exploration), sans filtre de dominance sur les runes : une rune dominée
-/// pour ce monstre peut laisser la meilleure à un autre. Ils arrivent par paquets, de taille
-/// doublée à chaque fois : chaque paquet est une recherche qui repasse par tous les builds déjà
-/// rendus.
+/// Les jeux de runes d'un monstre qui respectent ses critères, du meilleur score au moins bon (à
+/// score égal, dans l'ordre d'exploration), sans filtre de dominance sur les runes : une rune
+/// dominée pour ce monstre peut laisser la meilleure à un autre. Ils arrivent par paquets, de
+/// taille doublée à chaque fois : chaque paquet est une recherche qui repasse par tous les builds
+/// déjà rendus.
 ///
-/// Un jeu de runes ne sort qu'une fois, avec son meilleur équipement (filtré par dominance).
-// ponytail: sans exclusivité des artefacts (tâche 7), l'équipement d'un monstre ne change rien
-// aux autres : un seul équipement par jeu de runes, et les artefacts dominés écartés. La tâche 7
-// énumère chaque équipement.
+/// Un jeu de runes ne sort qu'une fois, avec son meilleur équipement (filtré par dominance). Ses
+/// autres équipements, s'il en faut (un artefact qu'un autre monstre doit garder), se cherchent à
+/// part : `best_build` sur ses 6 runes et le pool d'équipement privé des artefacts écartés (voir
+/// `assign::solve_priority`).
 pub struct Builds {
     problem: Option<Problem>,
     ids: Ids,
@@ -567,21 +579,13 @@ impl Builds {
         }
     }
 
-    /// Écarte une rune des builds à venir, ceux déjà en file compris.
+    /// Écarte une rune des builds à venir, ceux déjà en file compris. Un artefact ne s'écarte pas
+    /// ici : le jeu de runes qui le porte resterait permis avec un autre équipement, mais à un
+    /// score plus bas que sa place dans l'énumération (le solveur cherche cet équipement à part).
     pub fn ban(&mut self, id: RuneId) {
-        if let Some(i) = self.ids.runes.iter().position(|r| r.1 == id) {
-            self.ban_index(i);
-        }
-    }
-
-    /// Écarte un artefact des builds à venir (ses ids ne sont pas ceux des runes).
-    pub fn ban_artifact(&mut self, id: u64) {
-        if let Some(j) = self.ids.artifacts.iter().position(|a| a.1 == id) {
-            self.ban_index(self.ids.runes.len() + j);
-        }
-    }
-
-    fn ban_index(&mut self, i: usize) {
+        let Some(i) = self.ids.runes.iter().position(|r| r.1 == id) else {
+            return;
+        };
         if let Some(p) = &mut self.problem {
             p.banned[i] = true;
         }
@@ -1556,16 +1560,7 @@ impl Problem {
             v.sort_by(|a, b| b.value.total_cmp(&a.value));
             v
         };
-        let fits = |a: &Artifact, slot: u8| {
-            !a.intangible
-                && m.stars == 6
-                && a.slot == slot
-                && if slot == 1 {
-                    a.element == m.element
-                } else {
-                    c.gear.archetype == Some(a.archetype)
-                }
-        };
+        let fits = |a: &Artifact, slot: u8| a.slot == slot && artifact_fits(m, c, a);
         let mut artifacts: [Vec<Cand>; 2] = [1u8, 2].map(|slot| {
             let cands = gear
                 .artifacts

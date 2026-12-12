@@ -347,6 +347,20 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
                 "  candidates (before → after dominance): {}",
                 slots.join(", ")
             );
+            if !s.gear_candidates.is_empty() {
+                let names = ["element artifact", "archetype artifact", "relic"];
+                let gear: Vec<String> = s
+                    .gear_candidates
+                    .iter()
+                    .zip(names)
+                    .map(|((before, after), name)| format!("{name}: {before} → {after}"))
+                    .collect();
+                let _ = writeln!(
+                    out,
+                    "  gear candidates (\"none\" included, before → after dominance): {}",
+                    gear.join(", ")
+                );
+            }
             let _ = writeln!(
                 out,
                 "  search: {} nodes, {} pruned, {} top branches, {:.2} s, {threads} threads",

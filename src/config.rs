@@ -139,6 +139,9 @@ pub struct ResolvedMonster {
     /// `i64::MAX` si elle n'est pas écrite (permis hors `optimize`).
     pub priority: i64,
     pub rune_mode: RuneMode,
+    /// Builds proposés au rapport (`proposals`, 1 par défaut) : le build affecté, puis les
+    /// meilleurs dont la paire d'artefacts diffère (`assign::propose`).
+    pub proposals: usize,
     /// Critères hors speed tune entre monstres : `spd_bonus_pct` posé, et `min`/`max` de `SPD`
     /// sur la vitesse de combat (le min/max de fiche du TOML plus le bonus et le lead,
     /// `ticks_max` et vitesses fixes compris).
@@ -335,6 +338,9 @@ pub struct MonsterEntry {
     /// par nom court (`gear::effect_name`) ; 1 = un roll max.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub artifact_weights: BTreeMap<String, f64>,
+    /// Nombre de builds proposés au rapport, le build affecté compris ; absent : 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposals: Option<u32>,
 }
 
 /// Une `[[team]]` du TOML.
@@ -568,6 +574,11 @@ fn resolve_monsters(
             }
             (None, _) => i64::MAX,
         };
+        let proposals = match r.proposals {
+            None => 1,
+            Some(0) => return Err(ctx("proposals must be at least 1".into())),
+            Some(n) => n as usize,
+        };
         let mut criteria = criteria(r).map_err(ctx)?;
         for name in &r.from_runes {
             let f = Sheet::from_name(name)
@@ -595,6 +606,7 @@ fn resolve_monsters(
             monster,
             priority,
             rune_mode,
+            proposals,
             criteria: BuildCriteria {
                 spd_bonus_pct: raw.speed_bonus,
                 ..criteria

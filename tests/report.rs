@@ -1,10 +1,12 @@
-use swrayon::assign::Assignment;
+use swrayon::assign::{self, Assignment};
 use swrayon::bestiary::{Bestiary, Entry};
 use swrayon::config::Team;
-use swrayon::derived::Derived;
+use swrayon::derived::{DamageSkill, DamageUse, Derived, Foe};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
-use swrayon::report;
-use swrayon::search::{Build, BuildCriteria, SearchOutcome};
+use swrayon::gear::{Artifact, DmgMods, Relic, RelicFamily, RelicStat};
+use swrayon::report::{self, Origin};
+use swrayon::search::{self, Build, BuildCriteria, DmgLinear, SearchOutcome};
+use swrayon::skills::Skills;
 use swrayon::stats;
 use swrayon::turns;
 
@@ -81,6 +83,7 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
         runes,
         artifacts: Vec::new(),
         relic: None,
+        proposals: Vec::new(),
         trace: Default::default(),
     }
 }
@@ -332,4 +335,142 @@ fn no_derived_criteria_leaves_the_report_unchanged() {
     let json = serde_json::to_value(&r).unwrap();
     assert!(json["monsters"][0].get("derived").is_none());
     assert!(json["monsters"][0].get("accuracy").is_none());
+}
+
+fn artifact(id: u64, rank: u8, owner: Option<u64>) -> Artifact {
+    Artifact {
+        id,
+        slot: 1,
+        element: 2,
+        archetype: 0,
+        intangible: false,
+        rank,
+        level: 15,
+        main: Some((Stat::Atk, 100.0)),
+        effects: vec![(402, 6.0)],
+        owner,
+    }
+}
+
+/// Alpha prend l'artefact 7 (rang 5) à Charlie, hors du groupe, et perd le sien (8, rang 2) ;
+/// il porte la relique 9, déjà gravée pour lui.
+#[test]
+fn artifact_taken_from_a_donor_and_relic() {
+    let account = Account {
+        monsters: vec![monster(1, 1), monster(3, 3)],
+        runes: vec![rune(40, 1, 6, vec![], None)],
+        artifacts: vec![artifact(7, 5, Some(3)), artifact(8, 2, Some(1))],
+        relics: vec![Relic {
+            id: 9,
+            family: RelicFamily::Valiant,
+            stat: RelicStat::Spd,
+            upgrade: 10,
+            main: Some((Stat::AtkPct, 20.0)),
+            threshold: 10.0,
+            bonus: 2.0,
+            engraved: vec![1],
+        }],
+        ..Default::default()
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    alpha.artifacts = vec![7];
+    alpha.relic = Some(9);
+    let worn = assign::loadout(&account, &alpha);
+    alpha.criteria = search::with_loadout(&account.monsters[0], &worn, &alpha.criteria);
+    let r = report::build(&account, &bestiary(), &[], &[alpha]);
+
+    let m = &r.monsters[0];
+    let [a] = &m.artifacts[..] else {
+        panic!("{:?}", m.artifacts);
+    };
+    assert_eq!(
+        a.origin,
+        Origin::TakenFrom {
+            unit_id: 3,
+            name: "Charlie".into()
+        }
+    );
+    assert_eq!(a.removal_cost, 30_000);
+    // Sans `DMG` dans ses critères, l'effet CD S3 ne compte pas.
+    assert!(a.effects.is_empty(), "{:?}", a.effects);
+    // 2 000 pour l'artefact 8 qu'il perd, 30 000 pour le 7.
+    assert_eq!(m.removal_cost, 32_000);
+    assert_eq!(r.removal_cost, 32_000);
+    assert_eq!(r.donors_text(), "Charlie (1 artifact)");
+    // Fiche : ATK 800 + 504 (rune ATK% 63) + 100 (artefact) + 160 (main de relique, 20 % de la
+    // base). Propriété, hors fiche : SPD 100, 10 tranches de 10 → ATK +20 %.
+    assert_eq!(m.stats[1].1, 1564.0);
+    let relic = m.relic.as_ref().expect("relic");
+    assert_eq!(
+        (relic.name.as_str(), relic.bonus.as_str(), relic.engraved),
+        ("Valiant (SPD)", "ATK +20%", true)
+    );
+
+    let text = report::render(&r);
+    for line in [
+        "   Artifact 1 (Fire) ATK 100 · taken from Charlie (removal 30 000)\n",
+        "   Relic Valiant (SPD) +10: ATK% 20 · bonus ATK +20% · engraved\n",
+        "Donors: Charlie (1 artifact)\n",
+        "Total removal cost: 32 000\n",
+    ] {
+        assert!(text.contains(line), "{line} missing from:\n{text}");
+    }
+    let json = serde_json::to_value(&r).unwrap();
+    let a = &json["monsters"][0]["artifacts"][0];
+    assert_eq!(a["origin"]["taken_from"]["name"], "Charlie");
+    assert_eq!(a["removal_cost"], 30_000);
+    assert_eq!(json["monsters"][0]["relic"]["engraved"], true);
+    assert_eq!(json["donors"][0]["artifacts"], 1);
+}
+
+/// Un effet d'artefact compte dès qu'il a un poids écrit, ou qu'il change `DMG` quand `DMG`
+/// compte : poids converti (`gear.dmg`) ou minimum. Ici CD S3 sur un `DMG` de S3 (Luna).
+#[test]
+fn useful_artifact_effects_follow_the_score() {
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let mut m = monster(1, 1);
+    m.skills = vec![(5515, 4)];
+    let skill = DamageSkill::new(skills.get(5515).unwrap(), &m).unwrap();
+    assert_eq!(skill.slot, 3);
+    let account = Account {
+        monsters: vec![m],
+        runes: vec![rune(40, 1, 6, vec![], None)],
+        artifacts: vec![artifact(7, 5, None)],
+        ..Default::default()
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    alpha.artifacts = vec![7];
+    alpha.criteria.derived.assume_crit = true;
+    alpha.criteria.derived.uses = vec![DamageUse {
+        skill,
+        casts: 1,
+        foes: vec![Foe::unknown()],
+    }];
+    let effects = |set: &dyn Fn(&mut BuildCriteria)| {
+        let mut a = alpha.clone();
+        set(&mut a.criteria);
+        let worn = assign::loadout(&account, &a);
+        a.criteria = search::with_loadout(&account.monsters[0], &worn, &a.criteria);
+        report::build(&account, &bestiary(), &[], &[a]).monsters[0].artifacts[0]
+            .effects
+            .clone()
+    };
+    // `DMG` a un skill mais ne compte pas.
+    assert!(effects(&|_| {}).is_empty());
+    assert_eq!(effects(&|c| c.gear.named = vec![(402, 0.5)]), ["CD S3 +6%"]);
+    assert_eq!(
+        effects(&|c| c.derived.min[Derived::Dmg as usize] = Some(1.0)),
+        ["CD S3 +6%"]
+    );
+    let linear = |c: &mut BuildCriteria| {
+        c.gear.dmg = Some(DmgLinear {
+            sheet: account.monsters[0].base,
+            speed: 100.0,
+            mods: DmgMods::default(),
+            without: [DmgMods::default(); 2],
+            relic: None,
+            scale: 1.0,
+        })
+    };
+    assert_eq!(effects(&linear), ["CD S3 +6%"]);
 }

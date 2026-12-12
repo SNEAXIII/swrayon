@@ -3,6 +3,7 @@ use swrayon::bestiary::{Bestiary, Lead};
 use swrayon::combat::fighters;
 use swrayon::config::{self, Config, CriteriaFile};
 use swrayon::export::{self, Account};
+use swrayon::gear::{RelicFamily, RelicStat};
 use swrayon::report;
 use swrayon::skills::Skills;
 use swrayon::stats::{self, Sheet};
@@ -171,4 +172,32 @@ fn a_member_without_a_build_is_an_error() {
 fn duplicate_enemy_names_are_numbered_left_to_right() {
     let labels = swrayon::combat::enemy_labels(["Golem", "Kuhn", "Golem", "Crystal"]);
     assert_eq!(labels, ["Golem 1", "Kuhn", "Golem 2", "Crystal"]);
+}
+
+/// Avec un rapport, la propriété de la relique du build compte, comme celle en place sans
+/// rapport ; sans relique au rapport, l'ATK de combat baisse.
+#[test]
+fn the_relic_of_the_report_counts() {
+    let (mut account, bestiary, skills, mut raw) = load();
+    raw.monsters.truncate(1);
+    raw.teams[0].members = vec!["Rica".into()];
+    let relic = account.relics.iter_mut().find(|r| r.id == 7001).unwrap();
+    // ATK +1 % de la base par tranche de 10 de vitesse de combat.
+    (relic.family, relic.stat, relic.threshold, relic.bonus) =
+        (RelicFamily::Valiant, RelicStat::Spd, 10.0, 1.0);
+    let config = resolved(&raw, &account, &bestiary, &skills);
+    let team = &raw.teams[0];
+    let before = fighters(&config, team, &account, &bestiary, &skills, None).unwrap();
+    let builds = assign::equipped_builds(&account, &config);
+    let mut report = report::build(&account, &bestiary, &config.teams, &builds);
+    let after = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert_eq!(before[0].atk, after[0].atk);
+    report.monsters[0].relic = None;
+    let bare = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert!(
+        bare[0].atk < after[0].atk,
+        "{} vs {}",
+        bare[0].atk,
+        after[0].atk
+    );
 }

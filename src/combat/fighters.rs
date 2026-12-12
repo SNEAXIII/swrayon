@@ -5,8 +5,8 @@ use super::Fighter;
 use crate::bestiary::Bestiary;
 use crate::config::{self, Config, ResolvedMonster, TeamEntry};
 use crate::export::{Account, Rune};
-use crate::gear::RelicBonus;
-use crate::report::Report;
+use crate::gear::{RelicBonus, RelicProperty};
+use crate::report::{MonsterReport, Report};
 use crate::skills::Skills;
 use crate::stats::{self, Sheet, Stats};
 
@@ -16,9 +16,10 @@ use crate::stats::{self, Sheet, Stats};
 /// - `report: None` : les runes en place dans l'export ; `Some` : la fiche du build du rapport
 ///   (l'équipe doit y figurer, sinon une erreur).
 /// - PV, ATK et DEF = fiche (mains d'équipement comprises) + base × `combat_pct` (tours, guilde,
-///   lead, sets Fight, déjà posés par `config::resolve`) + bonus de relique
-///   (`combat_stats`) ; CD = fiche + `cd_points` ; vitesse = `stats::combat_speed` avec le bonus du
-///   compte et du lead ; CR = fiche + CR du lead de l'équipe.
+///   lead, sets Fight, déjà posés par `config::resolve`) + bonus de la relique en place, ou de
+///   celle du build du rapport (`combat_stats`) ; CD = fiche + `cd_points` ; vitesse =
+///   `stats::combat_speed` avec le bonus du compte et du lead ; CR = fiche + CR du lead de
+///   l'équipe.
 /// - Le buff « Hausse ATK » du TOML (`atk_buff`) n'est pas compté : le moteur le pose en effet.
 /// - Les skills sont ceux de l'export, avec leur **niveau réel** : le cooldown se lit à ce niveau,
 ///   alors que les dégâts se calculent au niveau max, comme `DMG` (`Attack::new`). Un id absent
@@ -58,14 +59,26 @@ pub fn fighters(
         .enumerate()
         .map(|(position, (t, name))| {
             let m = &t.monster;
-            let sheet = sheet(account, t, report)?;
+            let built = report.map(|r| built(r, t)).transpose()?;
+            let sheet = match built {
+                Some(r) => std::array::from_fn(|i| r.stats[i].1),
+                None => sheet(account, t),
+            };
             let c = &t.criteria;
             let d = &c.derived;
             let speed = stats::combat_speed(m, &sheet, c.spd_bonus_pct);
-            // ponytail: le rapport ne porte pas encore la relique du build (tâches 7 et 9) :
-            // avec un rapport, aucune propriété de relique plutôt que celle en place.
-            let combat = match report {
-                Some(_) => d.combat_stats_with(m, &sheet, speed, &|_| RelicBonus::default()),
+            let combat = match built {
+                // La relique du build, retrouvée dans le compte.
+                Some(r) => {
+                    let relic = r
+                        .relic
+                        .as_ref()
+                        .and_then(|x| account.relics.iter().find(|y| y.id == x.id))
+                        .map(RelicProperty::of);
+                    let bonus =
+                        |read: &Stats| relic.map_or(RelicBonus::default(), |p| p.bonus(read));
+                    d.combat_stats_with(m, &sheet, speed, &bonus)
+                }
                 None => d.combat_stats(m, &sheet, speed),
             };
             let hp = combat.hp.floor() as u32;
@@ -90,33 +103,31 @@ pub fn fighters(
         .collect()
 }
 
-/// La fiche d'un membre : celle du rapport, ou celle de ses runes en place.
-fn sheet(account: &Account, t: &ResolvedMonster, report: Option<&Report>) -> Result<Stats, String> {
-    let m = &t.monster;
-    match report {
-        Some(report) => {
-            let r = report
-                .monsters
-                .iter()
-                .find(|r| r.unit_id == m.unit_id)
-                .ok_or_else(|| format!("{} is not in the report", t.name))?;
-            if let Some(problem) = &r.problem {
-                return Err(format!("{} has no build: {problem}", t.name));
-            }
-            Ok(std::array::from_fn(|i| r.stats[i].1))
-        }
-        None => {
-            let worn: Vec<&Rune> = account
-                .runes
-                .iter()
-                .filter(|r| r.owner == Some(m.unit_id))
-                .collect();
-            Ok(t.criteria
-                .derived
-                .gear
-                .apply(stats::sheet_with_intangible(m, &worn)))
-        }
+/// Le build d'un membre dans le rapport ; une erreur s'il n'y est pas ou n'a pas de build.
+fn built<'r>(report: &'r Report, t: &ResolvedMonster) -> Result<&'r MonsterReport, String> {
+    let r = report
+        .monsters
+        .iter()
+        .find(|r| r.unit_id == t.monster.unit_id)
+        .ok_or_else(|| format!("{} is not in the report", t.name))?;
+    match &r.problem {
+        Some(problem) => Err(format!("{} has no build: {problem}", t.name)),
+        None => Ok(r),
     }
+}
+
+/// La fiche d'un membre avec ses runes et son équipement en place.
+fn sheet(account: &Account, t: &ResolvedMonster) -> Stats {
+    let m = &t.monster;
+    let worn: Vec<&Rune> = account
+        .runes
+        .iter()
+        .filter(|r| r.owner == Some(m.unit_id))
+        .collect();
+    t.criteria
+        .derived
+        .gear
+        .apply(stats::sheet_with_intangible(m, &worn))
 }
 
 /// Le CR que le lead de l'équipe donne à chaque membre.
