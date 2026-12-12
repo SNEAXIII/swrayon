@@ -71,6 +71,7 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
     Assignment {
         unit_id,
         name: name.into(),
+        team: None,
         outcome: SearchOutcome::Found {
             build: Build {
                 runes: [0; 6],
@@ -196,6 +197,7 @@ fn before_after_comparison() {
     let team = Team {
         name: "e".into(),
         members: vec![1, 2],
+        preset: true,
         enemies: vec![115],
         boosts: vec![],
     };
@@ -473,4 +475,54 @@ fn useful_artifact_effects_follow_the_score() {
         })
     };
     assert_eq!(effects(&linear), ["CD S3 +6%"]);
+}
+
+/// Alpha est dans l'équipe en preset « p » (index 1) et hors équipe (physique) : ses runes
+/// viennent de Charlie, hors du groupe. Le build physique a un donneur et un coût ; celui du
+/// preset n'a ni l'un ni l'autre, et ses pièces sont « preset ». Alpha paraît deux fois.
+#[test]
+fn preset_team_has_no_donor_and_no_cost() {
+    let account = Account {
+        monsters: vec![monster(1, 1), monster(3, 3)],
+        runes: vec![
+            rune(11, 1, 6, vec![], Some(1)),
+            rune(32, 2, 4, vec![], Some(3)),
+        ],
+        artifacts: vec![artifact(7, 5, Some(3))],
+        ..Default::default()
+    };
+    let team = |name: &str, preset| Team {
+        name: name.into(),
+        members: vec![1],
+        preset,
+        enemies: vec![],
+        boosts: vec![],
+    };
+    let teams = [team("x", false), team("p", true)];
+    let mut physical = found(1, "Alpha", vec![32]);
+    physical.artifacts = vec![7];
+    let mut preset = found(1, "Alpha", vec![32]);
+    preset.artifacts = vec![7];
+    preset.team = Some(1);
+
+    let only = report::build(&account, &bestiary(), &teams, &[physical.clone()]);
+    assert_eq!(only.monsters[0].removal_cost, 50_000 + 10_000 + 30_000);
+    assert_eq!(only.donors.len(), 1);
+
+    let r = report::build(&account, &bestiary(), &teams, &[physical, preset]);
+    let (phys, pre) = (&r.monsters[0], &r.monsters[1]);
+    assert_eq!(phys.team, None);
+    assert_eq!(pre.team.as_deref(), Some("p"));
+    assert_eq!(phys.removal_cost, 90_000);
+    assert_eq!(pre.removal_cost, 0);
+    assert_eq!(pre.runes[0].origin, Origin::Preset);
+    assert_eq!(pre.artifacts[0].origin, Origin::Preset);
+    assert_eq!(pre.artifacts[0].removal_cost, 0);
+    assert_eq!(pre.runes[0].origin.text(), "preset");
+    // Un seul donneur, celui de la couche physique ; le coût total ne compte pas le preset.
+    assert_eq!(r.donors.len(), 1);
+    assert_eq!(r.removal_cost, 90_000);
+    assert!(pre.title().starts_with("Alpha [p] —"), "{}", pre.title());
+    let text = report::render(&r);
+    assert!(text.contains("preset"), "{text}");
 }

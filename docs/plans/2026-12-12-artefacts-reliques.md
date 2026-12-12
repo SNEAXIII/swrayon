@@ -384,6 +384,22 @@ Rapport : `MonsterReport::team` ; une pièce d'une équipe en preset a l'origine
 rune ; deux membres d'une même équipe ne la partagent pas ; deux équipes sans preset qui
 partagent un monstre donnent l'erreur ; une équipe en preset n'a ni donneur ni coût.
 
+**Departures:**
+- `TeamEntry` n'a plus `derive(Default)` : un `Default` écrit à la main met `preset: true` (un `..TeamEntry::default()` de la GUI ou d'un test donne une équipe en preset, comme à la lecture d'un TOML).
+- Noms :
+  - `ResolvedMonster::team: Option<usize>` (index dans `Config::teams`), `Team::preset`, `SpeedTune::team` (l'équipe qui l'écrit : une couche ne retient que ses tunes), `Assignment::team`, `MonsterReport::team: Option<String>` (omis hors équipe), `report::Origin::Preset` ;
+  - interne : `config::TeamCopy` (cible avant son contexte d'équipe), `assign::layer`, `assign::tag`.
+- `config::resolve` : `resolve_monsters` donne un `ResolvedMonster` par `[[monster]]` ; `resolve_teams` en clone un par (équipe, membre) puis un sans équipe pour chaque monstre hors de toute équipe. `Config::targets` reste dans l'ordre des `[[monster]]`, puis des équipes. Les vitesses fixes des `[[monster]]` valent pour chaque copie ; celles écrites dans un speed tune d'équipe, pour la copie de cette équipe. Un monstre listé deux fois dans une même équipe donne encore « already belongs to team ». Une équipe sans membre n'est plus un cas : aucune cible.
+- Couches de `assign::optimize` : la physique (monstres hors équipe et membres des équipes sans preset ; elle ne s'ouvre que si elle a une cible), puis une par équipe en preset dans l'ordre du fichier, en parallèle (`par_iter`). Chacune reçoit un `Config` réduit (`layer` : ses cibles, ses équipes, leurs tunes) et passe par `solve_priority`, `rebalance` en mode équilibré et `propose`. `solve_priority`, `rebalance` et `propose`, appelés seuls, supposent des `unit_id` uniques dans `config.targets`. Sortie : la couche physique, puis les équipes en preset, chacune dans son ordre de traitement. `equipped_builds` reste trié par priorité, une entrée par cible.
+- Rapport : les pièces d'un preset ont `Origin::Preset` (texte « preset », gris dans la GUI, absentes de « Runes to move ») ; coût de retrait 0, aucun donneur. Le groupe des donneurs n'est que la couche physique. Le titre d'une équipe nommée devient `Nom [équipe] — …` (aussi pour une équipe sans preset). `build_compared` et `TeamReport` retrouvent le build par (`unit_id`, équipe) ; un rapport sans `team` (tests) retombe sur le build hors équipe.
+- Avertissements de `config::resolve` : nomment l'équipe de la copie (« Nom [équipe] ») ; `cap_acc` sans donjon n'avertit qu'une fois, si aucune équipe du monstre n'a de donjon.
+- GUI : l'onglet Équipes ne grise un monstre d'une autre équipe que si les deux ont `preset = false`.
+- Raid : un lead de raid s'applique à la copie de chaque membre de toute équipe `raid` (`// ponytail:` + ligne de dette).
+- `combat::fighters` garde sa signature : l'équipe est déjà `entry`. Il cherche la cible par (index de l'équipe, `unit_id`) et le build du rapport par (nom de l'équipe, `unit_id`). `main.rs` n'a pas changé ; la GUI (`combat/editor.rs`, ids des sections et grilles du résultat) tient compte de l'équipe.
+- `PROGRESS` : les libellés d'une couche en preset sont préfixés du nom de l'équipe (`tag`) ; les couches parallèles s'y écrasent (ligne de dette mise à jour).
+- Fixtures et tests : `tests/fixtures/criteria.toml` (équipe `arena`) et `kept_monster_is_untouched_and_its_speed_binds` passent en `preset = false` : ils comptent sur l'exclusivité avec les monstres hors équipe et sur l'origine « already equipped ». Tests ajoutés dans `tests/config.rs` (une cible par équipe, erreur de partage), `tests/assign.rs` (deux builds qui partagent rune et artefact, deux équipes sans preset, couche physique et preset) et `tests/report.rs` (ni donneur ni coût, « preset »).
+- `nb12astar` : 20,8 s (20,9 s avant la tâche, même machine) : les deux équipes (gb12, necro) sont deux couches en parallèle.
+
 ### Task 9: Le simulateur joue l'équipement et les PV
 
 **Files:** `src/combat/engine.rs`, `src/combat/damage.rs`, `src/combat/fighters.rs`, `src/combat/plan.rs`, `src/combat/render.rs`, `src/config.rs`, `tests/combat_engine.rs`, `tests/combat_plan.rs`, `tests/combat_fighters.rs`

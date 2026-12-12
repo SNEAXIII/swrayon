@@ -283,7 +283,11 @@ fn debug_text(assignments: &[Assignment], report: &report::Report) -> String {
     let n = assignments.len();
     for (place, a) in assignments.iter().enumerate() {
         let c = &a.criteria;
-        let _ = writeln!(out, "[debug] {} ({}/{n})", a.name, place + 1);
+        let team = a
+            .team
+            .and_then(|ti| report.teams.get(ti))
+            .map_or(String::new(), |t| format!(" [{}]", t.name));
+        let _ = writeln!(out, "[debug] {}{team} ({}/{n})", a.name, place + 1);
         let sets: Vec<String> = c
             .sets
             .iter()

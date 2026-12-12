@@ -28,8 +28,9 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
             declared.push(name.to_string());
         }
     }
-    // (index de l'équipe, membre, nom de l'équipe), pour griser les membres d'une autre équipe.
-    let taken: Vec<(usize, String, String)> = app
+    // (index de l'équipe, membre, nom de l'équipe, preset), pour griser les membres d'une autre
+    // équipe sans preset (seules deux équipes sans preset ne partagent pas un monstre).
+    let taken: Vec<(usize, String, String, bool)> = app
         .criteria
         .teams
         .iter()
@@ -37,7 +38,7 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
         .flat_map(|(ti, t)| {
             t.members
                 .iter()
-                .map(move |m| (ti, m.trim().to_string(), t.name.clone()))
+                .map(move |m| (ti, m.trim().to_string(), t.name.clone(), t.preset))
         })
         .collect();
     let dungeons = app.dungeons.as_ref();
@@ -57,11 +58,17 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
                         if ui.button("Remove the team").clicked() {
                             removed = Some(ti);
                         }
+                        let own_preset = team.preset;
                         let elsewhere = |name: &str| {
                             taken
                                 .iter()
-                                .find(|(t, m, _)| *t != ti && m.eq_ignore_ascii_case(name))
-                                .map(|(_, _, team)| team.as_str())
+                                .find(|(t, m, _, preset)| {
+                                    *t != ti
+                                        && !own_preset
+                                        && !preset
+                                        && m.eq_ignore_ascii_case(name)
+                                })
+                                .map(|(_, _, team, _)| team.as_str())
                         };
                         editor(ui, team, &declared, &elsewhere, dungeons);
                     });

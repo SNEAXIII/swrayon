@@ -101,6 +101,7 @@ fn allied_order_is_the_one_of_turns_simulate() {
     let team = Team {
         name: "giants".into(),
         members: vec![1, 2, 3, 4, 5],
+        preset: true,
         enemies: vec![169, 90],
         boosts: vec![],
     };
@@ -818,6 +819,7 @@ fn turn_order_with_a_boost_matches_turns_simulate() {
     let team = Team {
         name: "gb12".into(),
         members: vec![1, 2, 3],
+        preset: true,
         enemies: vec![169, 164, 169],
         boosts: vec![Boost {
             booster: 3,

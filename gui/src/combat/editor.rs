@@ -160,11 +160,17 @@ fn member_skills(app: &App, entry: &TeamEntry) -> Vec<MemberSkills> {
     ) else {
         return out;
     };
-    let Some(team) = resolved.teams.iter().find(|t| t.name == entry.name) else {
+    let Some((ti, team)) = resolved
+        .teams
+        .iter()
+        .enumerate()
+        .find(|(_, t)| t.name == entry.name)
+    else {
         return out;
     };
     for (i, id) in team.members.iter().enumerate().take(out.len()) {
-        let Some(t) = resolved.targets.iter().find(|t| t.monster.unit_id == *id) else {
+        let found = |t: &&config::ResolvedMonster| t.team == Some(ti) && t.monster.unit_id == *id;
+        let Some(t) = resolved.targets.iter().find(found) else {
             continue;
         };
         let mut list: MemberSkills = t

@@ -738,6 +738,7 @@ weights = { SPD = 1 }
 name = "e"
 content = "arena"
 members = ["Lushen", "Rica"]
+preset = false
 speed_tune = ["Lushen >= Rica + 1"]
 "#;
     let account = lushen_account();
@@ -1094,4 +1095,124 @@ speed_tune = [\"Rica >= Pyro + 3\"]
     }
     // Aucun build sans l'artefact 1 ne tient : seule reste la proposition affectée.
     assert_eq!(rica.proposals.len(), 1, "{:?}", rica.proposals);
+}
+
+fn of_team(result: &[Assignment], unit_id: u64, team: Option<usize>) -> &Assignment {
+    result
+        .iter()
+        .find(|a| a.unit_id == unit_id && a.team == team)
+        .unwrap()
+}
+
+const PRESET_TEAMS: &str = "excluded = [\"Veromos\"]
+[[monster]]
+name = \"Rica\"
+priority = 1
+slot2 = [\"SPD\"]
+weights = { SPD = 1, HP = 1 }
+[[monster]]
+name = \"Pyro\"
+priority = 2
+weights = { SPD = 1, HP = 1 }
+[[team]]
+name = \"a\"
+content = \"arena\"
+members = [\"Rica\"]
+[[team]]
+name = \"b\"
+content = \"arena\"
+members = [\"Rica\", \"Pyro\"]
+";
+
+/// Rica est dans deux équipes en preset : deux builds, qui se partagent la rune 52 et un
+/// artefact. Dans l'équipe b, Pyro ne prend ni la rune 52 ni l'artefact de Rica.
+#[test]
+fn monster_in_two_preset_teams_gets_two_builds_that_share_gear() {
+    let mut account = account();
+    account.artifacts = vec![
+        hp_artifact(1, 2, 1500.0, None),
+        hp_artifact(2, 2, 1200.0, None),
+    ];
+    let config = config::parse(PRESET_TEAMS, &account, &bestiary()).unwrap();
+    assert_eq!(config.targets.len(), 3);
+    let result = assign::optimize(&account, &config);
+    assert_eq!(result.len(), 3);
+    // Ordre : les équipes dans l'ordre du fichier, chacune dans l'ordre de traitement.
+    let order: Vec<_> = result.iter().map(|a| (a.unit_id, a.team)).collect();
+    assert_eq!(order, [(1, Some(0)), (1, Some(1)), (2, Some(1))]);
+    let (a, b, pyro) = (
+        of_team(&result, 1, Some(0)),
+        of_team(&result, 1, Some(1)),
+        of_team(&result, 2, Some(1)),
+    );
+    assert!(a.runes.contains(&52) && b.runes.contains(&52));
+    assert_eq!(a.artifacts, [1]);
+    assert_eq!(b.artifacts, [1]);
+    // Dans une équipe, rien ne se partage.
+    assert!(!pyro.runes.contains(&52));
+    assert!(pyro.runes.iter().all(|r| !b.runes.contains(r)));
+    assert_eq!(pyro.artifacts, [2]);
+}
+
+/// Deux équipes sans preset qui partagent un monstre : l'erreur ; une seule sans preset, ou en
+/// preset, ne la donne pas.
+#[test]
+fn two_teams_without_preset_cannot_share_a_monster() {
+    let account = account();
+    let without = PRESET_TEAMS.replace(
+        "members = [\"Rica\"]",
+        "members = [\"Rica\"]\npreset = false",
+    );
+    let two = without.replace(
+        "members = [\"Rica\", \"Pyro\"]",
+        "members = [\"Rica\", \"Pyro\"]\npreset = false",
+    );
+    let err = config::parse(&two, &account, &bestiary()).unwrap_err();
+    assert!(err.contains("Rica already belongs to team a"), "{err}");
+    assert!(config::parse(&without, &account, &bestiary()).is_ok());
+    assert!(config::parse(PRESET_TEAMS, &account, &bestiary()).is_ok());
+}
+
+/// Une équipe sans preset garde l'exclusivité physique avec les monstres hors équipe ; une équipe
+/// en preset ne leur prend ni ne leur laisse rien.
+#[test]
+fn physical_layer_stays_exclusive_and_presets_ignore_it() {
+    let account = account();
+    let toml = "excluded = [\"Veromos\"]
+[[monster]]
+name = \"Rica\"
+priority = 1
+slot2 = [\"SPD\"]
+weights = { SPD = 1 }
+[[monster]]
+name = \"Pyro\"
+priority = 2
+slot2 = [\"SPD\"]
+weights = { SPD = 1 }
+[[monster]]
+name = \"Lushen\"
+priority = 3
+slot2 = [\"SPD\"]
+weights = { SPD = 1 }
+[[team]]
+name = \"p\"
+content = \"arena\"
+members = [\"Pyro\"]
+[[team]]
+name = \"phys\"
+content = \"arena\"
+preset = false
+members = [\"Lushen\"]
+";
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config);
+    // La couche physique d'abord : Rica (hors équipe) puis Lushen ; puis l'équipe p.
+    let order: Vec<_> = result.iter().map(|a| (a.unit_id, a.team)).collect();
+    assert_eq!(order, [(1, None), (3, Some(1)), (2, Some(0))]);
+    let rica = of_team(&result, 1, None);
+    let lushen = of_team(&result, 3, Some(1));
+    let pyro = of_team(&result, 2, Some(0));
+    assert!(rica.runes.contains(&52));
+    assert!(!lushen.runes.contains(&52));
+    assert!(pyro.runes.contains(&52), "{pyro:?}");
 }

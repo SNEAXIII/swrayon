@@ -14,7 +14,7 @@ use crate::stats::{self, Sheet, Stats};
 /// `combat::plan`, à qui `entry.members` sert de noms).
 ///
 /// - `report: None` : les runes en place dans l'export ; `Some` : la fiche du build du rapport
-///   (l'équipe doit y figurer, sinon une erreur).
+///   pour (équipe, `unit_id`) (l'équipe doit y figurer, sinon une erreur).
 /// - PV, ATK et DEF = fiche (mains d'équipement comprises) + base × `combat_pct` (tours, guilde,
 ///   lead, sets Fight, déjà posés par `config::resolve`) + bonus de la relique en place, ou de
 ///   celle du build du rapport (`combat_stats`) ; CD = fiche + `cd_points` ; vitesse =
@@ -36,10 +36,11 @@ pub fn fighters(
     skills: &Skills,
     report: Option<&Report>,
 ) -> Result<Vec<Fighter>, String> {
-    let team = config
+    let (ti, team) = config
         .teams
         .iter()
-        .find(|t| t.name == entry.name)
+        .enumerate()
+        .find(|(_, t)| t.name == entry.name)
         .ok_or_else(|| format!("team {} is not in the resolved configuration", entry.name))?;
     let members: Vec<&ResolvedMonster> = team
         .members
@@ -48,7 +49,7 @@ pub fn fighters(
             config
                 .targets
                 .iter()
-                .find(|t| t.monster.unit_id == *id)
+                .find(|t| t.team == Some(ti) && t.monster.unit_id == *id)
                 .ok_or_else(|| format!("unit {id} is not a [[monster]]"))
         })
         .collect::<Result<_, _>>()?;
@@ -59,7 +60,7 @@ pub fn fighters(
         .enumerate()
         .map(|(position, (t, name))| {
             let m = &t.monster;
-            let built = report.map(|r| built(r, t)).transpose()?;
+            let built = report.map(|r| built(r, &team.name, t)).transpose()?;
             let sheet = match built {
                 Some(r) => std::array::from_fn(|i| r.stats[i].1),
                 None => sheet(account, t),
@@ -103,12 +104,17 @@ pub fn fighters(
         .collect()
 }
 
-/// Le build d'un membre dans le rapport ; une erreur s'il n'y est pas ou n'a pas de build.
-fn built<'r>(report: &'r Report, t: &ResolvedMonster) -> Result<&'r MonsterReport, String> {
+/// Le build d'un membre dans le rapport, pour (équipe, `unit_id`) ; une erreur s'il n'y est pas ou
+/// n'a pas de build.
+fn built<'r>(
+    report: &'r Report,
+    team: &str,
+    t: &ResolvedMonster,
+) -> Result<&'r MonsterReport, String> {
     let r = report
         .monsters
         .iter()
-        .find(|r| r.unit_id == t.monster.unit_id)
+        .find(|r| r.unit_id == t.monster.unit_id && r.team.as_deref() == Some(team))
         .ok_or_else(|| format!("{} is not in the report", t.name))?;
     match &r.problem {
         Some(problem) => Err(format!("{} has no build: {problem}", t.name)),

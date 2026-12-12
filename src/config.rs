@@ -117,6 +117,9 @@ pub struct Team {
     pub name: String,
     /// `unit_id` dans l'ordre du TOML : la position à gauche dans le jeu.
     pub members: Vec<u64>,
+    /// Les runes et artefacts de l'équipe sont les siens (ADR 0002) : sans exclusivité avec les
+    /// autres équipes, ni donneurs, ni coût de retrait.
+    pub preset: bool,
     /// Vitesses de combat des ennemis, dans l'ordre du TOML.
     pub enemies: Vec<u32>,
     pub boosts: Vec<Boost>,
@@ -134,6 +137,9 @@ pub struct Boost {
 #[derive(Debug, Clone)]
 pub struct ResolvedMonster {
     pub monster: Monster,
+    /// L'équipe de cette cible, index dans `Config::teams` : un monstre a une cible par équipe,
+    /// ou une seule sans équipe (`None`).
+    pub team: Option<usize>,
     /// Nom du bestiaire.
     pub name: String,
     /// `i64::MAX` si elle n'est pas écrite (permis hors `optimize`).
@@ -151,6 +157,8 @@ pub struct ResolvedMonster {
 /// « `faster` >= `slower` + `gap` » sur la vitesse de combat.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpeedTune {
+    /// L'équipe qui l'écrit, index dans `Config::teams`.
+    pub team: usize,
     pub faster: u64,
     pub slower: u64,
     pub gap: f64,
@@ -344,7 +352,7 @@ pub struct MonsterEntry {
 }
 
 /// Une `[[team]]` du TOML.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TeamEntry {
     #[serde(alias = "nom")]
@@ -359,6 +367,11 @@ pub struct TeamEntry {
     /// Obligatoire à la lecture : s'écrit même vide.
     #[serde(alias = "membres")]
     pub members: Vec<String>,
+    /// Les runes et artefacts de l'équipe sont exclusifs en son sein seulement (`true`, par
+    /// défaut) ; `false` : un contenu sans preset, exclusif avec les monstres hors équipe et les
+    /// autres équipes sans preset.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub preset: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub speed_tune: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "ennemis")]
@@ -386,6 +399,30 @@ pub struct TeamEntry {
     /// Séquences de tours par vague (`[[team.wave]]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wave: Vec<WaveEntry>,
+}
+
+impl Default for TeamEntry {
+    /// Une équipe vide, en preset comme à la lecture d'un TOML.
+    fn default() -> Self {
+        TeamEntry {
+            name: String::new(),
+            content: Content::default(),
+            dungeon: None,
+            lead: None,
+            members: Vec::new(),
+            preset: true,
+            speed_tune: Vec::new(),
+            enemies: Vec::new(),
+            boosts: Vec::new(),
+            target: None,
+            atk_buff: false,
+            after_boss: false,
+            tank: None,
+            script: BTreeMap::new(),
+            low_hp: None,
+            wave: Vec::new(),
+        }
+    }
 }
 
 /// Une `[[team.wave]]` du TOML : la séquence de tours d'une vague du simulateur de combat.
@@ -466,9 +503,9 @@ pub fn resolve(
         let found = candidates(name, account, bestiary)?;
         excluded.extend(found.iter().map(|m| m.unit_id));
     }
-    let (mut targets, picked) = resolve_monsters(raw, account, bestiary, skills, &excluded)?;
-    let mut fixed = monster_fixed_speeds(raw)?;
-    let resolved = resolve_teams(raw, bestiary, dungeons, &mut targets, &mut fixed)?;
+    let (base, picked) = resolve_monsters(raw, account, bestiary, skills, &excluded)?;
+    let fixed = monster_fixed_speeds(raw)?;
+    let resolved = resolve_teams(raw, bestiary, dungeons, &base)?;
 
     let mut warnings = Vec::new();
     // Le plan de chaque équipe qui écrit des tours : ils donnent les uses de `DMG`.
@@ -483,8 +520,14 @@ pub fn resolve(
             _ => None,
         });
     }
-    for (i, (t, r)) in targets.iter_mut().zip(&raw.monsters).enumerate() {
-        let ti = resolved.team_of[i];
+    // Une cible par (équipe, monstre) : le contexte de l'équipe de la copie, et les vitesses
+    // fixes des `[[monster]]` (communes à toutes ses copies) avec celles de l'équipe.
+    let mut targets = Vec::with_capacity(resolved.copies.len());
+    let mut has_dungeon = vec![false; raw.monsters.len()];
+    for copy in resolved.copies {
+        let (i, mut t) = (copy.raw, copy.target);
+        let r = &raw.monsters[i];
+        let ti = t.team;
         let team = ti.map(|ti| (&raw.teams[ti], resolved.summaries[ti].as_ref()));
         let turns = ti.and_then(|ti| {
             let (plan, floor) = plans[ti].as_ref()?;
@@ -503,10 +546,25 @@ pub fn resolve(
             skills,
             turns,
         };
-        apply_team_context(t, r, team, resolved.lead_cr[i], damage, &mut warnings);
+        apply_team_context(&mut t, r, team, copy.lead_cr, damage, &mut warnings);
+        let own = fixed.iter().filter(|(j, _)| *j == i).map(|(_, v)| *v);
+        for speed in own.chain(copy.fixed) {
+            tighten_min(&mut t.criteria, speed);
+        }
+        has_dungeon[i] |= t.criteria.derived.crit_capped;
+        targets.push(t);
     }
-    for (i, speed) in fixed {
-        tighten_min(&mut targets[i].criteria, speed);
+    // cap_acc ne vaut qu'avec un donjon : un avertissement si aucune équipe du monstre n'en a.
+    for (r, _) in raw
+        .monsters
+        .iter()
+        .zip(&has_dungeon)
+        .filter(|(r, has)| r.cap_acc && !**has)
+    {
+        warnings.push(format!(
+            "{}: cap_acc needs a [[team]] with a dungeon (enemy RES): no effect",
+            r.name
+        ));
     }
     // En dernier : skill, cible, % et bonus de vitesse sont posés. L'équipement en place sert
     // au build actuel (`current`) et à la linéarisation de `DMG` ; la recherche choisit le sien.
@@ -604,6 +662,7 @@ fn resolve_monsters(
                 .unwrap_or(&r.name)
                 .to_string(),
             monster,
+            team: None,
             priority,
             rune_mode,
             proposals,
@@ -639,48 +698,50 @@ fn monster_fixed_speeds(raw: &CriteriaFile) -> Result<Vec<(usize, f64)>, String>
     Ok(fixed)
 }
 
+/// Une cible (équipe, monstre) avant `apply_team_context`.
+struct TeamCopy {
+    /// Index dans `raw.monsters`.
+    raw: usize,
+    target: ResolvedMonster,
+    /// Lead CR reçu, pour `cap_crit`.
+    lead_cr: f64,
+    /// Vitesses de combat fixes écrites dans les speed tunes de son équipe.
+    fixed: Vec<f64>,
+}
+
 /// Les `[[team]]` résolues, et ce qu'elles apportent à chaque `[[monster]]`.
 struct ResolvedTeams {
     teams: Vec<Team>,
     speed_tunes: Vec<SpeedTune>,
-    /// Équipe de chaque `[[monster]]`, index dans `raw.teams`.
-    team_of: Vec<Option<usize>>,
-    /// Lead CR reçu par chaque `[[monster]]`, pour `cap_crit`.
-    lead_cr: Vec<f64>,
+    /// Une cible par (équipe, monstre), une seule sans équipe pour un monstre sans équipe : dans
+    /// l'ordre des `[[monster]]`, puis des équipes.
+    copies: Vec<TeamCopy>,
     /// Le donjon de chaque équipe, résumé.
     summaries: Vec<Option<Summary>>,
 }
 
-/// Résout les équipes : membres, lead, sets Fight et buff ATK (posés dans les critères des
-/// membres), speed tunes, boosts et ennemis. Une vitesse fixe écrite dans une équipe rejoint
-/// `fixed`.
+/// Résout les équipes : membres, lead, sets Fight et buff ATK (posés dans les critères de la
+/// copie de chaque membre), speed tunes, boosts et ennemis. Un monstre a une copie par équipe ;
+/// seules deux équipes sans preset ne peuvent pas le partager.
 fn resolve_teams(
     raw: &CriteriaFile,
     bestiary: &Bestiary,
     dungeons: Option<&Dungeons>,
-    targets: &mut [ResolvedMonster],
-    fixed: &mut Vec<(usize, f64)>,
+    base: &[ResolvedMonster],
 ) -> Result<ResolvedTeams, String> {
-    let mut out = ResolvedTeams {
-        teams: Vec::with_capacity(raw.teams.len()),
-        speed_tunes: Vec::new(),
-        team_of: vec![None; targets.len()],
-        lead_cr: vec![0.0; targets.len()],
-        summaries: Vec::with_capacity(raw.teams.len()),
-    };
-    // Membres de toutes les équipes `raid` : chaque lead de raid s'applique à eux tous. Un nom
-    // inconnu est signalé par la boucle des équipes.
-    let raid_members: Vec<usize> = raw
-        .teams
-        .iter()
-        .filter(|t| t.content == Content::Raid)
-        .flat_map(|t| &t.members)
-        .filter_map(|name| {
-            raw.monsters
-                .iter()
-                .position(|m| m.name.eq_ignore_ascii_case(name.trim()))
-        })
-        .collect();
+    let mut teams = Vec::with_capacity(raw.teams.len());
+    let mut speed_tunes = Vec::new();
+    let mut summaries = Vec::with_capacity(raw.teams.len());
+    // Les cibles, en parallèle : (index dans `raw.monsters`, lead CR, vitesses fixes).
+    let mut targets: Vec<ResolvedMonster> = Vec::new();
+    let mut origin: Vec<usize> = Vec::new();
+    let mut lead_cr: Vec<f64> = Vec::new();
+    let mut fixed: Vec<Vec<f64>> = Vec::new();
+    // Par équipe : ses cibles (dans l'ordre des membres) et son lead.
+    let mut groups: Vec<(Vec<usize>, Option<usize>)> = Vec::with_capacity(raw.teams.len());
+    // L'équipe sans preset de chaque monstre, et les monstres d'une équipe.
+    let mut physical: Vec<Option<usize>> = vec![None; base.len()];
+    let mut in_team = vec![false; base.len()];
     for (ti, r) in raw.teams.iter().enumerate() {
         let ctx = |e: String| format!("[[team]] {}: {e}", r.name);
         let summary = dungeon_summary(r, dungeons).map_err(ctx)?;
@@ -694,19 +755,41 @@ fn resolve_teams(
                 _ => Err(ctx(format!("{name} matches several [[monster]]"))),
             }
         };
-        let mut members = Vec::new();
+        let mut members: Vec<usize> = Vec::new();
         for name in &r.members {
             let i = member(name)?;
-            if let Some(other) = out.team_of[i] {
+            let other = if members.contains(&i) {
+                Some(ti)
+            } else if r.preset {
+                None
+            } else {
+                physical[i]
+            };
+            if let Some(other) = other {
                 return Err(ctx(format!(
                     "{name} already belongs to team {}",
                     raw.teams[other].name
                 )));
             }
-            out.team_of[i] = Some(ti);
+            if !r.preset {
+                physical[i] = Some(ti);
+            }
+            in_team[i] = true;
             members.push(i);
         }
-        let in_team = |name: &str| {
+        // Les copies de l'équipe se suivent : l'indice d'un membre dans `members` donne la sienne.
+        let first = targets.len();
+        for &i in &members {
+            targets.push(ResolvedMonster {
+                team: Some(ti),
+                ..base[i].clone()
+            });
+            origin.push(i);
+            lead_cr.push(0.0);
+            fixed.push(Vec::new());
+        }
+        let copy = |i: usize| first + members.iter().position(|&x| x == i).unwrap_or(0);
+        let in_members = |name: &str| {
             let i = member(name)?;
             if members.contains(&i) {
                 Ok(i)
@@ -714,16 +797,8 @@ fn resolve_teams(
                 Err(ctx(format!("{name} is not a member of the team")))
             }
         };
-
-        apply_fight_sets(r, &members, targets);
-        if let Some(l) = r.lead.as_deref().map(in_team).transpose()? {
-            let led = if r.content == Content::Raid {
-                &raid_members
-            } else {
-                &members
-            };
-            apply_lead(r.content, bestiary, l, led, targets, &mut out.lead_cr);
-        }
+        let lead = r.lead.as_deref().map(in_members).transpose()?.map(copy);
+        groups.push(((first..targets.len()).collect(), lead));
 
         for text in &r.speed_tune {
             let (a, b, gap) = parse_speed_tune(text).ok_or_else(|| {
@@ -731,12 +806,12 @@ fn resolve_teams(
                     "unreadable speed tune \"{text}\" (expected: \"A >= B\" or \"A >= B + 3\")"
                 ))
             })?;
-            let a = in_team(a)?;
+            let a = in_members(a)?;
             if let Some(speed) = fixed_speed(b, gap.unwrap_or(0)) {
-                fixed.push((a, speed));
+                fixed[copy(a)].push(speed);
                 continue;
             }
-            let b = in_team(b)?;
+            let b = in_members(b)?;
             if a == b {
                 return Err(ctx(format!(
                     "speed tune \"{text}\": a monster against itself"
@@ -746,14 +821,15 @@ fn resolve_teams(
             // placé avant B, 1 sinon.
             let position = |i: usize| members.iter().position(|&x| x == i);
             let gap = gap.unwrap_or(u32::from(position(a) > position(b)));
-            out.speed_tunes.push(SpeedTune {
-                faster: targets[a].monster.unit_id,
-                slower: targets[b].monster.unit_id,
+            speed_tunes.push(SpeedTune {
+                team: ti,
+                faster: base[a].monster.unit_id,
+                slower: base[b].monster.unit_id,
                 gap: gap as f64,
             });
         }
 
-        let unit = |i: usize| targets[i].monster.unit_id;
+        let unit = |i: usize| base[i].monster.unit_id;
         let mut boosts = Vec::with_capacity(r.boosts.len());
         for text in &r.boosts {
             let (a, b) = text.split_once(" -> ").ok_or_else(|| {
@@ -767,22 +843,74 @@ fn resolve_teams(
             {
                 None
             } else {
-                Some(unit(in_team(b)?))
+                Some(unit(in_members(b)?))
             };
             boosts.push(Boost {
-                booster: unit(in_team(a)?),
+                booster: unit(in_members(a)?),
                 target,
             });
         }
-        out.teams.push(Team {
+        teams.push(Team {
             name: r.name.clone(),
             members: members.iter().map(|&i| unit(i)).collect(),
+            preset: r.preset,
             enemies: team_enemies(r, summary.as_ref()),
             boosts,
         });
-        out.summaries.push(summary);
+        summaries.push(summary);
     }
-    Ok(out)
+
+    // Sets Fight, buff ATK et lead de chaque équipe. Chaque lead de raid s'applique aux copies de
+    // tous les membres des équipes `raid`.
+    // ponytail: même un lead d'une autre équipe de raid, que la copie soit ou non de son équipe.
+    let raid: Vec<usize> = groups
+        .iter()
+        .zip(&raw.teams)
+        .filter(|(_, t)| t.content == Content::Raid)
+        .flat_map(|((copies, _), _)| copies.iter().copied())
+        .collect();
+    for ((copies, lead), r) in groups.iter().zip(&raw.teams) {
+        apply_fight_sets(r, copies, &mut targets);
+        if let Some(&l) = lead.as_ref() {
+            let led = if r.content == Content::Raid {
+                &raid
+            } else {
+                copies
+            };
+            apply_lead(r.content, bestiary, l, led, &mut targets, &mut lead_cr);
+        }
+    }
+
+    let mut copies: Vec<TeamCopy> = targets
+        .into_iter()
+        .zip(origin)
+        .zip(lead_cr)
+        .zip(fixed)
+        .map(|(((target, raw), lead_cr), fixed)| TeamCopy {
+            raw,
+            target,
+            lead_cr,
+            fixed,
+        })
+        .collect();
+    // Un monstre hors de toute équipe garde une cible sans équipe.
+    for (i, t) in base.iter().enumerate() {
+        if !in_team[i] {
+            copies.push(TeamCopy {
+                raw: i,
+                target: t.clone(),
+                lead_cr: 0.0,
+                fixed: Vec::new(),
+            });
+        }
+    }
+    copies.sort_by_key(|c| (c.raw, c.target.team));
+    Ok(ResolvedTeams {
+        teams,
+        speed_tunes,
+        copies,
+        summaries,
+    })
 }
 
 /// Le donjon de l'équipe, résumé ; `None` sans donjon.
@@ -882,6 +1010,11 @@ fn apply_team_context(
     damage: DamageCtx,
     warnings: &mut Vec<String>,
 ) {
+    // Le monstre dans les avertissements : précisé par son équipe, une copie par équipe.
+    let who = match team {
+        Some((e, _)) => format!("{} [{}]", r.name, e.name),
+        None => r.name.clone(),
+    };
     let c = &mut t.criteria;
     let bonus = t.monster.base[Sheet::Spd] * c.spd_bonus_pct / 100.0;
     c.min[Sheet::Spd] = c.min[Sheet::Spd].map(|v| v + bonus);
@@ -930,8 +1063,7 @@ fn apply_team_context(
         } else {
             if r.skill.is_some() {
                 warnings.push(format!(
-                    "{}: skill is ignored, the turns of the waves decide its DMG",
-                    r.name
+                    "{who}: skill is ignored, the turns of the waves decide its DMG"
                 ));
             }
             from_turns
@@ -944,9 +1076,9 @@ fn apply_team_context(
         && u.skill.formula.vars().contains(&Var::TargetHp)
     {
         warnings.push(format!(
-            "{}: skill {} hits the target's max HP, unknown without a dungeon or a team \
+            "{who}: skill {} hits the target's max HP, unknown without a dungeon or a team \
              target: it counts as 0 in DMG",
-            r.name, u.skill.slot
+            u.skill.slot
         ));
     }
     d.crit_capped = summary.is_some();
@@ -957,12 +1089,7 @@ fn apply_team_context(
             if r.cap_crit {
                 cap_stat(c, Sheet::Cr, (100.0 - lead_cr).max(0.0));
             }
-            if r.cap_acc {
-                warnings.push(format!(
-                    "{}: cap_acc needs a [[team]] with a dungeon (enemy RES): no effect",
-                    r.name
-                ));
-            }
+            // cap_acc sans donjon : `resolve` avertit s'il n'y a aucune copie avec donjon.
         }
         Some(s) => {
             // Les ennemis visés : le boss seul, ou tous ceux du donjon.

@@ -40,6 +40,10 @@ pub struct TeamReport {
 pub struct MonsterReport {
     pub unit_id: u64,
     pub name: String,
+    /// L'équipe de ce build : un monstre de plusieurs équipes a un build par équipe. `None` hors
+    /// équipe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub team: Option<String>,
     /// `None` si un build est trouvé ; sinon la raison, et le monstre garde ses runes libres.
     pub problem: Option<String>,
     /// Triées par slot.
@@ -175,6 +179,8 @@ pub enum Origin {
     Free,
     /// Prise sur un autre monstre.
     TakenFrom { unit_id: u64, name: String },
+    /// Équipe en preset : l'équipement vient du pool entier, sans provenance ni coût.
+    Preset,
 }
 
 impl Origin {
@@ -184,6 +190,7 @@ impl Origin {
             Origin::Equipped => "already equipped".to_string(),
             Origin::Free => "free".to_string(),
             Origin::TakenFrom { name, .. } => format!("taken from {name}"),
+            Origin::Preset => "preset".to_string(),
         }
     }
 }
@@ -289,13 +296,18 @@ fn gear_reports(
     sheet: &Stats,
     speed: f64,
     name: &dyn Fn(u64) -> String,
+    preset: bool,
 ) -> (Vec<ArtifactReport>, Option<RelicReport>) {
     let artifacts = loadout
         .artifacts
         .iter()
         .flatten()
         .map(|art| {
-            let origin = origin_of(art.owner, m.unit_id, name);
+            let origin = if preset {
+                Origin::Preset
+            } else {
+                origin_of(art.owner, m.unit_id, name)
+            };
             let removal_cost = match origin {
                 Origin::TakenFrom { .. } => artifact_cost(art),
                 _ => 0,
@@ -496,12 +508,24 @@ pub fn build(
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let monster = |unit_id: u64| account.monsters.iter().find(|m| m.unit_id == unit_id);
     let name = |unit_id: u64| unit_name(account, bestiary, unit_id);
-    let group: Vec<u64> = assignments.iter().map(|a| a.unit_id).collect();
+    // Une équipe en preset ne prend rien à personne : seule la couche physique a des donneurs.
+    let is_preset = |a: &Assignment| {
+        a.team
+            .is_some_and(|ti| teams.get(ti).is_some_and(|t| t.preset))
+    };
+    let group: Vec<u64> = assignments
+        .iter()
+        .filter(|a| !is_preset(a))
+        .map(|a| a.unit_id)
+        .collect();
     // (runes, artefacts) pris à chaque donneur.
     let mut donors: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
 
     let mut monsters = Vec::with_capacity(assignments.len());
+    // L'équipe (index) de chaque entrée de `monsters`.
+    let mut team_of: Vec<Option<usize>> = Vec::with_capacity(assignments.len());
     for a in assignments {
+        let preset = is_preset(a);
         let m = monster(a.unit_id).expect("group monster present in the export");
         let weights = &a.criteria.weights;
         let mut worn: Vec<&Rune> = a.runes.iter().map(|id| by_id[id]).collect();
@@ -511,13 +535,14 @@ pub fn build(
         let mut cost: u64 = account
             .runes
             .iter()
-            .filter(|r| r.owner == Some(m.unit_id) && !a.runes.contains(&r.id))
+            .filter(|r| !preset && r.owner == Some(m.unit_id) && !a.runes.contains(&r.id))
             .map(removal_cost)
             .sum();
         let runes = worn
             .iter()
             .map(|r| {
                 let origin = match r.owner {
+                    _ if preset => Origin::Preset,
                     Some(o) if o == m.unit_id => Origin::Equipped,
                     Some(o) => {
                         if !group.contains(&o) {
@@ -576,12 +601,13 @@ pub fn build(
                 value: values[k as usize],
             })
             .collect();
-        let (artifacts, relic) = gear_reports(m, &loadout, &a.criteria, &sheet, speed, &name);
+        let (artifacts, relic) =
+            gear_reports(m, &loadout, &a.criteria, &sheet, speed, &name, preset);
         // Ses artefacts actuels qu'il perd, plus ceux pris à un donneur.
         cost += account
             .artifacts
             .iter()
-            .filter(|x| x.owner == Some(m.unit_id) && !x.intangible)
+            .filter(|x| !preset && x.owner == Some(m.unit_id) && !x.intangible)
             .filter(|x| !a.artifacts.contains(&x.id))
             .map(artifact_cost)
             .sum::<u64>();
@@ -604,7 +630,8 @@ pub fn build(
                 let sheet = c.derived.gear.apply(stats::sheet_stats(m, &runes, joker));
                 let speed = assign::combat_speed(m, &runes, &c);
                 let values = c.derived.values(m, &sheet, speed);
-                let (artifacts, relic) = gear_reports(m, &loadout, &c, &sheet, speed, &name);
+                let (artifacts, relic) =
+                    gear_reports(m, &loadout, &c, &sheet, speed, &name, preset);
                 ProposalReport {
                     score: search::build_score(m, &runes, &loadout, &a.criteria),
                     dmg: (!c.derived.uses.is_empty()).then_some(values[Derived::Dmg as usize]),
@@ -620,9 +647,11 @@ pub fn build(
             capped_at: (res - 15.0).max(0.0),
             acc: sheet[Sheet::Acc],
         });
+        team_of.push(a.team);
         monsters.push(MonsterReport {
             unit_id: a.unit_id,
             name: a.name.clone(),
+            team: a.team.and_then(|ti| teams.get(ti)).map(|t| t.name.clone()),
             problem: match &a.outcome {
                 SearchOutcome::Found { .. } => None,
                 SearchOutcome::Impossible { blocking } => {
@@ -664,14 +693,22 @@ pub fn build(
     });
     let teams = teams
         .iter()
-        .map(|t| {
+        .enumerate()
+        .map(|(ti, t)| {
             let speeds: Vec<(String, u32)> = t
                 .members
                 .iter()
                 .map(|&u| {
-                    let m = monsters
-                        .iter()
-                        .find(|m| m.unit_id == u)
+                    // Le build de l'équipe, sinon celui du monstre hors d'une équipe.
+                    let of = |team: Option<usize>| {
+                        monsters
+                            .iter()
+                            .zip(&team_of)
+                            .find(|(m, t)| m.unit_id == u && **t == team)
+                            .map(|(m, _)| m)
+                    };
+                    let m = of(Some(ti))
+                        .or_else(|| of(None))
                         .expect("team member present in the assignment");
                     (m.name.clone(), m.combat_speed as u32)
                 })
@@ -704,7 +741,10 @@ pub fn build_compared(
         .iter()
         .map(|b| {
             let mut b = b.clone();
-            if let Some(a) = after.iter().find(|a| a.unit_id == b.unit_id) {
+            if let Some(a) = after
+                .iter()
+                .find(|a| a.unit_id == b.unit_id && a.team == b.team)
+            {
                 // Les critères du build, sur l'équipement d'avant.
                 let gear = b.criteria.derived.gear;
                 b.criteria = a.criteria.clone();
@@ -719,7 +759,7 @@ pub fn build_compared(
         m.before = old
             .monsters
             .iter()
-            .find(|o| o.unit_id == m.unit_id)
+            .find(|o| o.unit_id == m.unit_id && o.team == m.team)
             .map(|o| Before {
                 stats: o.stats,
                 derived: o.derived.iter().map(|d| d.value).collect(),
@@ -809,9 +849,12 @@ impl MonsterReport {
             (Some(_), None) => format!("unchanged, score {:.1}", self.score),
             (None, None) => format!("score {:.1}", self.score),
         };
+        let name = match &self.team {
+            Some(team) => format!("{} [{team}]", self.name),
+            None => self.name.clone(),
+        };
         format!(
-            "{} — {score}, efficiency {:.0} %, removal cost {}",
-            self.name,
+            "{name} — {score}, efficiency {:.0} %, removal cost {}",
             self.efficiency * 100.0,
             mana(self.removal_cost)
         )

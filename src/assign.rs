@@ -17,6 +17,9 @@ use crate::turns;
 pub struct Assignment {
     pub unit_id: u64,
     pub name: String,
+    /// L'équipe de la cible (`ResolvedMonster::team`, index dans `Config::teams`) : un monstre a
+    /// un build par équipe.
+    pub team: Option<usize>,
     pub outcome: SearchOutcome,
     /// Critères passés à `best_build`, speed tunes compris (`spd_bonus_pct` y est), évalués sur
     /// l'équipement de `artifacts` et `relic` (`DerivedCriteria::gear`). Après `rebalance`, les
@@ -115,6 +118,7 @@ fn assignment(
     Assignment {
         unit_id: m.unit_id,
         name: t.name.clone(),
+        team: t.team,
         artifacts: loadout.artifacts.iter().flatten().map(|a| a.id).collect(),
         relic: loadout.relic.map(|r| r.id),
         criteria: search::with_loadout(m, &loadout, &c),
@@ -177,22 +181,94 @@ fn equipped_build(account: &Account, t: &ResolvedMonster) -> Assignment {
     )
 }
 
-/// Répartition du mode de `config` : par priorité, puis `rebalance` en mode équilibré ; enfin
-/// les builds proposés (`propose`).
+/// Répartition du mode de `config`, par couches (ADR 0002) : par priorité, puis `rebalance` en
+/// mode équilibré ; enfin les builds proposés (`propose`).
+///
+/// - la couche physique : les monstres hors équipe et ceux des équipes sans preset. Les runes et
+///   artefacts y sont exclusifs, avec donneurs et coût de retrait ;
+/// - une couche par équipe en preset : ses membres seuls, avec tout le pool de runes et
+///   d'artefacts. L'exclusivité ne vaut qu'entre ses membres.
+///
+/// Les couches tournent en parallèle. Résultat : la couche physique, puis les équipes en preset
+/// dans l'ordre du fichier, chacune dans son ordre de traitement (`solve_priority`).
 pub fn optimize(account: &Account, config: &Config) -> Vec<Assignment> {
-    let out = solve_priority(account, config);
-    let mut out = match config.mode {
-        Mode::Priority => out,
-        Mode::Balanced => rebalance(account, config, out),
-    };
-    propose(account, config, &mut out);
-    out
+    let on_team = |t: &ResolvedMonster, ti: usize| t.team == Some(ti);
+    let mut layers: Vec<Config> = Vec::new();
+    let physical: Vec<usize> = (0..config.teams.len())
+        .filter(|&ti| !config.teams[ti].preset)
+        .collect();
+    let targets: Vec<ResolvedMonster> = config
+        .targets
+        .iter()
+        .filter(|t| t.team.is_none_or(|ti| !config.teams[ti].preset))
+        .cloned()
+        .collect();
+    if !targets.is_empty() {
+        layers.push(layer(config, targets, &physical));
+    }
+    for ti in (0..config.teams.len()).filter(|&ti| config.teams[ti].preset) {
+        let targets: Vec<ResolvedMonster> = config
+            .targets
+            .iter()
+            .filter(|t| on_team(t, ti))
+            .cloned()
+            .collect();
+        if !targets.is_empty() {
+            layers.push(layer(config, targets, &[ti]));
+        }
+    }
+    // ponytail: `PROGRESS` est global, les couches en parallèle s'y écrasent (voir la dette).
+    layers
+        .par_iter()
+        .map(|c| {
+            let out = solve_priority(account, c);
+            let mut out = match c.mode {
+                Mode::Priority => out,
+                Mode::Balanced => rebalance(account, c, out),
+            };
+            propose(account, c, &mut out);
+            out
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
-/// Mode priorité, exact. Les monstres en `keep` gardent leurs runes, et ceux en `neglect`
-/// dont les runes en place passent leurs critères aussi : ils n'apportent que des vitesses
-/// fixes. Les autres (les `optimize` par priorité croissante, puis les `neglect`) sont traités
-/// un par un : chacun reçoit le premier build, par score décroissant, qui laisse tous les
+/// `config` réduit à une couche : ses cibles, ses équipes (index de `config.teams`) et leurs
+/// speed tunes. `ResolvedMonster::team` garde l'index du `config` d'origine.
+fn layer(config: &Config, targets: Vec<ResolvedMonster>, teams: &[usize]) -> Config {
+    Config {
+        threshold: config.threshold,
+        mode: config.mode,
+        excluded: config.excluded.clone(),
+        targets,
+        speed_tunes: config
+            .speed_tunes
+            .iter()
+            .filter(|st| teams.contains(&st.team))
+            .cloned()
+            .collect(),
+        teams: teams.iter().map(|&ti| config.teams[ti].clone()).collect(),
+        warnings: Vec::new(),
+    }
+}
+
+/// Le libellé de progression d'un monstre : précédé du nom de l'équipe quand `config` est la
+/// couche d'une équipe en preset.
+fn tag(config: &Config, text: &str) -> String {
+    match &config.teams[..] {
+        [t] if t.preset => format!("{}: {text}", t.name),
+        _ => text.to_string(),
+    }
+}
+
+/// Mode priorité, exact, sur une couche (`optimize`) : les `unit_id` des cibles y sont uniques,
+/// et l'exclusivité des runes et artefacts ne vaut qu'entre eux (le pool est celui du compte).
+/// Les monstres en `keep` gardent leurs runes, et ceux en
+/// `neglect` dont les runes en place passent leurs critères aussi : ils n'apportent que des
+/// vitesses fixes. Les autres (les `optimize` par priorité croissante, puis les `neglect`) sont
+/// traités un par un : chacun reçoit le premier build, par score décroissant, qui laisse tous les
 /// suivants respecter leurs critères, les speed tunes et la simulation de leur équipe (aucun
 /// cut, boost décalé compris). Un `neglect` vise le build le plus modeste.
 ///
@@ -201,8 +277,8 @@ pub fn optimize(account: &Account, config: &Config) -> Vec<Assignment> {
 /// vitesses sont élaguées d'avance : un build n'est essayé que si sa vitesse de combat laisse
 /// une issue sans cut à son équipe, les membres pas encore runés pris entre leur plus petite
 /// vitesse et la plus grande qu'ils atteignent seuls. Avant de descendre, un build est rejeté
-/// si l'un des suivants n'a plus de build (`Solver::followers_feasible`). Le dernier monstre ne fait qu'un
-/// `best_build` par plage de vitesses permises.
+/// si l'un des suivants n'a plus de build (`Solver::followers_feasible`). Le dernier monstre ne
+/// fait qu'un `best_build` par plage de vitesses permises.
 ///
 /// Les artefacts sont exclusifs comme les runes (un ensemble pris à part : les ids ne partagent
 /// pas le même espace) ; les reliques ne se prennent jamais. Un monstre fixé (`keep`, `neglect`
@@ -277,7 +353,7 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
     for t in order.iter().filter(|t| t.rune_mode != RuneMode::Keep) {
         let m = &t.monster;
         if !in_checked(m.unit_id) {
-            PROGRESS.begin(format!("{}: any build", t.name));
+            PROGRESS.begin(tag(config, &format!("{}: any build", t.name)));
             if search::any_build(m, &s.pool(), &s.gear(&s.free_artifacts()), &t.criteria)
                 .0
                 .is_none()
@@ -294,7 +370,7 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
             }
             continue;
         }
-        PROGRESS.begin(format!("{}: max speed", t.name));
+        PROGRESS.begin(tag(config, &format!("{}: max speed", t.name)));
         if search::any_build(m, &s.pool(), &s.gear(&s.free_artifacts()), &t.criteria)
             .0
             .is_none()
@@ -385,7 +461,7 @@ pub fn solve_priority(account: &Account, config: &Config) -> Vec<Assignment> {
         .levels
         .iter()
         .enumerate()
-        .map(|(k, t)| format!("{} {}/{}", t.name, k + 1, s.levels.len()))
+        .map(|(k, t)| tag(config, &format!("{} {}/{}", t.name, k + 1, s.levels.len())))
         .collect();
     s.place_from(0);
     PROGRESS.begin("");
@@ -1391,7 +1467,7 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
         .iter()
         .filter(|a| target(a.unit_id).rune_mode == RuneMode::Optimize)
         .count();
-    PROGRESS.begin("Balanced mode");
+    PROGRESS.begin(tag(config, "Balanced mode"));
 
     let solo: Vec<Option<f64>> = out
         .par_iter()
@@ -1593,7 +1669,10 @@ pub fn propose(account: &Account, config: &Config, out: &mut [Assignment]) {
         };
         let mut list = vec![build];
         while list.len() < t.proposals {
-            PROGRESS.begin(format!("{}: proposal {}", t.name, list.len() + 1));
+            PROGRESS.begin(tag(
+                config,
+                &format!("{}: proposal {}", t.name, list.len() + 1),
+            ));
             let Some(bans) = hitting_sets(&list) else {
                 break;
             };

@@ -842,3 +842,75 @@ fn artifact_weights_by_effect_name() {
         "{err}"
     );
 }
+
+const TWO_TEAMS: &str = "[[monster]]
+name = \"Rica\"
+priority = 1
+weights = { SPD = 1 }
+[[monster]]
+name = \"Pyro\"
+priority = 2
+weights = { SPD = 1 }
+[[monster]]
+name = \"Lushen\"
+priority = 3
+weights = { SPD = 1 }
+[[team]]
+name = \"a\"
+content = \"arena\"
+members = [\"Rica\", \"Pyro\"]
+speed_tune = [\"Rica >= 170\", \"Pyro >= Rica + 3\"]
+[[team]]
+name = \"b\"
+content = \"arena\"
+members = [\"Rica\"]
+";
+
+/// `preset` vaut vrai par défaut, ne s'écrit que faux, et une cible naît par (équipe, monstre) :
+/// Rica a deux cibles, Pyro une, Lushen (hors équipe) une sans équipe. Le speed tune de la
+/// vitesse fixe de l'équipe a ne vaut que pour la copie de Rica dans a.
+#[test]
+fn one_target_per_team_of_a_monster() {
+    let raw: config::CriteriaFile = toml::from_str(TWO_TEAMS).unwrap();
+    assert!(raw.teams.iter().all(|t| t.preset));
+    let config = config::resolve(&raw, &account(), &bestiary(), None, None).unwrap();
+    assert!(config.teams.iter().all(|t| t.preset));
+    let keys: Vec<_> = config
+        .targets
+        .iter()
+        .map(|t| (t.name.as_str(), t.team))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("Rica", Some(0)),
+            ("Rica", Some(1)),
+            ("Pyro", Some(0)),
+            ("Lushen", None)
+        ]
+    );
+    let min_spd = |i: usize| config.targets[i].criteria.min[Sheet::Spd];
+    assert_eq!(min_spd(0), Some(170.0));
+    assert_eq!(min_spd(1), None);
+    assert_eq!(config.speed_tunes.len(), 1);
+    assert_eq!(config.speed_tunes[0].team, 0);
+
+    let mut raw = raw;
+    raw.teams[1].preset = false;
+    let text = toml::to_string(&raw).unwrap();
+    assert_eq!(text.matches("preset = false").count(), 1, "{text}");
+    assert_eq!(toml::from_str::<config::CriteriaFile>(&text).unwrap(), raw);
+}
+
+/// Seules deux équipes sans preset ne partagent pas un monstre.
+#[test]
+fn only_teams_without_preset_refuse_a_shared_monster() {
+    let mut raw: config::CriteriaFile = toml::from_str(TWO_TEAMS).unwrap();
+    let ok = |raw: &config::CriteriaFile| config::resolve(raw, &account(), &bestiary(), None, None);
+    assert!(ok(&raw).is_ok());
+    raw.teams[0].preset = false;
+    assert!(ok(&raw).is_ok());
+    raw.teams[1].preset = false;
+    let err = ok(&raw).unwrap_err();
+    assert!(err.contains("Rica already belongs to team a"), "{err}");
+}

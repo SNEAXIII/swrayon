@@ -23,4 +23,5 @@ name = "arena"
 content = "arena"
 lead = "Rica"
 members = ["Rica", "Pyro"]
+preset = false
 speed_tune = ["Pyro >= Rica + 3"]
