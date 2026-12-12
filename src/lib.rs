@@ -93,6 +93,12 @@ pub fn compute(
             report::build_compared(&account, &bestiary, &config.teams, &before, &assignments);
         (report, assignments)
     };
+    let mut report = report;
+    // ponytail: sans cache des skills chargé (aucun skill de dégâts ni tour dans le TOML), le
+    // rapport ne dit pas quels skills sont sous leur niveau max.
+    if let Some(skills) = &skills {
+        report::note_skills_not_max(&mut report, &account, skills);
+    }
     let path = criteria_path.with_file_name(if current {
         "result-current.json"
     } else {

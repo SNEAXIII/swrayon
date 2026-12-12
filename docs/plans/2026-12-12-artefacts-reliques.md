@@ -533,8 +533,20 @@ PV pleins / bas / simulés sur chaque tour de séquence (écrit le suffixe de la
 une case « preset » et le champ `low_hp`. Monstre : `hp` et `proposals`. Un monstre dans deux
 équipes affiche une carte par équipe, titrée du nom de l'équipe.
 
+Ajouts décidés pendant l'exécution :
+- **Le verdict de kill.** `TeamReport::kill` s'affiche sur la vue d'équipe du résultat (« Floor not cleared: … », en rouge).
+- **Les bascules de tour.** L'éditeur de combat a une bascule `no_kill` par tour (tâche 10), à côté de la bascule PV.
+- **Les skills au max (demande de l'utilisateur, 2026-12-13).**
+  - Le simulateur compte chaque skill allié au **niveau max**, dégâts **et cooldown** : `combat::fighters` et le moteur lisent le cooldown à `max_level`, plus au niveau de l'export.
+  - Un skill qui n'est pas au max dans l'export porte un **avertissement visuel** :
+    - un badge orange « S3 lv 3/4 — simulated at max » sur ses tours dans la frise GUI ;
+    - une ligne d'alerte dans le texte de `swrayon combat` ;
+    - dans le rapport, `MonsterReport::skills_not_max` (« S3 3/4 »), affiché sur la carte du monstre.
+  - Les ennemis gardent leur niveau.
+
 **Done when:** `cargo gui` s'ouvre sur `criteria-gb12teshar.toml`, les cartes montrent les
-artefacts et la relique, et la bascule PV réécrit le TOML ; `cargo tr` passe.
+artefacts et la relique, et la bascule PV réécrit le TOML ; un test vérifie qu'un skill allié
+au niveau 1 joue avec le cooldown du niveau max et que l'avertissement sort ; `cargo tr` passe.
 
 ### Task 12: Docs
 

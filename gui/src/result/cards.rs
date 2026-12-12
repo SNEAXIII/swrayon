@@ -2,10 +2,10 @@
 
 use eframe::egui::{self, Color32, RichText};
 use swrayon::export::Rune;
-use swrayon::report::{MonsterReport, Origin, RuneReport};
+use swrayon::report::{ArtifactReport, MonsterReport, Origin, RelicReport, RuneReport};
 use swrayon::stats;
 
-use super::{GREY, Runes, origin_color, origin_label};
+use super::{GREY, ORANGE, Runes, origin_color, origin_label};
 use crate::runes::cards::{grind_icon, rune_icon, small, sub_line};
 use crate::runes::{GOLD, rarity};
 
@@ -120,4 +120,66 @@ fn empty(ui: &mut egui::Ui, slot: u8) {
             ui.set_height(CARD_HEIGHT);
             ui.weak(format!("Slot {slot} · no rune"));
         });
+}
+
+/// Sous l'hexagone : les skills sous leur niveau max, les deux artefacts, la relique, puis les
+/// propositions repliées.
+pub fn gear(ui: &mut egui::Ui, m: &MonsterReport) {
+    if !m.skills_not_max.is_empty() {
+        ui.colored_label(
+            ORANGE,
+            format!(
+                "Skills below max in the export: {} (simulated at max)",
+                m.skills_not_max.join(", ")
+            ),
+        );
+    }
+    for a in &m.artifacts {
+        artifact_line(ui, a);
+    }
+    if let Some(r) = &m.relic {
+        relic_line(ui, r);
+    }
+    if !m.proposals.is_empty() {
+        egui::CollapsingHeader::new(format!("Proposals ({})", m.proposals.len()))
+            .id_salt(("proposals", m.unit_id, &m.team))
+            .default_open(false)
+            .show(ui, |ui| {
+                for (i, p) in m.proposals.iter().enumerate() {
+                    let first = if i == 0 { " (assigned)" } else { "" };
+                    ui.label(format!("{}. {}{first}", i + 1, p.text()));
+                }
+            });
+    }
+}
+
+/// « Artifact 1 (Fire) HP 1500 · CD S3 +6% » puis la provenance (ou « preset »).
+fn artifact_line(ui: &mut egui::Ui, a: &ArtifactReport) {
+    let color = origin_color(&a.origin);
+    ui.horizontal(|ui| {
+        let effects = if a.effects.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", a.effects.join(", "))
+        };
+        ui.label(format!(
+            "Artifact {} ({}) {}{effects}",
+            a.slot, a.kind, a.main
+        ));
+        ui.label(
+            RichText::new(format!(" {} ", origin_label(&a.origin)))
+                .color(Color32::BLACK)
+                .background_color(color),
+        );
+        if a.removal_cost > 0 {
+            ui.weak(format!("removal {}", swrayon::report::mana(a.removal_cost)));
+        }
+    });
+}
+
+/// « Relic Valiant (SPD) +15: ATK% 20 · bonus ATK +12% · engraved ».
+fn relic_line(ui: &mut egui::Ui, r: &RelicReport) {
+    ui.horizontal(|ui| {
+        ui.label(r.text());
+    });
 }

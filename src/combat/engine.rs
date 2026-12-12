@@ -49,13 +49,30 @@ pub struct Fighter {
     pub crit_rate: f64,
     /// Dégâts critiques en % (tours compris).
     pub crit_dmg: f64,
-    /// Les skills et leur niveau.
+    /// Les skills et leur niveau dans l'export. Un allié les joue tous **au niveau max** (dégâts
+    /// et cooldown) ; `skills_not_max` liste ceux qui n'y sont pas. Un ennemi garde son niveau.
     pub skills: Vec<(Skill, u8)>,
     /// L'équipement du build ; vide pour un ennemi.
     pub gear: FighterGear,
 }
 
 impl Fighter {
+    /// Les skills dont le niveau est sous le max, joués au max quand même (allié) : (slot, niveau,
+    /// niveau max). Les skills sans slot (SWARFARM donne -1 à quelques-uns) sont ignorés.
+    pub fn skills_not_max(&self) -> Vec<(u8, u8, u8)> {
+        self.skills
+            .iter()
+            .filter_map(|(s, level)| {
+                Some((
+                    u8::try_from(s.slot).ok().filter(|&n| n > 0)?,
+                    *level,
+                    s.max_level(),
+                ))
+            })
+            .filter(|&(_, level, max)| level < max)
+            .collect()
+    }
+
     /// Un ennemi de l'étage : ses skills viennent du cache `skills` (un id absent est ignoré),
     /// au niveau 1 (SWARFARM ne donne pas les niveaux de skill des monstres de donjon) ; il
     /// critique toujours (CR 100), avec CD = [`ENEMY_BASE_CD`] + son bonus.
@@ -844,17 +861,20 @@ impl Battle<'_> {
             Some(HpState::Full) => Some(unit.f.max_hp),
             None => None,
         };
-        let (skill, level) = unit
+        let skill = unit
             .f
             .skills
             .iter()
             .find(|(s, _)| !passives::is_passive(s) && i16::from(s.slot) == i16::from(slot))
-            .map(|(s, l)| (s.clone(), *l))
+            .map(|(s, _)| s.clone())
             .ok_or_else(|| Failure::NoSkill {
                 actor: unit.f.name.clone(),
                 slot,
             })?;
-        if let Some(cd) = passives::cooldown(&skill, level) {
+        // ponytail: un allié joue ses skills au niveau max, quel que soit son niveau dans
+        // l'export (choix de l'utilisateur) : un skill pas au max est simulé trop fort ;
+        // `Fighter::skills_not_max` le signale.
+        if let Some(cd) = passives::cooldown(&skill, skill.max_level()) {
             unit.ready[usize::from(slot)] = unit.turns + u32::from(cd);
         }
         let actor_name = unit.f.name.clone();

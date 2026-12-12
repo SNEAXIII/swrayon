@@ -70,6 +70,18 @@ pub fn grid(ui: &mut egui::Ui, t: &mut TeamEntry, dungeons: Option<&Dungeons>) {
             ui.weak("empty: the dungeon boss");
         });
         ui.end_row();
+        ui.label("Preset:");
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut t.preset, "Preset").on_hover_text(
+                "Runes and artifacts are exclusive inside this team only, and members keep one \
+                 build per team; unchecked: exclusive with monsters outside a team and with \
+                 the other teams without a preset",
+            );
+            ui.label("low_hp:");
+            optional_field(ui, ui.make_persistent_id("low_hp"), &mut t.low_hp, 50.0);
+            ui.weak("% of max HP for a `low` turn (empty: 30)");
+        });
+        ui.end_row();
         ui.label("Buffs:");
         ui.horizontal(|ui| {
             ui.checkbox(&mut t.atk_buff, "ATK buff")

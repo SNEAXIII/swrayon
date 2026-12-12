@@ -527,3 +527,24 @@ fn preset_team_has_no_donor_and_no_cost() {
     let text = report::render(&r);
     assert!(text.contains("preset"), "{text}");
 }
+
+#[test]
+fn skills_below_max_are_noted_on_the_card_and_in_the_text() {
+    let mut luna = monster(1, 1);
+    luna.skills = vec![(5515, 3)];
+    let account = Account {
+        monsters: vec![luna],
+        ..Default::default()
+    };
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let mut r = report::build(&account, &bestiary(), &[], &[found(1, "Alpha", vec![])]);
+    assert!(r.monsters[0].skills_not_max.is_empty());
+    report::note_skills_not_max(&mut r, &account, &skills);
+    assert_eq!(r.monsters[0].skills_not_max, ["S3 3/4"]);
+    assert!(report::render(&r).contains("simulated at max): S3 3/4"));
+    assert!(
+        serde_json::to_string(&r)
+            .unwrap()
+            .contains("skills_not_max")
+    );
+}

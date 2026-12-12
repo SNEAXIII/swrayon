@@ -126,6 +126,22 @@ fn turn(
                     _ => "no attack".to_string(),
                 };
                 ui.label(skill);
+                // Un skill sous son niveau max dans l'export est joué au max.
+                if let (Target::Ally(i), Some(slot)) = (t.actor, t.slot)
+                    && let Some(&(_, level, max)) = sim
+                        .allies
+                        .get(i)
+                        .map(|a| a.skills_not_max())
+                        .unwrap_or_default()
+                        .iter()
+                        .find(|(s, _, _)| *s == slot)
+                {
+                    badge(
+                        ui,
+                        format!("S{slot} lv {level}/{max} — simulated at max"),
+                        ORANGE,
+                    );
+                }
                 if let Some(target) = t.target {
                     ui.label("→");
                     portrait(ui, app, names, target, 20.0);

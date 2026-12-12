@@ -48,12 +48,12 @@ impl Battle<'_> {
         warnings: &mut Vec<String>,
     ) -> Option<PassiveLog> {
         let unit = &self.allies[actor];
-        let (found, level) = unit
+        let found = unit
             .f
             .skills
             .iter()
             .find(|(s, _)| s.name == TEMPEST)
-            .map(|(s, l)| (s.clone(), *l))?;
+            .map(|(s, _)| s.clone())?;
         if unit.turns < unit.ready[0] {
             return None;
         }
@@ -72,7 +72,8 @@ impl Battle<'_> {
         if hits.is_empty() {
             return None;
         }
-        let cd = cooldown(&skill, level).map_or(0, u32::from);
+        // ponytail: un allié joue ses skills au niveau max (voir `engine::ally_turn`).
+        let cd = cooldown(&skill, skill.max_level()).map_or(0, u32::from);
         let unit = &mut self.allies[actor];
         unit.ready[0] = unit.turns + cd;
         Some(PassiveLog {

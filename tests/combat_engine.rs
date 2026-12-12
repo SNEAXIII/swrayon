@@ -1999,3 +1999,33 @@ fn the_bound_ignores_conditions_read_on_dead_enemies() {
     assert_eq!(bound(conditional), None);
     assert!(bound(vec![entry(3, None)]).is_some());
 }
+
+#[test]
+fn allied_skill_below_max_plays_with_the_max_level_cooldown() {
+    let mut teshar = fighter("Teshar", 0, 100);
+    // S2 : cooltime 4, 3 au niveau max (2) ; l'export le donne au niveau 1.
+    teshar.skills[1].0.cooltime = Some(4);
+    teshar.skills[1].0.upgrades = vec![swrayon::skills::Upgrade {
+        effect: "Cooltime Turn -1".into(),
+        amount: 1.0,
+    }];
+    assert_eq!(teshar.skills_not_max(), vec![(2, 1, 2)]);
+    let floor = floor(vec![vec![enemy("A", 10, 1)]]);
+    // Au niveau 1 le cooldown vaudrait 4 : S2 ne reviendrait qu'au tour 5.
+    let seq = vec![
+        turn(0, Some(2), 0),
+        turn(0, Some(1), 0),
+        turn(0, Some(1), 0),
+        turn(0, Some(2), 0),
+    ];
+    let plan = plan(vec![wave(1, false, Some(seq))], 1);
+    let allies = [teshar];
+    let run = simulate(&plan, &allies, &floor, &no_skills());
+    assert!(!matches!(run.failure(), Some(Failure::OnCooldown { .. })));
+    assert_eq!(run.waves[0].turns.len(), 4);
+    let text = swrayon::combat::render(&run, &allies, &floor);
+    assert!(
+        text.contains("Alert: Teshar S2 is level 1/2 in the export: simulated at max"),
+        "{text}"
+    );
+}

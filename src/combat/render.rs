@@ -35,6 +35,15 @@ pub fn enemy_labels<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String>
 /// Le texte d'un `Run` : `allies` et `floor` donnent les noms des PV de chaque tour.
 pub fn render(run: &Run, allies: &[Fighter], floor: &Floor) -> String {
     let mut out = String::new();
+    for a in allies {
+        for (slot, level, max) in a.skills_not_max() {
+            let _ = writeln!(
+                out,
+                "Alert: {} S{slot} is level {level}/{max} in the export: simulated at max",
+                a.name
+            );
+        }
+    }
     for w in &run.waves {
         let verdict = match &w.status {
             WaveStatus::Cleared => "cleared".to_string(),

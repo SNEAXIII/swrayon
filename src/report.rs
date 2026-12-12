@@ -12,6 +12,7 @@ use crate::derived::Derived;
 use crate::export::{Account, Monster, Rune, Stat};
 use crate::gear::{self, Artifact, DmgMods, Loadout, Relic, RelicBonus};
 use crate::search::{self, BuildCriteria, SearchOutcome};
+use crate::skills::Skills;
 use crate::stats::{self, Sheet, Stats};
 use crate::turns::{self, TurnOrder};
 
@@ -78,6 +79,10 @@ pub struct MonsterReport {
     pub artifacts: Vec<ArtifactReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relic: Option<RelicReport>,
+    /// Skills sous leur niveau max dans l'export, « S3 3/4 » : le simulateur les joue au max.
+    /// Vide tant que `note_skills_not_max` n'a pas lu le cache des skills.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skills_not_max: Vec<String>,
     /// Builds proposés (`proposals` > 1) : le premier est le build affecté.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub proposals: Vec<ProposalReport>,
@@ -677,6 +682,7 @@ pub fn build(
             accuracy,
             artifacts,
             relic,
+            skills_not_max: Vec::new(),
             proposals,
         });
     }
@@ -781,6 +787,16 @@ pub fn build_compared(
         t.before = Some(o.order);
     }
     report
+}
+
+/// Remplit `MonsterReport::skills_not_max` depuis le cache des skills et l'export (le rapport
+/// ne les lit pas lui-même).
+pub fn note_skills_not_max(report: &mut Report, account: &Account, skills: &Skills) {
+    for m in &mut report.monsters {
+        if let Some(unit) = account.monsters.iter().find(|u| u.unit_id == m.unit_id) {
+            m.skills_not_max = skills.not_max(&unit.skills);
+        }
+    }
 }
 
 /// « 12906 → 14142 (+1236) », sur les valeurs arrondies.
@@ -1003,6 +1019,13 @@ pub fn render(report: &Report) -> String {
         }
         if let Some(r) = &m.relic {
             let _ = writeln!(out, "   {}", r.text());
+        }
+        if !m.skills_not_max.is_empty() {
+            let _ = writeln!(
+                out,
+                "   Skills below max level (simulated at max): {}",
+                m.skills_not_max.join(", ")
+            );
         }
         if !m.proposals.is_empty() {
             let _ = writeln!(out, "   Proposals:");

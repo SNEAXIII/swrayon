@@ -92,6 +92,7 @@ fn monster(ui: &mut egui::Ui, app: &App, m: &MonsterReport, runes: &Runes) {
                 ui.add_space(12.0);
                 cards::hexagon(ui, m, runes);
             });
+            cards::gear(ui, m);
         });
 }
 
@@ -106,6 +107,9 @@ fn summary(ui: &mut egui::Ui, app: &App, r: &Report) {
                 order(ui, &t.order, " after");
             }
             None => order(ui, &t.order, ""),
+        }
+        if let Some(kill) = &t.kill {
+            ui.colored_label(RED, format!("Floor not cleared: {kill}"));
         }
     }
     ui.separator();

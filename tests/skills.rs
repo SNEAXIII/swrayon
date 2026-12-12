@@ -225,3 +225,14 @@ fn optimizer_accepts_combat_formula_and_refuses_unknown_vars() {
     let err = swrayon::derived::DamageSkill::new(&s, &m).unwrap_err();
     assert!(err.contains("TARGET_MOOD"), "{err}");
 }
+
+#[test]
+fn not_max_lists_the_skills_below_their_max_level() {
+    let skills = mini();
+    // Luna S3 a 3 montées : niveau max 4.
+    assert_eq!(skills.get(LUNA_S3).unwrap().max_level(), 4);
+    assert_eq!(skills.not_max(&[(LUNA_S3, 3)]), ["S3 3/4"]);
+    assert!(skills.not_max(&[(LUNA_S3, 4)]).is_empty());
+    // Un id inconnu du cache est ignoré.
+    assert!(skills.not_max(&[(1, 1)]).is_empty());
+}

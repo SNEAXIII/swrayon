@@ -26,9 +26,9 @@ use crate::stats::{self, Sheet, Stats};
 ///   (`Fighter::gear`) : ceux de l'export, ou ceux du build du rapport (retrouvés par id dans
 ///   `account`).
 /// - Le buff « Hausse ATK » du TOML (`atk_buff`) n'est pas compté : le moteur le pose en effet.
-/// - Les skills sont ceux de l'export, avec leur **niveau réel** : le cooldown se lit à ce niveau,
-///   alors que les dégâts se calculent au niveau max, comme `DMG` (`Attack::new`). Un id absent
-///   du cache est ignoré.
+/// - Les skills sont ceux de l'export, avec leur niveau réel (`Fighter::skills_not_max` liste ceux
+///   sous le max), mais le moteur les joue tous **au niveau max**, cooldown et dégâts, comme
+///   `DMG` (`Attack::new`). Un id absent du cache est ignoré.
 /// - Avec un rapport, un membre dont le build n'a pas été trouvé (`problem`) est une erreur.
 /// - Le nom d'un combattant est celui écrit dans `entry.members`.
 // ponytail: seul le lead de l'équipe compte pour le CR ; un lead de raid d'une autre équipe
