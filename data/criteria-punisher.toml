@@ -7,11 +7,20 @@ name = "Julie"
 priority = 1
 phenotype = "nuker"
 cap_crit = true
+sets = [["Rage"], ["Fatal"]]
+
+[monster.weights]
+DMG = 3.0
 
 [[monster]]
 name = "Talia"
 priority = 2
 phenotype = "nuker"
+cap_crit = true
+sets = [["Fatal"], ["Rage"]]
+
+[monster.weights]
+DMG = 3.0
 
 [[monster]]
 name = "Shaina"
@@ -19,6 +28,10 @@ priority = 3
 phenotype = "nuker"
 cap_acc = true
 cap_crit = true
+sets = [["Fatal"], ["Rage"]]
+
+[monster.weights]
+DMG = 3.0
 
 [[monster]]
 name = "Sabrina"
@@ -27,6 +40,10 @@ priority = 4
 phenotype = "nuker"
 cap_acc = true
 cap_crit = true
+sets = [["Fatal"], ["Rage"]]
+
+[monster.weights]
+DMG = 3.0
 
 [[monster]]
 name = "Icaru"
@@ -50,3 +67,7 @@ dungeon = "Punisher's Crypt B10"
 lead = "Talia"
 members = ["Julie", "Talia", "Shaina", "Sabrina", "Icaru"]
 speed_tune = ["Julie >= Shaina", "Shaina >= Icaru", "Icaru >= Sabrina", "Sabrina >= Talia"]
+
+[[team.wave]]
+wave = 1
+turns = ["Julie -> Medium Crystal 1", "Talia -> Medium Crystal 1", "Sabrina -> Medium Crystal 1"]
