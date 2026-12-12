@@ -10,12 +10,12 @@ y compris ce qui n'est pas encore codé.
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
-| Artefacts ignorés ([piste](piste-artefacts.md)) | leurs stats ne comptent pas | un monstre qui ne passe ses minimums qu'avec un autre artefact |
+| Artefacts ignorés ([piste](piste-artefacts.md)) | leurs stats ne comptent pas | prochaine étape |
 | Artefacts intangibles ignorés ([fiche](artefacts-reliques.md)) | les 6 intangibles du compte ne sont proposés à personne | après la V1 des artefacts ; règle « un seul par monstre » |
-| Runes < +12 hors pool, subs non projetées | une rune +9 prometteuse est ignorée | si le pool +12 devient trop court |
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
-| Sets d'équipe (Fight, Determination, Enhance, Accuracy, Tolerance) ignorés | leur bonus d'équipe ne compte pas | si un build d'équipe en dépend |
-| Mode priorité : complétion des vitesses d'équipe exhaustive | une vitesse sans issue coûte ~70^4 simulations quand plusieurs membres ne sont pas encore runés | si une grosse équipe ralentit ; élaguer par monotonie ou mémoriser les échecs |
+| Sets d'équipe : seuls ceux imposés par les critères comptent (Fight) | un set d'équipe porté sans être demandé n'apporte rien : négligeable | si un build d'équipe en dépend |
+| Mode priorité : complétion des vitesses d'équipe exhaustive, sur un thread | une vitesse sans issue coûte ~70^4 simulations quand plusieurs membres ne sont pas encore runés. Mesuré le 9/12/2026 sur `criteria-r5.toml` : 15,6 s sur 25 s, 8,1 milliards d'itérations, toutes pour une équipe sans ennemi ni boost, où seuls les speed tunes comptent | maintenant : sans ennemi ni boost, propager les bornes des speed tunes au lieu d'énumérer (prototypé : r5 passe à 7–9 s, sortie identique) ; sinon, propager d'abord puis énumérer dans l'ordre de la chaîne |
+| Recherche : les candidats sous les minimums sont rejetés un par un | sur `criteria-gb12teshar-nb12astar.toml`, 5,4 milliards de rejets par `stats_ok` pour moins d'un million de coupures franches ; tester les minimums avant les bornes ne change rien | si une recherche devient trop longue ; index des candidats par stat contrainte, à garder exact |
 | Mode équilibré : recherche locale | pas d'optimum global | si un groupe reste visiblement mal réparti |
 | Mode priorité : sans solution complète, tout est parcouru avant le repli | la vérification en avance coupe un build dès qu'un suivant n'a plus de build seul, et retient les runes en cause ; mais un conflit à plusieurs (chacun a un build, pas tous ensemble) reste exponentiel. Au repli, le monstre bloqué prend son meilleur build sans regarder les suivants et son équipe n'est plus simulée | si un calcul ne finit pas ; une borne de faisabilité par paire de monstres |
 | `negliger` : le build le plus modeste = poids −1 sur les 8 stats | le moins de rolls, sans savoir quelles runes les autres voudraient ; son score sort négatif au rapport | si un monstre négligé prend une rune utile |
@@ -25,7 +25,6 @@ y compris ce qui n'est pas encore codé.
 | Poids `DMG` converti en poids de fiche selon l'apport d'un roll au build actuel ([fiche](ehp-degats.md)) | linéarisé au build actuel : loin de lui (ATK très différente), le partage ATK/CD n'est plus juste | si les builds DMG choisis déçoivent ; le terme dérivé exact existe encore pour `EHP`, `EHP_D` et le min `DMG` |
 | Tours supposées au max et compétence de guilde à +5 %, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes | si le compte change |
 | Dégâts : ni élément, ni buffs, ni subs d'artefact de dégâts ; 3 % des skills non gérés (PV courants, dés…) | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
-| Pas de build RTA dédié | les équipements RTA sont ignorés | build RTA |
 
 ## Rapport
 
