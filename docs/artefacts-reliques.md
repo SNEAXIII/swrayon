@@ -23,7 +23,7 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | Slots | ★ slot 1 = artefact de l'élément du monstre ; slot 2 = artefact de son archétype SWARFARM, ajouté au cache `bestiary`. Les 6 artefacts à `unit_style` 98 sont écartés tant qu'on ne sait pas ce que c'est |
 | Score | ★ un effet compte s'il se traduit en stat déjà utilisée : main fixe → fiche (minimums de fiche compris) ; CD du skill choisi, dégâts en plus, dégâts infligés à l'élément de la cible → `DMG`. Les autres effets (vol de vie, soin, précision…) ne comptent qu'avec un **poids nommé** dans le TOML, en rolls d'artefact (1 = roll max SWARFARM) |
 | Recherche | ★ les 2 artefacts entrent dans la même recherche que les runes, comme deux slots de plus. Avant la recherche, on ne garde par monstre que les artefacts non dominés sur les effets qui comptent pour lui. Sans SPD ni CR, ils ne touchent pas au speed tune |
-| Coût de retrait | ★ 0 mana pour un artefact, tant que ce n'est pas vérifié en jeu |
+| Coût de retrait | ★ par rang, **vérifié en jeu** le 2026-12-12 : commun 300, magique 2 000, rare 5 000, héros 15 000, légendaire 30 000 mana. Les 830 artefacts du compte sont légendaires : 30 000 chacun hors preset |
 | Presets | ★ une rune ou un artefact ne sert qu'une fois **dans une équipe**, mais plusieurs équipes peuvent le partager ([ADR 0002](adr/0002-runes-exclusives-par-equipe.md)). Option d'équipe `preset = true` par défaut ; `false` pour un contenu sans preset |
 | Hors équipe | ★ les monstres d'aucune équipe gardent la règle actuelle : équipement physique, une rune sur un seul monstre, donneurs et coût de retrait |
 | Équipe en preset | ★ ni donneurs ni coût de retrait : le rapport affiche « preset » au lieu de la provenance |
@@ -147,6 +147,42 @@ buff +x % » les renforce, avec une puissance tronquée : 50 % × 1,11 = 55,5, c
 - **Réductions** : artefact + passifs − marque, additifs entre eux, puis les réductions
   multiplicatives une à une.
 
+## Artefacts : augmentations et réductions (Ellia's Wiki)
+
+Chaque effet selon le terme de la formule qu'il touche. « Max » = 5 rolls max sur le même effet.
+
+| Effet | Roll / max | Calcul | Exemple |
+|---|---|---|---|
+| CD d'un skill (S1–S4, S3/S4), première attaque | 4–6 % / 30 % | additif à la CD | 200 % de CD + 10 % → 210 % |
+| CD cible unique à ton tour (224) | 2–4 % / 20 % | additif à la CD | ne marche pas pour un skill multi-cible qui ne touche qu'un ennemi (Baleygr) |
+| CD selon PV ennemi hauts (222) | 4–6 % / 30 % | additif à la CD | plein effet contre un ennemi à 100 % de PV |
+| CD selon PV ennemi bas (223) | 8–12 % / 60 % | additif à la CD | plein effet contre un ennemi à 0 % de PV |
+| Dégâts infligés à un élément | 3–5 % / 25 % | multiplie les dégâts du skill, **pas** les dégâts en plus | 10 000 → 11 000 |
+| Dégâts en plus, % PV / ATK / DEF / SPD | 0,2–0,3 % / 1,5 % ; 2–4 % / 20 % ; 20–40 % / 200 % | fixes, **par coup**, sur la stat totale ; ni DEF, ni crit, ni élément ; la marque les augmente | 1 000 ATK et 10 % → +100 par coup |
+| Contre-attaque, attaque à plusieurs, bombe | 2–4 % / 20 % | multiplie les dégâts | 10 000 → 11 000 |
+| Dégâts reçus d'un élément | 4–6 % / 30 % | multiplie les dégâts reçus | 10 000 → 9 000 |
+| CD reçus | 2–4 % / 20 % | retranché de la CD de l'attaquant | ennemi à 200 % → 190 % |
+| Effet du buff ATK / DEF / SPD | 3–5 % ; 2–4 % ; 4–6 % / 25 %, 20 %, 30 % | multiplie la valeur du buff, additif avec le passif de Miriam | buff ATK 50 % → 55 % |
+| ATK / DEF / SPD selon les PV perdus (ancien) | 8–12 % / 60 % | % de la stat de base, proportionnel aux PV perdus | 10 % à 50 % de PV → +5 % de la base |
+| Vol de vie | 5–8 % / 40 % | multiplie le vol de vie (Vampire compris) | 50 % → 55 % |
+
+Arrondis : les effets d'artefact sont arrondis à l'entier inférieur, les dégâts en plus aussi,
+stat par stat.
+
+Formule d'Ellia (page « en construction ») :
+`[(1 + élément) × D + dégâts en plus] × (1 + Σ amplis)`, avec `D = Σ stat × multiplicateur × crit ×
+défense × variance` et `crit = 1 + montées + CD artefact − CD reçus + CD`. La marque, Darion et les
+autres amplis s'additionnent entre eux et touchent aussi les dégâts en plus.
+
+Écarts avec swcalc, qu'on garde pour la formule (relevés en jeu à ~0,1 %) :
+
+| Point | swcalc | Ellia |
+|---|---|---|
+| Défense | `1000 / (1142 + 3,572 × DEF)` | `1000 / (1140 + 3,5 × DEF)` |
+| Élément et passifs « dégâts infligés » | un seul terme additif | élément à part ; passifs et marque dans les amplis |
+
+Les deux s'accordent sur : montées additives dans le crit, dégâts en plus hors crit, DEF et élément.
+
 ## Reliques (ajoutées le 2026-04-14)
 
 Une relique a une **main** (ATK, DEF ou PV %, de 3 % à +0 à 20 % à +15) et une **propriété
@@ -181,15 +217,14 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
 |---|---|---|
 | Tranche entière | facultatif : la description de la relique de Teshar affiche-t-elle une valeur active ? Écart sous 0,1 % de dégâts | rien de bloquant |
 | Montées additives dans le crit | facultatif : le wiki Fandom donne déjà `stat × multiplicateur × (100 % + montées + CD)`, comme swcalc (relevé le 2026-12-12) | rien : décidé |
-| Coût de retrait d'un artefact | retirer un artefact, puis annuler : introuvable en ligne | coût de retrait hors preset |
 | `unit_style` 98 | ouvrir un des 6 artefacts (source 50001) : introuvable en ligne | slot d'archétype |
 
 ## Inconnues
 
 - Relique : plafond ; ordre des `type` 3–7, 10, 11, 13, 15 ; nombre max de monstres par relique
   (100 d'après la note officielle d'avril, 150 d'après gacha.gg et SWLens : sans effet ici).
-- Artefacts : courbe des CD selon les PV de l'ennemi (222, 223), supposée linéaire ; dégâts en
-  plus par coup ou par skill ; `unit_style` 98.
+- Artefacts : courbe des CD selon les PV de l'ennemi (222, 223) entre les deux bouts donnés par
+  Ellia, supposée linéaire ; `unit_style` 98.
 
 ## Presets de deck (sortis le 2026-04-30)
 
@@ -235,6 +270,9 @@ dans les presets, coût en mana au chargement.
   payante à la lecture directe).
 - [News Steam de Summoners War](https://steamcommunity.com/app/2426960/allnews/) : presets sans
   mana (résumé de recherche), artefacts et reliques absents de la Dimension Arena (2026-11-04).
+- [Ellia's Wiki, Artifacts](https://elliabot.neocities.org/game_mechanics/artifacts/) et
+  [Damage calculations](https://elliabot.neocities.org/game_mechanics/damage_calculations/) : calcul
+  de chaque effet d'artefact, exemples, arrondis, formule « en construction ». Lu le 2026-12-12.
 - [Inven Global, 2026-04-29](https://www.invenglobal.com/articles/21467/com2us-launches-deck-preset-update-to-celebrate-12th-anniversary-of-summoners-war)
   et [RPG Gamers, 2026-04-30](https://rpggamers.com/news/deck-preset-now-available-in-summoners-war) :
   sortie des presets, même équipement dans plusieurs presets, 3 à 25 slots.
