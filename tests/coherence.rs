@@ -55,6 +55,7 @@ fn judge_at(runes: Vec<Rune>, sell: f64) -> Vec<RuneVerdict> {
         &Account {
             monsters: vec![],
             runes,
+            ..Default::default()
         },
         sell,
         0,
@@ -331,6 +332,7 @@ fn fastest_runes_of_a_slot_are_never_sold() {
     let account = Account {
         monsters: vec![],
         runes: vec![fast, slow],
+        ..Default::default()
     };
     let none = coherence::evaluate(&account, 1.5, 0);
     assert_eq!(none[0].verdict, Verdict::Sell);

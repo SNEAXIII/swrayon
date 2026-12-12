@@ -26,6 +26,7 @@ fn account() -> Account {
             monster(4, 90002),
         ],
         runes: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -152,6 +153,7 @@ fn derived_account() -> Account {
             monster(2, 90004, vec![(18606, 1)]),
         ],
         runes: Vec::new(),
+        ..Default::default()
     }
 }
 

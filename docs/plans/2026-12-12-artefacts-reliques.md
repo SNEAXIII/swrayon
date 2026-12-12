@@ -1,0 +1,353 @@
+# Artefacts, reliques et presets
+
+**Goal:** optimiser les 2 artefacts et la relique de chaque monstre avec ses runes, compter leurs
+effets dans la fiche, `DMG` et le simulateur, faire porter `DMG` sur les cibles des séquences et
+exiger que l'équipe nettoie l'étage, avec des runes partagées entre équipes (presets), selon
+`docs/artefacts-reliques.md`.
+
+## Global Constraints
+
+- Les règles viennent de `docs/artefacts-reliques.md` (tableaux « Décidé »), des ADR 0001 et 0002
+  et du résumé ci-dessous ; en cas de doute, la fiche fait foi ; une règle qui n'y est pas se
+  demande.
+- Décisions de l'interview du 2026-12-12, qui complètent la fiche :
+  - intangibles (`unit_style` 98, et l'intangible d'élément) **ignorés** : lus, jamais proposés ;
+  - formule swcalc partout : défense `1000 / (1142 + 3,572 × DEF)`, montées de skill additives
+    dans le crit (`1 + CD + montées`), DMG% en un seul terme additif (élément + Conquest),
+    dégâts en plus par coup, hors crit, DEF, DMG% et variance ;
+  - crit : dans une équipe de donjon, un coup est critique seulement si CR de fiche + lead +
+    avantage d'élément contre cette cible ≥ 100, ou avec `assume_crit` ; sinon il ne l'est pas.
+    Hors donjon : la moyenne `1 + CR × CD` d'aujourd'hui ;
+  - CD cible unique (224) jamais sur un skill `aoe` ; CD 222 = valeur × PV % de la cible, 223 =
+    valeur × (1 − PV %), linéaires ; CD de première attaque (411) sur le premier coup de chaque
+    skill, simulateur seulement ;
+  - `DMG` d'un monstre qui a des tours dans les `[[team.wave]]` de son équipe = somme de ses
+    tours, chacun contre sa vraie cible (un skill `aoe` contre tous les ennemis de la vague),
+    cibles à PV pleins ; sans tour dans une séquence, `skill` comme aujourd'hui ;
+  - formules sur les PV restants acceptées : optimiseur à PV pleins (lanceur à `low_hp` avec
+    `hp = "low"`), simulateur sur les PV réels, relus **avant chaque coup** ;
+  - contrainte de kill : une équipe dont tous les membres ont un build est simulée au pire
+    scénario ; elle échoue si l'étage n'est pas nettoyé à la fin de la séquence ou si un allié
+    meurt (vague `one_shot = false`) ;
+  - relique : main en % de la base, dans la fiche ; propriété `floor(stat / X) × b` sur la stat
+    de combat sans buffs (fiche + tours + guilde + lead) ; Conquest dans le DMG% ; Resolute dans
+    les réductions des coups ennemis, hors `EHP`.
+- **Chaque raccourci** porte un `// ponytail:` qui nomme sa limite **et** une ligne dans
+  `docs/dette-technique.md` (règle de `CLAUDE.md`), dans le commit de la tâche.
+- Code et messages en anglais ; commentaires en français, comme le reste du dépôt. Aucune
+  nouvelle dépendance. Tests d'intégration dans `tests/`, fixtures faites main dans
+  `tests/fixtures/` ; un test sur le vrai export est `#[ignore]` et ne copie rien de `data/`.
+- Un vieux cache (`data/bestiary.json`, `data/skills.json`) et un vieux TOML se lisent toujours
+  (`serde(default)`) ; un TOML sans `[[team.wave]]` ni artefact donne le même rapport qu'avant,
+  aux nouvelles valeurs de la formule swcalc près.
+- `cargo tr` et `cargo clippy --workspace --all-targets -- -D warnings` passent à chaque tâche.
+- Temps : `cargo opt data/criteria-gb12teshar-nb12astar.toml` prend **27,5 à 28,5 s** avant la
+  tâche 1 (mesuré le 2026-12-12 sur `origin/main` 238f079, 24 threads, binaire release) ; mesuré
+  à nouveau après les tâches 6 et 10. Au-delà de 2× : une ligne de dette, pas de coupe dans
+  l'exactitude.
+- Noms partagés entre tâches :
+  - module `swrayon::gear` (tâche 1, codé) : `Artifact { id, slot, element, archetype,
+    intangible, rank, level, main: Option<(export::Stat, f64)>, effects: Vec<(u16, f64)>, owner:
+    Option<u64> }`, `Relic { id, family, stat: RelicStat, upgrade, main: Option<(export::Stat,
+    f64)>, threshold, bonus, engraved: Vec<u64> }`, `RelicFamily { Conquest, Resolute, Valiant,
+    Timeless, Primal, Restore }`, `RelicStat { Hp, Atk, Def, Spd }`, `gear::relic_kind(type)`,
+    `gear::removal_cost(rank) -> Option<u32>`, `gear::effect_name(id)`, `gear::max_roll(id)`,
+    `gear::element_effect(element, received)` ; `Account::{artifacts, relics, warnings}` ;
+  - à venir dans `gear` : `Loadout<'a> { artifacts: [Option<&'a Artifact>; 2], relic: Option<&'a
+    Relic> }`, `DmgMods`, `gear::effect_id(name)` ;
+  - `Bestiary::archetype(master_id) -> Option<u8>` (1 attaque, 2 défense, 3 PV, 4 support) ;
+  - module `swrayon::damage` : `HitInput`, `Crit { Never, Always, Expected(f64) }`, `hit`,
+    `def_factor` ;
+  - `stats::sheet_with_gear(m, runes, &Loadout) -> Stats` ;
+  - `derived::{DamageUse, Foe}`, `DerivedCriteria::{uses, crit_capped, lead_cr, low_hp}` ;
+  - `search::Build { runes: [RuneId; 6], artifacts: [Option<u64>; 2], relic: Option<u64> }`,
+    `SearchOutcome::Found { build: Build, score }` ;
+  - `config::HpState { Full, Low }`, `MonsterEntry::{hp, proposals, artifact_weights}`,
+    `TeamEntry::{preset, low_hp}`, `Team::{preset, low_hp}`, `ResolvedMonster::team:
+    Option<usize>` ;
+  - `Assignment::{team, artifacts, relic}`, `MonsterReport::{team, artifacts, relic,
+    proposals}`, `report::Origin::Preset` ;
+  - `combat::Fighter::gear`, `PlannedTurn::hp: Option<HpState>`, `combat::fighters` qui prend les
+    builds.
+
+---
+
+### Task 1: Artefacts et reliques de l'export
+
+**Files:** `src/gear.rs` (nouveau), `src/export.rs`, `src/lib.rs`, `tests/fixtures/mini_export.json`, `tests/export.rs`, `tests/gear.rs` (nouveau)
+
+Lire `unit_list[].artifacts`, `artifacts`, `unit_list[].relics` et `relics` (format dans la fiche,
+section « Ce que contient l'export »). Un `Artifact` garde `slot` (`type` : 1 élément, 2
+archétype), `element` (`attribute`, mêmes ids que l'élément d'un monstre), `archetype`
+(`unit_style`), `intangible` (`unit_style` 98 ; l'intangible d'élément n'a pas de code connu : un
+`attribute` hors 1–5 sur un artefact d'élément compte comme intangible, avec un `// ponytail:`),
+`main` (100 PV, 101 ATK, 102 DEF en valeur fixe → `Sheet`), `effects` (`[id, valeur]` de chaque
+sub, valeur déjà montée) et `owner` (`occupied_id`, 0 = libre). Une `Relic` garde sa famille et sa
+stat lue d'après la table `type` → relique de la fiche (type inconnu : relique ignorée et
+avertissement), `upgrade_curr`, `main` (`pri_effect` 100/101/102 = PV/ATK/DEF en %), `threshold`
+et `bonus` (`sec_effect`), et `engraved` (les `unit_id` qui la portent dans `unit_list[].relics`,
+même `rid`). Un export sans ces clés se lit (vides).
+
+`gear.rs` porte aussi les tables : nom court anglais de chaque effet d'après SWEX `mapping.js`
+(« Life Drain », « S3 Recovery », « CD S3 »…, pour `artifact_weights`), roll max SWARFARM de la
+fiche (1 roll = cette valeur), coût de retrait par rang (300, 2 000, 5 000, 15 000, 30 000).
+Attention : les effets 300–304 et 305–309 suivent l'ordre Feu, Eau, Vent, Lumière, Ténèbres,
+différent des ids d'élément de l'export (1 Eau, 2 Feu, 3 Vent, 4 Lumière, 5 Ténèbres).
+
+La fixture gagne 3 artefacts (un d'élément équipé, un d'archétype libre, un intangible) et
+2 reliques (une gravée), valeurs inventées.
+
+**Done when:** les tests lisent la fixture (champs, propriétaire, intangible, relique gravée) et
+un export sans artefacts ; un test `#[ignore]` sur le vrai export compte 830 artefacts dont 6
+intangibles et 10 reliques ; les tables répondent pour 219, 222, 300, 402 et 410.
+
+**Departures:**
+- Noms codés :
+  - `gear::max_roll` ;
+  - `Relic::{stat: RelicStat, upgrade}` ;
+  - `main: Option<(export::Stat, f64)>` (`Hp`/`Atk`/`Def` pour un artefact, `HpPct`/`AtkPct`/`DefPct` pour une relique) ;
+  - `removal_cost -> Option<u32>` ;
+  - en plus : `relic_kind`, `element_effect` (id d'élément de l'export → 300–304 ou 305–309).
+- `Account` dérive `Default` et gagne `warnings` (« relic N ignored: unknown type X »), que `compute` affiche avant ceux de la config.
+- `max_roll` rend `None` pour 203, 207, 211–213, 216, 217, 225 et 404–409. Il donne 14 pour 200–202 et les plages d'Ellia pour 204–206.
+- Fixture : 4 artefacts (dont un effet inconnu 999, un intangible d'élément `attribute` 6, un `unit_style` 98) et 3 reliques (dont une de type inconnu).
+- Tests dans `tests/gear.rs`.
+
+### Task 2: Archétype SWARFARM dans le bestiaire
+
+**Files:** `src/bestiary.rs`, `tests/fixtures/mini_bestiary.json`, `tests/` (test du bestiaire existant ou nouveau)
+
+`Entry` gagne `archetype` (champ `archetype` de `/api/v2/monsters/` : `attack`, `defense`, `hp`,
+`support`, `material`, `none`), en `serde(default)`. `Bestiary::archetype(master_id)` rend 1 à 4
+comme `unit_style`, `None` pour `material`, `none` ou un vieux cache. Rafraîchir
+`data/bestiary.json` avec `cargo bestiary` (hors dépôt : seul le code change).
+
+**Done when:** un test lit une entrée avec et sans `archetype` ; `Bestiary::archetype` rend la
+bonne valeur pour les 4 archétypes et `None` sinon.
+
+### Task 3: Une seule formule des dégâts (swcalc)
+
+**Files:** `src/damage.rs` (nouveau), `src/derived.rs`, `src/combat/damage.rs`, `src/config.rs`, `src/lib.rs`, `tests/derived.rs`, `tests/combat_engine.rs`, `tests/damage.rs` (nouveau)
+
+`damage::hit(&HitInput) -> f64` : `(base × (1 + crit) × (1 + DMG%) × défense × variance +
+dégâts en plus) × (1 − réductions) × (1 + amplis)`, avec `crit` = montées + CD + CD d'artefact si
+le coup crit (`Crit::Always`), 0 sinon (`Never`), la moyenne `cr × (montées + CD …)` plus les
+montées hors crit pour `Expected(cr)` (montées toujours comptées, comme dans la fiche : `1 +
+montées` sans crit). `def_factor` passe à `1142 + 3,572`. `derived.rs` et `combat/damage.rs`
+appellent `hit` ; plus aucune constante de dégâts ailleurs. `EHP` prend aussi `def_factor`, pour
+rester l'inverse d'un coup.
+
+Règle de crit en donjon : `DerivedCriteria` gagne `crit_capped: bool` (vrai pour un membre d'une
+équipe avec donjon) et `lead_cr`. Avec `crit_capped`, un coup est `Always` si `assume_crit` ou si
+CR de fiche + `lead_cr` + avantage d'élément contre la cible ≥ 100, `Never` sinon ; sans,
+`Expected` comme aujourd'hui. `config::apply_team_context` les pose (le lead CR est déjà calculé
+pour `cap_crit`). Le majorant tangent de `search` ne s'applique plus au cas `crit_capped` sans
+`assume_crit` (marche en CR) : borne du coin seule, comme la moyenne aujourd'hui.
+
+Les valeurs attendues des tests existants changent (environ −15 % sur `DMG` d'un nuker à 200 %
+de CD) : les recalculer à la main dans le test, avec la formule en commentaire.
+
+**Done when:** `tests/damage.rs` vérifie un coup critique, un non critique, un coup avec dégâts
+en plus (non multipliés par le crit ni la DEF) et l'élément dans le DMG% ; `DMG` d'un membre de
+donjon sous le cap vaut le coup non critique ; `cargo tr` passe.
+
+### Task 4: Les effets d'un équipement sur un monstre
+
+**Files:** `src/gear.rs`, `src/stats.rs`, `src/derived.rs`, `src/assign.rs` (`equipped_build`), `src/combat/fighters.rs`, `tests/gear.rs`, `tests/stats.rs`
+
+`stats::sheet_with_gear(m, runes, &Loadout)` = `sheet_with_intangible` + main des artefacts
+(valeur fixe) + main de la relique (% de la base). `gear::relic_bonus(relic, combat)` rend la
+propriété unique sur les stats de combat sans buffs : `floor(stat lue / X) × b`, en ATK/DEF/PV %
+de la base (Valiant, Timeless, Primal), en DMG% (Conquest) ou en réduction (Resolute) ; Restore
+ignorée (`// ponytail:`). `gear::DmgMods::of(loadout, monstre)` additionne les effets d'artefacts
+qui touchent les dégâts : CD par slot (400–403, 410 sur S3 et S4), 411, 224, 222, 223, dégâts en
+plus (218–221, en % par stat), dégâts infligés par élément (300–304), et côté défense 214 et
+305–309 pour le simulateur. Un artefact intangible n'entre jamais dans un `Loadout`.
+
+`derived::values` reçoit les `DmgMods` et le bonus de relique (fiche des PV, ATK, DEF de combat
+bonus compris ; DMG% Conquest). `equipped_build` et `combat::fighters` (sans rapport) prennent
+les artefacts et la relique en place du monstre : `swrayon current` montre la fiche équipée.
+
+**Done when:** un test de fixture vérifie la fiche avec deux artefacts et une relique, le
+`floor` du bonus de relique et les `DmgMods` ; un test `#[ignore]` sur le vrai export donne
+**3 854 d'ATK de fiche à Teshar** ; `cargo current data/criteria-gb12teshar-nb12astar.toml`
+tourne.
+
+### Task 5: `DMG` sur les cibles des séquences
+
+**Files:** `src/derived.rs`, `src/config.rs`, `src/skills.rs`, `src/search.rs` (`DerivedTerm::deps` seulement), `tests/config.rs`, `tests/derived.rs`
+
+`DerivedCriteria::skill` devient `uses: Vec<DamageUse>` ; un `DamageUse` = un skill
+(`DamageSkill`), son nombre de lancers, son flag `aoe` et ses cibles (`Foe { hp, def, element,
+spd }`). `DMG` = Σ sur les uses, Σ sur les cibles, d'un `damage::hit` avec les `DmgMods` du
+build : CD du slot, 224 si pas `aoe`, 222/223 à PV pleins, dégâts en plus × coups, élément de la
+cible, crit selon la tâche 3.
+
+`config::resolve` construit les uses d'un membre d'équipe à partir des `[[team.wave]]` de son
+donjon : chaque tour où il joue, avec son slot écrit, ou à défaut la première entrée de sa liste
+de priorités qui a une formule de dégâts (`// ponytail:` : ni cooldown ni condition à
+l'optimisation) ; la cible du tour, ou tous les ennemis de la vague pour un skill `aoe` (PV, DEF,
+élément et SPD de `Floor`). Réutiliser `combat::plan` pour lire les tours plutôt que de
+reparser. Sans tour, `skill` (ou le slot par défaut) contre la cible d'aujourd'hui, comme avant.
+Un `skill` écrit et des tours ensemble : les tours l'emportent, avec un avertissement.
+
+`DamageSkill::new` et `default_damage_slot` acceptent les formules sur les PV restants : PV %
+de la cible = 1, PV % du lanceur = 1, ou `low_hp` / 100 si le `[[monster]]` a `hp = "low"`
+(`MonsterEntry::hp: Option<HpState>`, `HpState { Full, Low }` en `snake_case`). `low_hp` vient de
+l'équipe (`TeamEntry::low_hp`, 30 par défaut). `dmg_weights` linéarise ce nouveau `DMG` comme
+avant, sur la fiche équipée **et** l'équipement en place.
+
+**Done when:** `criteria-gb12teshar.toml` (Teshar `skill = 2` et les 4 vagues) se résout sans
+erreur ; un test de config vérifie les uses de Teshar (cibles de chaque vague, AoE comprise) ;
+un test de `DMG` avec deux cibles d'éléments différents compte l'élément et le cap par cible ;
+`hp = "low"` change la valeur d'une formule sur `ATTACK_CUR_HP_RATE`.
+
+### Task 6: La recherche choisit artefacts et relique
+
+**Files:** `src/search.rs`, `src/config.rs` (`artifact_weights`, critères d'artefact), `src/assign.rs` (adaptation au type `Build`), `src/report.rs` (adaptation minimale), `tests/search.rs`, `tests/assign.rs`
+
+`best_build`, `any_build` et `Builds` prennent en plus les artefacts et les reliques du pool ;
+`SearchOutcome::Found` rend un `Build`. Dans `Problem`, les deux artefacts deviennent les **deux
+premiers niveaux** (slot 1 élément, slot 2 archétype) et la relique le **dernier** (après les 6
+runes) : 9 niveaux, tous les `[_; 6]` / `[_; 7]` passent à 9 / 10. Ne passent que les
+artefacts de l'élément et de l'archétype du monstre (`Bestiary::archetype`), jamais un
+intangible ; un monstre qui n'est pas 6★, ou sans archétype, n'a que le candidat « aucun
+artefact ». Chaque slot d'artefact et la relique ont toujours un candidat « aucun » (poids
+négatifs du mode `neglect`).
+
+Un candidat d'artefact a les `stats` de sa main et une `value` = objectif linéaire de sa main + le
+poids `DMG` linéarisé de ses effets de dégâts (même conversion que `dmg_weights`, sur le build
+actuel) + `artifact_weights` (1 = un roll max, `gear::roll_max`). Il ne compte ni pour les sets
+ni pour les pièces : `set_bound` raisonne sur les slots de **rune** restants (pas `6 − k`). Le
+terme dérivé reçoit les `DmgMods` des artefacts posés ; avant qu'ils le soient, sa borne prend, effet
+par effet, le max des candidats restants. Dominance des artefacts, par slot : au moins autant sur
+la main si une stat de main compte (poids, minimum, stat d'un terme dérivé), sur chaque effet de
+`DmgMods` utile aux uses du monstre, et sur chaque effet à poids nommé ; `value` au moins égale.
+
+La relique : un candidat par relique non dominée (même famille et stat lue, main et bonus au
+moins égaux), avec la main comme `stats` ; `leaf` calcule le bonus exact (`relic_bonus` sur la
+fiche de la feuille) et ses bornes prennent le bonus sur le max atteignable de la stat lue.
+
+`TOML` : `artifact_weights = { "Life Drain" = 1 }` dans le `[[monster]]` (nom inconnu : erreur qui
+liste les noms). L'énumération `Builds` reste exacte : `Hit` porte les 9 positions.
+
+**Done when:** `tests/search.rs` vérifie qu'un artefact débloque un minimum `DMG` impossible
+sans lui ; qu'un monstre 5★ n'a pas d'artefact ; qu'un intangible n'est jamais choisi ; que la
+dominance garde l'optimum (même score qu'une recherche sans dominance sur une fixture) ; que la
+meilleure relique sort ; tous les tests existants passent (builds identiques sans artefact ni
+relique dans la fixture). Le temps de `nb12astar` est mesuré et noté en **Departures**.
+
+### Task 7: Exclusivité des artefacts, rapport et propositions
+
+**Files:** `src/assign.rs`, `src/report.rs`, `src/lib.rs`, `src/main.rs` (`--debug`), `tests/assign.rs`, `tests/report.rs`
+
+Le solveur exclut aussi les artefacts pris (ensemble à part des runes : les ids ne partagent pas
+le même espace) ; la relique n'est jamais prise. `Assignment` gagne `artifacts` et `relic`.
+`equipped_builds` (commande `current`) prend l'équipement en place.
+
+Le rapport (`MonsterReport::{artifacts, relic}`) montre, par artefact : slot, main, effets
+utiles (ceux qui ont compté dans le score), provenance (`Origin` comme les runes) et coût de
+retrait par rang ; donneurs et coût total les comptent. La relique : nom (famille + stat lue),
+niveau, main, bonus actif, « engraved » ou non. Texte et `result.json`.
+
+`proposals = N` dans le `[[monster]]` (défaut 1) : après le solveur, sur le pool qui lui reste,
+les N meilleurs builds dont la paire d'artefacts diffère de toutes les précédentes (proposition
+k = meilleur build qui exclut au moins un artefact de chaque paire déjà sortie : recherches avec
+artefacts bannis, au plus 2^(k−1) par proposition). Le rapport les liste avec `DMG`, `EHP` et
+leurs artefacts ; seule la première est affectée.
+
+**Done when:** deux monstres qui veulent le même artefact ne l'ont pas tous les deux ; le
+rapport de la fixture montre provenance et coût d'un artefact pris à un autre monstre ;
+`proposals = 3` donne 3 paires différentes, la première égale au build affecté.
+
+### Task 8: Presets d'équipe
+
+**Files:** `src/config.rs`, `src/assign.rs`, `src/report.rs`, `src/combat/fighters.rs`, `src/main.rs`, `tests/config.rs`, `tests/assign.rs`, `tests/report.rs`
+
+`TeamEntry::preset` (vrai par défaut, `serde(default = "yes")`) et `Team::preset`. L'erreur
+« already belongs to team » ne vaut plus que pour deux équipes **sans** preset. Une cible devient
+(équipe, monstre) : `config::resolve` produit un `ResolvedMonster` par équipe du monstre
+(`team: Some(index)`), avec le contexte de cette équipe (lead, Fight, cible, caps, uses), et un
+seul sans équipe s'il n'est dans aucune.
+
+`assign::optimize` découpe en couches : une par équipe en preset (ses membres seuls, pool
+complet, exclusivité dans l'équipe), et la couche physique (monstres hors équipe et équipes sans
+preset), qui garde exclusivité, donneurs et coût de retrait. Les couches tournent en parallèle
+(rayon) ; dans une couche, `solve_priority` comme aujourd'hui. Un même monstre a donc un build
+par équipe.
+
+Rapport : `MonsterReport::team` ; une pièce d'une équipe en preset a l'origine `Preset`
+(« preset »), sans coût ni donneur. `combat::fighters` cherche le build par (équipe, `unit_id`).
+`PROGRESS` reste global (`// ponytail:` déjà en dette) : le libellé nomme la couche.
+
+**Done when:** un monstre dans deux équipes en preset a deux builds qui peuvent partager une
+rune ; deux membres d'une même équipe ne la partagent pas ; deux équipes sans preset qui
+partagent un monstre donnent l'erreur ; une équipe en preset n'a ni donneur ni coût.
+
+### Task 9: Le simulateur joue l'équipement et les PV
+
+**Files:** `src/combat/engine.rs`, `src/combat/damage.rs`, `src/combat/fighters.rs`, `src/combat/plan.rs`, `src/combat/render.rs`, `src/config.rs`, `tests/combat_engine.rs`, `tests/combat_plan.rs`, `tests/combat_fighters.rs`
+
+`Fighter::gear` porte les `DmgMods` et le bonus de relique de son build ; `combat::fighters`
+prend les builds (de l'export ou d'un rapport) au lieu de relire les runes. Un skill à plusieurs
+coups est **découpé coup par coup** : chaque coup lit les PV de la cible et du lanceur à ce
+moment, applique 222/223/411 et ses dégâts en plus, et la cible peut mourir entre deux coups (les
+coups suivants sur une cible morte sont perdus, `// ponytail:` si le jeu les reporte). Côté
+ennemi : 214 retire de la CD ennemie, 305–309 et Resolute réduisent les dégâts reçus. Effet du
+buff ATK (204, 226) appliqué au `ATK_UP` du porteur.
+
+Sélecteur de PV : un tour de séquence peut finir par ` low` ou ` full` (`Teshar S2 -> Kuhn low`) ;
+`PlannedTurn::hp`. `low` met le lanceur à `low_hp` % (de l'équipe, 30 par défaut) avant le coup,
+`full` à 100 % ; sans suffixe, les PV simulés. `format_turn` le réécrit. Le rendu texte montre le
+détail par coup.
+
+**Done when:** un test fait mourir une cible au 2e coup d'un skill à 3 coups ; un test vérifie
+qu'un artefact 224 ne joue pas sur un skill `aoe` ; un test `low` change les dégâts d'une formule
+sur `ATTACK_CUR_HP_RATE` ; `cargo combat data/criteria-gb12teshar.toml --team gb12` tourne.
+
+### Task 10: La contrainte de kill dans le solveur
+
+**Files:** `src/assign.rs`, `src/lib.rs`, `src/report.rs`, `tests/assign.rs`
+
+Une équipe dont le donjon a au moins une `[[team.wave]]` avec des tours est **vérifiée** : dès
+que tous ses membres de la couche ont un build, ses vagues sont simulées (`combat::simulate`,
+fighters tirés des builds posés). Un échec rejette le build du dernier membre posé : le solveur
+passe au suivant (énumération `Builds`), puis revient en arrière comme aujourd'hui. Le dernier
+niveau, qui ne fait aujourd'hui qu'un `best_build` par plage de vitesses, énumère quand son
+équipe est vérifiée. Les résultats de simulation se mémorisent par jeu de builds de l'équipe.
+
+Sans aucun jeu qui passe, repli d'aujourd'hui (meilleur build) et le rapport porte l'échec de la
+simulation sur le build retenu : « missing 4 210 damage on Kuhn » (le `Failure::Missing` du
+simulateur). `solve_priority` reçoit ce qu'il faut pour simuler (étages, skills, plans) depuis
+`compute` ; sans skills chargés, pas de vérification et un avertissement. Le mode équilibré ne
+vérifie pas (`// ponytail:` et dette).
+
+**Done when:** sur une fixture où le meilleur build ne tue pas, le solveur prend le suivant qui
+tue ; sans build qui tue, le rapport dit ce qui manque ; le temps de `nb12astar` est mesuré et
+noté en **Departures** (au-delà de 2× le temps de base : ligne de dette).
+
+### Task 11: GUI
+
+**Files:** `gui/src/result/cards.rs`, `gui/src/result/mod.rs`, `gui/src/combat/editor.rs`, `gui/src/combat/timeline.rs`, `gui/src/teams/` (case preset), `gui/src/monsters/` (champs `hp`, `proposals`)
+
+Cartes de résultat : deux lignes d'artefacts (main, effets utiles, provenance ou « preset ») et
+une ligne de relique ; les propositions sous la carte, repliées. Éditeur de combat : une bascule
+PV pleins / bas / simulés sur chaque tour de séquence (écrit le suffixe de la tâche 9). Équipe :
+une case « preset » et le champ `low_hp`. Monstre : `hp` et `proposals`. Un monstre dans deux
+équipes affiche une carte par équipe, titrée du nom de l'équipe.
+
+**Done when:** `cargo gui` s'ouvre sur `criteria-gb12teshar.toml`, les cartes montrent les
+artefacts et la relique, et la bascule PV réécrit le TOML ; `cargo tr` passe.
+
+### Task 12: Docs
+
+**Files:** `README.md`, `CONTEXT.md`, `docs/artefacts-reliques.md`, `docs/simulateur-combat.md`, `docs/piste-simu-optimiseur.md`, `docs/piste-artefacts.md`, `docs/ehp-degats.md`, `docs/dette-technique.md`, `criteria.example.toml`
+
+La fiche passe au statut « codé » avec les choix de l'interview (formule, crit en donjon, `DMG`
+sur les séquences, contrainte de kill, sélecteur de PV, propositions) et les temps mesurés. La
+piste simulateur → optimiseur passe à « faite ». README : syntaxe TOML (`preset`, `low_hp`,
+`hp`, `proposals`, `artifact_weights`, suffixe `low`/`full`). `criteria.example.toml` en montre
+un exemple. Vérifier que chaque `// ponytail:` ajouté par les tâches 1 à 11 a sa ligne de dette.
+
+**Done when:** `grep -rn "ponytail:" src gui/src` ne montre aucun raccourci nouveau sans ligne
+dans `docs/dette-technique.md` ; les liens des fiches touchées marchent.

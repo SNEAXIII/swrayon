@@ -12,6 +12,7 @@ y compris ce qui n'est pas encore codé.
 |---|---|---|
 | Artefacts ignorés ([piste](piste-artefacts.md)) | leurs stats ne comptent pas | prochaine étape |
 | Artefacts intangibles ignorés ([fiche](artefacts-reliques.md)) | les 6 intangibles du compte ne sont proposés à personne | après la V1 des artefacts ; règle « un seul par monstre » |
+| Intangible d'élément détecté par un `attribute` hors 1–5 (code réel inconnu) | un intangible d'élément au code différent serait proposé comme artefact normal | dès qu'un export en contient un |
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
 | Sets d'équipe : seuls ceux imposés par les critères comptent (Fight) | un set d'équipe porté sans être demandé n'apporte rien : négligeable | si un build d'équipe en dépend |
 | Mode priorité : complétion des vitesses d'équipe exhaustive, sur un thread | une vitesse sans issue coûte ~70^4 simulations quand plusieurs membres ne sont pas encore runés. Mesuré le 9/12/2026 sur `criteria-r5.toml` : 15,6 s sur 25 s, 8,1 milliards d'itérations, toutes pour une équipe sans ennemi ni boost, où seuls les speed tunes comptent | maintenant : sans ennemi ni boost, propager les bornes des speed tunes au lieu d'énumérer (prototypé : r5 passe à 7–9 s, sortie identique) ; sinon, propager d'abord puis énumérer dans l'ordre de la chaîne |

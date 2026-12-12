@@ -91,6 +91,7 @@ fn removal_cost_with_donor_and_internal_swap() {
             rune(32, 2, 4, vec![], Some(3)),
             rune(40, 3, 6, vec![], None),
         ],
+        ..Default::default()
     };
     let assignments = [
         found(1, "Alpha", vec![21, 32, 40]),
@@ -157,6 +158,7 @@ fn impossible_line() {
     let account = Account {
         monsters: vec![monster(1, 1)],
         runes: vec![],
+        ..Default::default()
     };
     let mut a = found(1, "Alpha", vec![]);
     a.outcome = SearchOutcome::Impossible {
@@ -179,6 +181,7 @@ fn before_after_comparison() {
             rune(21, 1, 6, vec![], Some(2)),
             rune(40, 1, 6, vec![sub(Stat::Spd, 20.0)], None),
         ],
+        ..Default::default()
     };
     let team = Team {
         name: "e".into(),
@@ -257,6 +260,7 @@ fn derived_lines_before_and_after() {
             rune(11, 1, 6, vec![sub(Stat::Spd, 10.0)], Some(1)),
             rune(40, 1, 6, vec![sub(Stat::HpPct, 16.0)], None),
         ],
+        ..Default::default()
     };
     let mut alpha = found(1, "Alpha", vec![40]);
     alpha.criteria.derived.weights[Derived::Ehp as usize] = 1.0;
@@ -288,6 +292,7 @@ fn capped_accuracy_line() {
         let account = Account {
             monsters: vec![monster(1, 1)],
             runes: vec![rune(40, 1, 6, vec![sub(Stat::Acc, acc)], None)],
+            ..Default::default()
         };
         let mut alpha = found(1, "Alpha", vec![40]);
         alpha.criteria.derived.boss_res = Some(69.0);
@@ -309,6 +314,7 @@ fn no_derived_criteria_leaves_the_report_unchanged() {
     let account = Account {
         monsters: vec![monster(1, 1)],
         runes: vec![rune(40, 1, 6, vec![], None)],
+        ..Default::default()
     };
     let r = report::build(&account, &bestiary(), &[], &[found(1, "Alpha", vec![40])]);
     let text = report::render(&r);

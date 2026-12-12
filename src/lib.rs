@@ -6,6 +6,7 @@ pub mod config;
 pub mod derived;
 pub mod dungeons;
 pub mod export;
+pub mod gear;
 pub mod report;
 pub mod search;
 pub mod skills;
@@ -47,6 +48,7 @@ pub fn compute(
     let criteria_path = criteria_path.as_ref();
     let bestiary_path = bestiary_path.as_ref();
     let account = export::load(export_path)?;
+    let account_warnings = account.warnings.clone();
     let bestiary = Bestiary::load(bestiary_path)?;
     let raw = config::read(criteria_path)?;
     let skills = raw
@@ -84,7 +86,10 @@ pub fn compute(
         report,
         assignments,
         path,
-        warnings: config.warnings,
+        warnings: account_warnings
+            .into_iter()
+            .chain(config.warnings)
+            .collect(),
     })
 }
 

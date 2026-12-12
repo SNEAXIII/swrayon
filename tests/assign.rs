@@ -80,6 +80,7 @@ fn account() -> Account {
             monster(6, 11014, 4, 105.0), // Belladeon
         ],
         runes,
+        ..Default::default()
     }
 }
 
@@ -346,6 +347,7 @@ fn balance_case(mode: &str) -> (Account, Config) {
     let account = Account {
         monsters: vec![monster(1, 14105, 2, 100.0), monster(2, 90001, 2, 115.0)],
         runes,
+        ..Default::default()
     };
     let toml = format!(
         r#"
