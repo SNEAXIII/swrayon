@@ -24,11 +24,15 @@ y compris ce qui n'est pas encore codé.
 | Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
 | Poids `DMG` converti en poids de fiche selon l'apport d'un roll au build actuel ([fiche](ehp-degats.md)) | linéarisé au build actuel : loin de lui (ATK très différente), le partage ATK/CD n'est plus juste | si les builds DMG choisis déçoivent ; le terme dérivé exact existe encore pour `EHP`, `EHP_D` et le min `DMG` |
 | Tours supposées au max et compétence de guilde à +5 %, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes | si le compte change |
-| Dégâts : 3 % des skills non gérés (PV courants, dés…) ; le simulateur ne compte pas encore l'équipement (voir « Simulateur de combat ») | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
+| Dégâts : 3 % des skills non gérés (dés…) ; le simulateur ne compte pas encore l'équipement (voir « Simulateur de combat ») | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
 | L'équipement d'un monstre est celui de l'export (artefacts portés non intangibles, relique gravée), fixe dans la recherche (`gear::equipped`) | la recherche ne propose ni artefact ni relique | tâche 6 (la recherche choisit l'équipement) |
 | Propriété unique de la relique (`floor(stat / X) × b`) hors de la recherche : seule sa main compte dans la borne et le tri | `DMG`/`EHP` d'un build trouvé peuvent différer un peu de l'objectif cherché ; un minimum `DMG` ou `EHP` n'en profite pas | tâche 6 |
 | Valiant, Timeless et Primal comptés en % de la base (ATK, DEF, PV) | hypothèse non vérifiée en jeu ; peut être un % de la stat totale | à vérifier sur un monstre qui en porte une |
 | Dégâts en plus d'artefact (218–221) lus sur les stats de combat avec Hausse ATK, sans buffs de DEF ni de SPD | peut être faux si le jeu lit la stat sans buff | si un écart apparaît entre `DMG` et un coup réel |
+| `DMG` d'un tour sans slot écrit : la première priorité du membre qui a une formule de dégâts, sans cooldown ni condition (`if def_break`) ; sans liste de priorités, pas de dégâts | un skill en cooldown ou une condition fausse en jeu compte quand même ; un tour sans slot ni liste est ignoré | si une séquence dépend d'un cooldown, ou quand le simulateur choisit les skills pour l'optimiseur |
+| `DMG` : une formule refusée dans les tours (`^`, `FIXED`…) est signalée par un avertissement et le tour ne compte pas ; un tour sur un allié ne compte pas | `DMG` sous-estimé pour ce tour | si un skill de soin ou de buff fait des dégâts utiles |
+| Formules sur les PV actuels : cibles à PV pleins, lanceur à PV pleins ou `low_hp` (30 par défaut), jamais entre les deux ; pas de borne tangente avec `ATTACK_CUR_HP` / `ATTACK_LOSS_HP` | un skill « plus fort à bas PV » ou « sur les PV manquants » n'est pas optimisé sur la vraie séquence ; recherche plus lente (borne du coin) | quand le simulateur relit les PV réels (tâche 9) |
+| Borne tangente de `DMG` sur plusieurs tours : la plus petite pente de chaque stat parmi les termes (use, cible) | bornes plus lâches qu'un terme seul, donc plus de nœuds parcourus ; exactitude gardée | si la recherche ralentit sur les équipes à tours |
 
 ## Rapport
 

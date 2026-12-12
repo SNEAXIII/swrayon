@@ -239,6 +239,20 @@ erreur ; un test de config vérifie les uses de Teshar (cibles de chaque vague, 
 un test de `DMG` avec deux cibles d'éléments différents compte l'élément et le cap par cible ;
 `hp = "low"` change la valeur d'une formule sur `ATTACK_CUR_HP_RATE`.
 
+**Departures:**
+- Noms :
+  - `derived::{Foe { hp, def, element, spd }, Foe::unknown, DamageUse { skill, casts, foes }}` ;
+  - `DerivedCriteria::{uses, low_hp, uses_label}` ; `skill` et `target_*` sont retirés ;
+  - `config::{HpState, MonsterEntry::hp, TeamEntry::{low_hp, has_turns}}`. `Team::low_hp` n'existe pas encore : la tâche 9 le pose.
+- Un membre qui a des tours mais aucun qui frappe (boosts, soins) garde `skill` contre le boss.
+- `needs_skills` et `needs_dungeons` sont vrais dès qu'une équipe a des tours, en avance sur la tâche 10.
+- Une erreur de `combat::plan` dans une équipe à tours fait échouer `resolve`.
+- Borne tangente à plusieurs termes : pente minimale par composante. Elle est vérifiée exacte contre une recherche exhaustive (240 cas, revue).
+- `ATTACK_CUR_HP` et `ATTACK_LOSS_HP` ne sont pas log-concaves : seule la borne du coin s'applique.
+- Sur les vraies données :
+  - Teshar : `DMG (S1 ×8)`, avec l'avertissement « skill is ignored » ;
+  - `nb12astar` en 20,5 s.
+
 ### Task 6: La recherche choisit artefacts et relique
 
 **Files:** `src/search.rs`, `src/config.rs` (`artifact_weights`, critères d'artefact), `src/assign.rs` (adaptation au type `Build`), `src/report.rs` (adaptation minimale), `tests/search.rs`, `tests/assign.rs`

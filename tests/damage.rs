@@ -1,5 +1,5 @@
 use swrayon::damage::{Crit, HitInput, def_factor, element_cr, hit};
-use swrayon::derived::{DamageSkill, DerivedCriteria};
+use swrayon::derived::{DamageSkill, DamageUse, DerivedCriteria, Foe};
 use swrayon::export::Monster;
 use swrayon::skills::Skills;
 use swrayon::stats::Sheet;
@@ -102,9 +102,15 @@ fn a_dungeon_member_under_the_cap_deals_the_non_critical_hit() {
     let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
     let m = monster();
     let mut c = DerivedCriteria {
-        skill: Some(DamageSkill::new(skills.get(5515).unwrap(), &m).unwrap()),
+        uses: vec![DamageUse {
+            skill: DamageSkill::new(skills.get(5515).unwrap(), &m).unwrap(),
+            casts: 1,
+            foes: vec![Foe {
+                element: "Water".into(),
+                ..Foe::unknown()
+            }],
+        }],
         crit_capped: true,
-        target_element: Some("Water".into()),
         ..DerivedCriteria::default()
     };
     let mut sheet = m.base;
@@ -115,7 +121,7 @@ fn a_dungeon_member_under_the_cap_deals_the_non_critical_hit() {
     let under = at(&c, &sheet);
     let mut never = c.clone();
     never.crit_capped = false;
-    never.target_element = None;
+    never.uses[0].foes[0].element.clear();
     sheet[Sheet::Cr] = 0.0;
     close(under, at(&never, &sheet));
     // Le lead comble les 15 points restants : critique.

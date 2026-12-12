@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::bestiary::{Bestiary, Lead};
-use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, Derived, DerivedCriteria};
-use crate::dungeons::{Dungeons, Summary};
+use crate::combat::{CombatPlan, Target};
+use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, DamageUse, Derived, DerivedCriteria, Foe};
+use crate::dungeons::{Dungeons, Floor, Summary};
 use crate::export::{Account, Monster, Rune, Stat};
 use crate::gear;
 use crate::search::BuildCriteria;
@@ -40,6 +41,19 @@ pub enum RuneMode {
     #[serde(alias = "negliger", alias = "négliger")]
     Neglect,
 }
+
+/// Les PV du lanceur pour les formules sur ses PV actuels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HpState {
+    /// PV pleins (par défaut).
+    Full,
+    /// À `TeamEntry::low_hp` % de ses PV max.
+    Low,
+}
+
+/// PV du lanceur en % de ses PV max avec `hp = "low"`, sans `low_hp` d'équipe.
+const DEFAULT_LOW_HP: f64 = 30.0;
 
 /// Préréglage des main stats des slots 2, 4 et 6 et du runage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -197,11 +211,15 @@ impl CriteriaFile {
                     || m.min.contains_key("DMG")
                     || m.weights.get("DMG").is_some_and(|&w| w != 0.0)
             })
+            // Les tours des vagues donnent les skills de `DMG`.
+            || self.teams.iter().any(TeamEntry::has_turns)
     }
 
     /// Une équipe nomme son donjon.
     pub fn needs_dungeons(&self) -> bool {
-        self.teams.iter().any(|t| t.dungeon.is_some())
+        self.teams
+            .iter()
+            .any(|t| t.dungeon.is_some() || t.has_turns())
     }
 
     /// Retire le `[[monster]]` n° i. Si plus aucun ne porte son nom, il sort aussi des équipes
@@ -219,6 +237,11 @@ impl CriteriaFile {
 }
 
 impl TeamEntry {
+    /// Une `[[team.wave]]` écrit des tours.
+    pub fn has_turns(&self) -> bool {
+        self.wave.iter().any(|w| !w.turns.is_empty())
+    }
+
     /// Retire `name` des membres, et le lead, les speed tunes et les boosts qui le citent.
     pub fn remove_member(&mut self, name: &str) {
         let is = |s: &str| s.trim().eq_ignore_ascii_case(name.trim());
@@ -267,6 +290,9 @@ pub struct MonsterEntry {
     /// Slot du skill de `DMG` ; absent : le plus haut qui a une formule de dégâts gérée.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skill: Option<u8>,
+    /// PV du lanceur pour `DMG` : `"low"` le met à `low_hp` % (formules sur ses PV actuels).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hp: Option<HpState>,
     /// ACC min = RES max des ennemis du donjon de l'équipe − 15, poids ACC à 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cap_acc: bool,
@@ -344,6 +370,9 @@ pub struct TeamEntry {
     /// Listes de priorités du simulateur, par membre : `["S3 if !def_break", "S2", "S1"]`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub script: BTreeMap<String, Vec<String>>,
+    /// PV en % de ses PV max d'un membre avec `hp = "low"` ; absent : 30.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub low_hp: Option<f64>,
     /// Séquences de tours par vague (`[[team.wave]]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wave: Vec<WaveEntry>,
@@ -427,21 +456,44 @@ pub fn resolve(
         let found = candidates(name, account, bestiary)?;
         excluded.extend(found.iter().map(|m| m.unit_id));
     }
-    let (mut targets, skill_slots) = resolve_monsters(raw, account, bestiary, skills, &excluded)?;
+    let (mut targets, picked) = resolve_monsters(raw, account, bestiary, skills, &excluded)?;
     let mut fixed = monster_fixed_speeds(raw)?;
     let resolved = resolve_teams(raw, bestiary, dungeons, &mut targets, &mut fixed)?;
 
     let mut warnings = Vec::new();
+    // Le plan de chaque équipe qui écrit des tours : ils donnent les uses de `DMG`.
+    let mut plans = Vec::with_capacity(raw.teams.len());
+    for t in &raw.teams {
+        let floor = t
+            .dungeon
+            .as_deref()
+            .and_then(|n| dungeons.and_then(|d| d.floor(n)));
+        plans.push(match floor {
+            Some(f) if t.has_turns() => Some((crate::combat::plan(t, Some(f), &t.members)?, f)),
+            _ => None,
+        });
+    }
     for (i, (t, r)) in targets.iter_mut().zip(&raw.monsters).enumerate() {
-        let team = resolved.team_of[i].map(|ti| (&raw.teams[ti], resolved.summaries[ti].as_ref()));
-        apply_team_context(
-            t,
-            r,
-            team,
-            resolved.lead_cr[i],
-            skill_slots[i],
-            &mut warnings,
-        );
+        let ti = resolved.team_of[i];
+        let team = ti.map(|ti| (&raw.teams[ti], resolved.summaries[ti].as_ref()));
+        let turns = ti.and_then(|ti| {
+            let (plan, floor) = plans[ti].as_ref()?;
+            let member = raw.teams[ti]
+                .members
+                .iter()
+                .position(|n| n.trim().eq_ignore_ascii_case(r.name.trim()))?;
+            Some(Turns {
+                plan,
+                floor,
+                member,
+            })
+        });
+        let damage = DamageCtx {
+            picked: picked[i].as_ref(),
+            skills,
+            turns,
+        };
+        apply_team_context(t, r, team, resolved.lead_cr[i], damage, &mut warnings);
     }
     for (i, speed) in fixed {
         tighten_min(&mut targets[i].criteria, speed);
@@ -471,17 +523,20 @@ pub fn resolve(
     })
 }
 
+/// Le slot et le skill de `DMG` d'un monstre, s'il en a besoin.
+type PickedSkill = Option<(u8, DamageSkill)>;
+
 /// Chaque `[[monster]]` retrouvé dans le compte, avec ses critères propres (sans équipe), et le
-/// slot du skill de son `DMG`, pour les avertissements.
+/// skill de son `DMG` (slot compris), dont `apply_team_context` fait les uses.
 fn resolve_monsters(
     raw: &CriteriaFile,
     account: &Account,
     bestiary: &Bestiary,
     skills: Option<&Skills>,
     excluded: &[u64],
-) -> Result<(Vec<ResolvedMonster>, Vec<Option<u8>>), String> {
+) -> Result<(Vec<ResolvedMonster>, Vec<PickedSkill>), String> {
     let mut targets = Vec::with_capacity(raw.monsters.len());
-    let mut skill_slots = Vec::with_capacity(raw.monsters.len());
+    let mut picked = Vec::with_capacity(raw.monsters.len());
     for r in &raw.monsters {
         let monster = find_monster(&r.name, r.unit_id, account, bestiary)?.clone();
         if excluded.contains(&monster.unit_id) {
@@ -516,9 +571,8 @@ fn resolve_monsters(
             }
         }
         let d = &mut criteria.derived;
-        let skill = damage_skill(r, &monster, d, skills).map_err(ctx)?;
-        d.skill = skill.as_ref().map(|(_, s)| s.clone());
-        skill_slots.push(skill.map(|(slot, _)| slot));
+        picked.push(damage_skill(r, &monster, d, skills).map_err(ctx)?);
+        d.low_hp = (r.hp == Some(HpState::Low)).then_some(DEFAULT_LOW_HP);
         d.combat_pct = [
             TOWER_PCT + GUILD_PCT,
             TOWER_PCT + ELEMENT_ATK_PCT + GUILD_PCT,
@@ -541,7 +595,7 @@ fn resolve_monsters(
             },
         });
     }
-    Ok((targets, skill_slots))
+    Ok((targets, picked))
 }
 
 /// Les vitesses fixes des `[[monster]]` (« Pyro >= 170 ») : (index dans `raw.monsters`, vitesse
@@ -807,7 +861,7 @@ fn apply_team_context(
     r: &MonsterEntry,
     team: Option<(&TeamEntry, Option<&Summary>)>,
     lead_cr: f64,
-    skill_slot: Option<u8>,
+    damage: DamageCtx,
     warnings: &mut Vec<String>,
 ) {
     let c = &mut t.criteria;
@@ -830,34 +884,55 @@ fn apply_team_context(
         tighten_max(c, f64::from(b.spd) - 1.0);
     }
     let d = &mut c.derived;
-    if let Some(b) = boss {
-        (d.target_hp, d.target_def, d.target_spd) =
-            (f64::from(b.hp), f64::from(b.def), f64::from(b.spd));
+    if let (Some(low), Some((e, _))) = (d.low_hp, team) {
+        d.low_hp = Some(e.low_hp.map_or(low, |p| p.clamp(0.0, 100.0)));
     }
-    if let Some(target) = target {
-        d.target_hp = target.hp;
-        d.target_def = target.def.unwrap_or(DEFAULT_TARGET_DEF);
+    if let Some((_, skill)) = damage.picked {
+        // Sans tour de dégâts : le skill contre le boss, ou la cible écrite (neutre).
+        let mut foe = Foe::unknown();
+        if let Some(b) = boss {
+            foe = Foe {
+                hp: f64::from(b.hp),
+                def: f64::from(b.def),
+                element: b.element.clone(),
+                spd: f64::from(b.spd),
+            };
+        }
+        if let Some(target) = target {
+            (foe.hp, foe.def) = (target.hp, target.def.unwrap_or(DEFAULT_TARGET_DEF));
+            foe.element.clear();
+        }
+        let from_turns = damage.uses(&t.monster, warnings);
+        d.uses = if from_turns.is_empty() {
+            vec![DamageUse {
+                skill: skill.clone(),
+                casts: 1,
+                foes: vec![foe],
+            }]
+        } else {
+            if r.skill.is_some() {
+                warnings.push(format!(
+                    "{}: skill is ignored, the turns of the waves decide its DMG",
+                    r.name
+                ));
+            }
+            from_turns
+        };
     }
     // Un boss sans PV connus (Rift Raid R5) compte comme pas de boss.
     if boss.is_none_or(|b| b.hp == 0)
         && target.is_none()
-        && let (Some(slot), Some(s)) = (skill_slot, &d.skill)
-        && s.formula.vars().contains(&Var::TargetHp)
+        && let [u] = &d.uses[..]
+        && u.skill.formula.vars().contains(&Var::TargetHp)
     {
         warnings.push(format!(
-            "{}: skill {slot} hits the target's max HP, unknown without a dungeon or a team \
+            "{}: skill {} hits the target's max HP, unknown without a dungeon or a team \
              target: it counts as 0 in DMG",
-            r.name
+            r.name, u.skill.slot
         ));
     }
     d.crit_capped = summary.is_some();
     d.lead_cr = lead_cr;
-    // Une cible écrite par l'équipe (PV, DEF) n'a pas d'élément : neutre.
-    d.target_element = if target.is_some() {
-        None
-    } else {
-        boss.map(|b| b.element.clone())
-    };
     match summary {
         None => {
             // Sans donjon (raid, arène…) : crit contre une cible neutre, lead CR seul.
@@ -893,6 +968,108 @@ fn apply_team_context(
                 cap_stat(c, Sheet::Cr, (100.0 - bonus).max(0.0));
             }
         }
+    }
+}
+
+/// Les tours d'un membre dans le plan de son équipe.
+#[derive(Clone, Copy)]
+struct Turns<'a> {
+    plan: &'a CombatPlan,
+    floor: &'a Floor,
+    /// Indice du membre dans l'équipe.
+    member: usize,
+}
+
+/// Ce qui fait les uses de `DMG` d'un monstre, hors cible par défaut.
+struct DamageCtx<'a> {
+    /// Son skill de `DMG` : il en a un si un critère ou `skill` le demande.
+    picked: Option<&'a (u8, DamageSkill)>,
+    skills: Option<&'a Skills>,
+    turns: Option<Turns<'a>>,
+}
+
+impl DamageCtx<'_> {
+    /// Les uses des tours du membre ; vide sans tour de dégâts. Un skill qui ne fait pas de
+    /// dégâts (soin, buff) ne compte pas ; une formule refusée est signalée.
+    fn uses(&self, m: &Monster, warnings: &mut Vec<String>) -> Vec<DamageUse> {
+        let (Some(turns), Some(skills)) = (self.turns, self.skills) else {
+            return Vec::new();
+        };
+        let own: Vec<_> = m
+            .skills
+            .iter()
+            .filter_map(|&(id, _)| skills.get(id))
+            .filter(|s| !s.passive)
+            .collect();
+        let skill_of = |slot: u8| own.iter().find(|s| u8::try_from(s.slot) == Ok(slot));
+        let has_damage = |slot: u8| skill_of(slot).is_some_and(|s| s.formula().is_ok());
+        let mut uses: Vec<(u8, DamageUse)> = Vec::new();
+        for wave in &turns.plan.waves {
+            let Some(sequence) = &wave.sequence else {
+                continue;
+            };
+            let enemies = &turns.floor.waves[wave.wave - 1];
+            for turn in sequence.iter().filter(|t| t.actor == turns.member) {
+                // ponytail: sans slot écrit, la première priorité qui a une formule de dégâts,
+                // sans cooldown ni condition (`if def_break`) ; pas de liste : pas de dégâts.
+                let slot = turn.slot.or_else(|| {
+                    turns.plan.priorities[turns.member]
+                        .iter()
+                        .map(|p| p.slot)
+                        .find(|&s| has_damage(s))
+                });
+                let Some(skill) = slot.and_then(skill_of) else {
+                    continue;
+                };
+                let slot = slot.unwrap_or(0);
+                let skill = match DamageSkill::new(skill, m) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        // ponytail: un skill sans formule (soin, buff) n'inflige rien, sans bruit ;
+                        // une formule refusée est signalée et son tour ne compte pas.
+                        if skill.formula().is_ok() {
+                            let w = format!(
+                                "{}: skill {slot} ({}) rejected in the turns: {e}",
+                                turns.floor.name, skill.name
+                            );
+                            if !warnings.contains(&w) {
+                                warnings.push(w);
+                            }
+                        }
+                        continue;
+                    }
+                };
+                let foes: Vec<Foe> = match turn.target {
+                    // ponytail: un tour sur un allié (soin, buff) ne compte aucun dégât.
+                    Target::Ally(_) => continue,
+                    Target::Enemy(i) if !skill.aoe => {
+                        enemies.get(i).map(foe_of).into_iter().collect()
+                    }
+                    Target::Enemy(_) => enemies.iter().map(foe_of).collect(),
+                };
+                match uses.iter_mut().find(|(s, u)| *s == slot && u.foes == foes) {
+                    Some((_, u)) => u.casts += 1,
+                    None => uses.push((
+                        slot,
+                        DamageUse {
+                            skill,
+                            casts: 1,
+                            foes,
+                        },
+                    )),
+                }
+            }
+        }
+        uses.into_iter().map(|(_, u)| u).collect()
+    }
+}
+
+fn foe_of(e: &crate::dungeons::Enemy) -> Foe {
+    Foe {
+        hp: f64::from(e.hp),
+        def: f64::from(e.def),
+        element: e.element.clone(),
+        spd: f64::from(e.spd),
     }
 }
 
@@ -975,7 +1152,7 @@ pub fn default_damage_slot(m: &Monster, skills: &Skills) -> Option<u8> {
     m.skills
         .iter()
         .filter_map(|&(id, _)| skills.get(id))
-        .filter(|s| !s.passive && s.formula().is_ok_and(|f| !f.uses_combat_vars()))
+        .filter(|s| !s.passive && s.formula().is_ok())
         .filter_map(|s| u8::try_from(s.slot).ok())
         .max()
 }

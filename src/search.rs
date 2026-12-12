@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
-use crate::derived::{Derived, DerivedCriteria};
+use crate::derived::{DamageUse, Derived, DerivedCriteria};
 use crate::export::{Monster, Rune, Stat};
 use crate::skills::Var;
 use crate::stats::{self, INTANGIBLE, Sheet, Stats};
@@ -580,7 +580,7 @@ impl DerivedTerm {
         // dans la recherche, qui ne voit que sa main (dans la fiche) ; `objective` et le rapport la
         // comptent. La tâche 6 la gère.
         d.gear.relic = None;
-        let live = |i: usize| i != Derived::Dmg as usize || d.skill.is_some();
+        let live = |i: usize| i != Derived::Dmg as usize || !d.uses.is_empty();
         Some(DerivedTerm {
             m: m.clone(),
             c: d.clone(),
@@ -597,9 +597,27 @@ impl DerivedTerm {
 
     /// Les valeurs avec une vitesse continue `SPD + 1` (≥ `ceil(SPD)`) : un majorant, affine en
     /// SPD, que la tangente peut borner.
-    fn values_relaxed(&self, offsets: &Stats) -> [f64; 3] {
+    fn values_relaxed(&self, c: &DerivedCriteria, offsets: &Stats) -> [f64; 3] {
         let sheet: Stats = std::array::from_fn(|i| self.shift[i] + offsets[i]);
-        self.c.values(&self.m, &sheet, sheet[Sheet::Spd] + 1.0)
+        c.values(&self.m, &sheet, sheet[Sheet::Spd] + 1.0)
+    }
+
+    /// Les critères restreints à un seul (use, cible), pour sa pente : `DMG` est une somme de
+    /// ces termes, chacun log-concave.
+    fn single_terms(&self) -> Vec<DerivedCriteria> {
+        let mut out = Vec::new();
+        for u in &self.c.uses {
+            for foe in &u.foes {
+                let mut c = self.c.clone();
+                c.uses = vec![DamageUse {
+                    skill: u.skill.clone(),
+                    casts: u.casts,
+                    foes: vec![foe.clone()],
+                }];
+                out.push(c);
+            }
+        }
+        out
     }
 
     /// Pose les majorants tangents, une fois les candidats (`slots`, dans l'ordre d'exploration)
@@ -607,35 +625,51 @@ impl DerivedTerm {
     fn with_tangents(mut self, slots: &[Vec<Cand>], suf_max: &[Stats; 7], set0: &Stats) -> Self {
         self.tangents = [None, None, None];
         let x0: Stats = std::array::from_fn(|j| suf_max[0][j] + set0[j]);
-        let v0 = self.values_relaxed(&x0);
+        let v0 = self.values_relaxed(&self.c, &x0);
+        // Chaque terme (use, cible) de `DMG` est log-concave : `terms` en donne les critères.
+        let terms = self.single_terms();
         for d in Derived::ALL {
             let i = d as usize;
-            let concave = match (d, &self.c.skill) {
+            let concave = match d {
                 // La moyenne (1 + CR × CD) et le palier du cap de CR ne sont pas log-concaves :
                 // borne du coin seule ; avec assume_crit le coup est toujours critique.
                 // Les dégâts en plus (somme de termes) ne sont pas non plus log-concaves.
-                (Derived::Dmg, Some(s)) => {
-                    self.c.assume_crit
-                        && s.formula.is_log_concave()
+                Derived::Dmg => {
+                    !self.c.uses.is_empty()
+                        && self.c.assume_crit
+                        && self.c.uses.iter().all(|u| u.skill.formula.is_log_concave())
                         && self.c.gear.mods.additional.iter().all(|&a| a == 0.0)
                 }
-                (Derived::Dmg, None) => false,
                 _ => true,
             };
             if !concave || v0[i] <= 0.0 {
                 continue;
             }
             let log_v0 = v0[i].ln();
-            let a: Stats = std::array::from_fn(|j| {
+            // ponytail: la pente de ln(Σ termes) est majorée terme à terme : sur x ≤ x0, le plus petit
+            // a_j de tous les termes borne chaque exponentielle, donc leur somme.
+            let slope = |c: &DerivedCriteria, j: usize| {
                 let mut x = x0;
                 x[j] += 1.0;
-                let v = self.values_relaxed(&x)[i];
-                if v > 0.0 {
-                    (v.ln() - log_v0).max(0.0)
+                let base = self.values_relaxed(c, &x0)[i];
+                let v = self.values_relaxed(c, &x)[i];
+                if base > 0.0 && v > 0.0 {
+                    (v.ln() - base.ln()).max(0.0)
                 } else {
                     0.0
                 }
-            });
+            };
+            let a: Stats = if d == Derived::Dmg {
+                std::array::from_fn(|j| {
+                    terms
+                        .iter()
+                        .filter(|c| self.values_relaxed(c, &x0)[i] > 0.0)
+                        .map(|c| slope(c, j))
+                        .fold(f64::INFINITY, f64::min)
+                })
+            } else {
+                std::array::from_fn(|j| slope(&self.c, j))
+            };
             let dot = |s: &Stats| (0..8).map(|j| a[j] * s[j]).sum::<f64>();
             let mut suf = [0.0; 7];
             for k in (0..slots.len().min(6)).rev() {
@@ -701,15 +735,16 @@ impl DerivedTerm {
                 None => self.c.weights[i],
             };
             let min = self.lo.iter().any(|b| b.0 == i);
-            let used: Vec<Sheet> = match (d, &self.c.skill) {
-                (Derived::Dmg, None) => continue,
-                (Derived::Dmg, Some(s)) => s
-                    .formula
-                    .vars()
-                    .into_iter()
+            let used: Vec<Sheet> = match d {
+                Derived::Dmg if self.c.uses.is_empty() => continue,
+                Derived::Dmg => self
+                    .c
+                    .uses
+                    .iter()
+                    .flat_map(|u| u.skill.formula.vars())
                     .filter_map(|v| match v {
                         Var::Atk => Some(Sheet::Atk),
-                        Var::Hp => Some(Sheet::Hp),
+                        Var::Hp | Var::AttackCurHp | Var::AttackLossHp => Some(Sheet::Hp),
                         Var::Def => Some(Sheet::Def),
                         Var::Spd => Some(Sheet::Spd),
                         _ => None,

@@ -57,10 +57,8 @@ impl DamageSkill {
             .iter()
             .find(|(id, _)| *id == skill.com2us_id)
             .map_or(1, |&(_, level)| level);
+        // Les formules sur les PV actuels sont acceptées : `values` les lit à PV pleins.
         let formula = skill.formula()?;
-        if formula.uses_combat_vars() {
-            return Err("unsupported formula: current HP variable (combat only)".into());
-        }
         Ok(DamageSkill {
             name: format!(
                 "S{} {} lv {level}/{}",
@@ -75,6 +73,36 @@ impl DamageSkill {
             aoe: skill.aoe,
         })
     }
+}
+
+/// Une cible d'un skill : un ennemi de l'étage, ou la cible écrite de l'équipe.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Foe {
+    pub hp: f64,
+    pub def: f64,
+    /// Nom SWARFARM (« Fire »…) ; vide : neutre.
+    pub element: String,
+    pub spd: f64,
+}
+
+impl Foe {
+    /// La cible quand rien ne la donne : DEF de SWOP, PV inconnus (0), neutre.
+    pub fn unknown() -> Self {
+        Foe {
+            hp: 0.0,
+            def: DEFAULT_TARGET_DEF,
+            element: String::new(),
+            spd: 0.0,
+        }
+    }
+}
+
+/// Un skill lancé `casts` fois contre les mêmes cibles (toutes si `skill.aoe`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DamageUse {
+    pub skill: DamageSkill,
+    pub casts: u32,
+    pub foes: Vec<Foe>,
 }
 
 /// Critères d'un monstre sur ses stats dérivées.
@@ -93,18 +121,18 @@ pub struct DerivedCriteria {
     /// `DMG` toujours en coup critique (`Crit::Always`).
     pub assume_crit: bool,
     /// Membre d'une équipe de donjon : un coup est critique seulement si CR de fiche + `lead_cr`
-    /// et avantage d'élément contre `target_element` ≥ 100 (ou `assume_crit`), sinon non
+    /// et avantage d'élément contre la cible ≥ 100 (ou `assume_crit`), sinon non
     /// critique. Hors équipe de donjon : la moyenne `1 + CR × CD`, CR plafonné à 100 %.
     pub crit_capped: bool,
     /// CR reçu du lead, en points.
     pub lead_cr: f64,
-    /// Élément (nom SWARFARM) de la cible, le boss du donjon ; `None` : neutre.
-    pub target_element: Option<String>,
-    /// `None` : `DMG` vaut 0, son minimum et son poids sont ignorés.
-    pub skill: Option<DamageSkill>,
-    pub target_hp: f64,
-    pub target_def: f64,
-    pub target_spd: f64,
+    /// Les skills de `DMG` et leurs cibles : ceux des tours du monstre dans les `[[team.wave]]`,
+    /// sinon son `skill` contre le boss, la `target` de l'équipe ou une cible inconnue. Vide :
+    /// `DMG` vaut 0, son minimum et son poids sont ignorés.
+    pub uses: Vec<DamageUse>,
+    /// PV du lanceur en % de ses PV max (`hp = "low"`) ; `None` : PV pleins. Lu par les formules
+    /// sur ses PV actuels.
+    pub low_hp: Option<f64>,
     /// Valeurs sans runes (base et artefacts), pour la conversion en rolls : voir `set_without`.
     pub without: [f64; 3],
     /// RES max des ennemis du donjon avec `cap_acc` : le rapport affiche l'ACC capée. Hors
@@ -137,11 +165,8 @@ impl Default for DerivedCriteria {
             assume_crit: false,
             crit_capped: false,
             lead_cr: 0.0,
-            target_element: None,
-            skill: None,
-            target_hp: 0.0,
-            target_def: DEFAULT_TARGET_DEF,
-            target_spd: 0.0,
+            uses: Vec::new(),
+            low_hp: None,
             without: [0.0; 3],
             boss_res: None,
             gear: GearEffects::default(),
@@ -163,22 +188,44 @@ impl DerivedCriteria {
     /// `d` a un minimum ou un poids (`DMG` seulement avec un skill).
     pub fn used(&self, d: Derived) -> bool {
         let i = d as usize;
-        (d != Derived::Dmg || self.skill.is_some())
+        (d != Derived::Dmg || !self.uses.is_empty())
             && (self.min[i].is_some() || self.weights[i] != 0.0)
     }
 
-    /// Le crit d'un coup de `m` à `sheet_cr` de CR de fiche.
-    fn crit(&self, m: &Monster, sheet_cr: f64) -> Crit {
+    /// « S3 Dark Force lv 3/4 » pour un seul lancer, « S1 ×3, S3 ×1 » sinon (lancers par slot) ;
+    /// `None` sans skill.
+    pub fn uses_label(&self) -> Option<String> {
+        if let [u] = &self.uses[..]
+            && u.casts == 1
+        {
+            return Some(u.skill.name.clone());
+        }
+        let mut slots: Vec<(u8, u32)> = Vec::new();
+        for u in &self.uses {
+            match slots.iter_mut().find(|(s, _)| *s == u.skill.slot) {
+                Some((_, casts)) => *casts += u.casts,
+                None => slots.push((u.skill.slot, u.casts)),
+            }
+        }
+        (!slots.is_empty()).then(|| {
+            slots
+                .iter()
+                .map(|(s, n)| format!("S{s} ×{n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+    }
+
+    /// Le crit d'un coup de `attacker` (nom SWARFARM de son élément) à `sheet_cr` de CR de fiche,
+    /// contre une cible d'élément `foe`.
+    fn crit(&self, attacker: &str, sheet_cr: f64, foe: &str) -> Crit {
         if self.assume_crit {
             return Crit::Always;
         }
         if !self.crit_capped {
             return Crit::Expected((sheet_cr / 100.0).clamp(0.0, 1.0));
         }
-        let element = self
-            .target_element
-            .as_deref()
-            .map_or(0.0, |t| damage::element_cr(element_name(m.element), t));
+        let element = damage::element_cr(attacker, foe);
         if sheet_cr + self.lead_cr + element >= 100.0 {
             Crit::Always
         } else {
@@ -214,6 +261,69 @@ impl DerivedCriteria {
         }
     }
 
+    /// `DMG` : Σ des uses, de leurs lancers, de `damage::hit` sur chaque cible. `stats` : PV, ATK
+    /// (Hausse ATK comprise) et DEF de combat. Cibles à PV pleins (222 compte en entier, 223 pas
+    /// du tout) ; lanceur à `low_hp` s'il y en a un.
+    fn damage(
+        &self,
+        m: &Monster,
+        sheet: &Stats,
+        (hp, atk, def): (f64, f64, f64),
+        speed: f64,
+        relic_dmg_pct: f64,
+    ) -> f64 {
+        // ponytail: cibles à PV pleins, lanceur à PV pleins ou `low_hp`, jamais entre les deux.
+        let mods = &self.gear.mods;
+        let attacker = element_name(m.element);
+        let rate = self.low_hp.map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0));
+        // ponytail: ATK lue après Hausse ATK (×1,5), hypothèse non vérifiée.
+        let additional = mods.additional_per_hit(hp, atk, def, speed);
+        let mut vars = Vars {
+            atk,
+            hp,
+            def,
+            spd: speed,
+            level: f64::from(m.level),
+            target_cur_hp_rate: 1.0,
+            attack_cur_hp_rate: rate,
+            attack_cur_hp: hp * rate,
+            attack_loss_hp: hp * (1.0 - rate),
+            ..Vars::default()
+        };
+        let base_cd = sheet[Sheet::Cd] + self.cd_points + mods.high_hp_cd;
+        let mut total = 0.0;
+        for u in &self.uses {
+            let s = &u.skill;
+            let mut cd = base_cd;
+            if let Some(i) = usize::from(s.slot).checked_sub(1).filter(|&i| i < 4) {
+                cd += mods.skill_cd[i];
+            }
+            if !s.aoe {
+                cd += mods.single_cd;
+            }
+            let mut per_cast = 0.0;
+            for foe in &u.foes {
+                vars.target_hp = foe.hp;
+                vars.target_cur_hp = foe.hp;
+                vars.target_def = foe.def;
+                vars.target_spd = foe.spd;
+                per_cast += damage::hit(&HitInput {
+                    formula: s.formula.eval(&vars),
+                    skillups: s.bonus,
+                    hits: s.hits,
+                    crit: self.crit(attacker, sheet[Sheet::Cr], &foe.element),
+                    crit_dmg: cd / 100.0,
+                    dmg_pct: (mods.dmg_vs(Some(&foe.element)) + relic_dmg_pct) / 100.0,
+                    target_def: foe.def,
+                    variance: 1.0,
+                    additional,
+                });
+            }
+            total += f64::from(u.casts) * per_cast;
+        }
+        total
+    }
+
     /// `[DMG, EHP, EHP_D]` pour une fiche (mains d'équipement comprises) et une vitesse de combat.
     pub fn values(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> [f64; 3] {
         let CombatStats {
@@ -223,40 +333,7 @@ impl DerivedCriteria {
             relic,
         } = self.combat_stats(m, sheet, combat_speed);
         let atk = atk * if self.atk_buff { 1.5 } else { 1.0 };
-        let mods = &self.gear.mods;
-        let dmg = self.skill.as_ref().map_or(0.0, |s| {
-            let vars = Vars {
-                atk,
-                hp,
-                def,
-                spd: combat_speed,
-                level: f64::from(m.level),
-                target_hp: self.target_hp,
-                target_def: self.target_def,
-                target_spd: self.target_spd,
-                ..Vars::default()
-            };
-            // Cibles à PV pleins : 222 compte en entier, 223 pas du tout.
-            let mut cd = sheet[Sheet::Cd] + self.cd_points + mods.high_hp_cd;
-            if let Some(i) = usize::from(s.slot).checked_sub(1).filter(|&i| i < 4) {
-                cd += mods.skill_cd[i];
-            }
-            if !s.aoe {
-                cd += mods.single_cd;
-            }
-            damage::hit(&HitInput {
-                formula: s.formula.eval(&vars),
-                skillups: s.bonus,
-                hits: s.hits,
-                crit: self.crit(m, sheet[Sheet::Cr]),
-                crit_dmg: cd / 100.0,
-                dmg_pct: (mods.dmg_vs(self.target_element.as_deref()) + relic.dmg_pct) / 100.0,
-                target_def: self.target_def,
-                variance: 1.0,
-                // ponytail: ATK lue après Hausse ATK (×1,5), hypothèse non vérifiée.
-                additional: mods.additional_per_hit(hp, atk, def, combat_speed),
-            })
-        });
+        let dmg = self.damage(m, sheet, (hp, atk, def), combat_speed, relic.dmg_pct);
         let (hp, def) = if self.ehp_combat {
             (hp, def)
         } else {
@@ -277,7 +354,8 @@ impl DerivedCriteria {
 
     /// Remplit `without` : base seule, à la vitesse de combat sans runes (`spd_bonus_pct` =
     /// bonus du compte plus lead, comme `BuildCriteria::spd_bonus_pct`). À rappeler après tout
-    /// changement de `combat_pct`, `cd_points`, `skill` ou de la cible : sinon les rolls sont faux.
+    /// changement de `combat_pct`, `cd_points`, `uses` ou de leurs cibles : sinon les rolls sont
+    /// faux.
     pub fn set_without(&mut self, m: &Monster, spd_bonus_pct: f64) {
         let sheet = self.gear.apply(stats::sheet_stats(m, &[], None));
         self.without = self.values(m, &sheet, stats::combat_speed(m, &sheet, spd_bonus_pct));

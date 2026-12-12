@@ -204,7 +204,7 @@ fn teshar_s2_uses_target_hp_rate() {
 }
 
 #[test]
-fn optimizer_refuses_combat_formula() {
+fn optimizer_accepts_combat_formula_and_refuses_unknown_vars() {
     let mut s: Skill = serde_json::from_str(API_SKILL).unwrap();
     s.multiplier_formula_raw =
         serde_json::from_str(r#"[["ATK","*",1.0],["*"],["TARGET_CUR_HP_RATE","*",4.0,"+",5.0]]"#)
@@ -218,6 +218,10 @@ fn optimizer_refuses_combat_formula() {
         base: [0.0; 8],
         skills: vec![],
     };
+    // Les PV actuels sont lus à PV pleins par `DerivedCriteria::values`.
+    assert!(swrayon::derived::DamageSkill::new(&s, &m).is_ok());
+    s.multiplier_formula_raw =
+        serde_json::from_str(r#"[["ATK","*",1.0],["*"],["TARGET_MOOD","*",4.0]]"#).unwrap();
     let err = swrayon::derived::DamageSkill::new(&s, &m).unwrap_err();
-    assert!(err.contains("current HP"), "{err}");
+    assert!(err.contains("TARGET_MOOD"), "{err}");
 }

@@ -1,4 +1,4 @@
-use swrayon::derived::{DamageSkill, Derived};
+use swrayon::derived::{DamageSkill, DamageUse, Derived, Foe};
 use swrayon::export::{self, Effect, Monster, Rune, Stat, Sub};
 use swrayon::search::{self, BuildCriteria, SearchOutcome};
 use swrayon::skills::Skills;
@@ -129,7 +129,7 @@ fn valid(m: &Monster, build: &[&Rune], c: &BuildCriteria, with_min: bool) -> boo
     let derived = derived_values(m, &sheet, c);
     let derived_ok = Derived::ALL.into_iter().all(|d| {
         let i = d as usize;
-        (d == Derived::Dmg && c.derived.skill.is_none())
+        (d == Derived::Dmg && c.derived.uses.is_empty())
             || c.derived.min[i].is_none_or(|lo| derived[i] >= lo - 1e-9)
     });
     (!with_min || derived_ok)
@@ -636,8 +636,15 @@ fn derived_stats_match_brute_force() {
         (d.weights, d.min) = (weights, min);
         d.combat_pct = [25.0; 3];
         d.cd_points = 25.0;
-        d.skill = Some(luna.clone());
-        (d.target_hp, d.target_def) = (238_620.0, 2208.0);
+        d.uses = vec![DamageUse {
+            skill: luna.clone(),
+            casts: 1,
+            foes: vec![Foe {
+                hp: 238_620.0,
+                def: 2208.0,
+                ..Foe::unknown()
+            }],
+        }];
         c.derived.set_without(&m, c.spd_bonus_pct);
         c
     };

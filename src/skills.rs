@@ -393,7 +393,7 @@ impl Formula {
         out
     }
 
-    /// La formule lit une variable de combat (PV actuels) : l'optimiseur la refuse.
+    /// La formule lit une variable de combat (PV actuels) : l'optimiseur la pose à PV pleins.
     pub fn uses_combat_vars(&self) -> bool {
         self.vars().iter().any(|v| v.is_combat())
     }
@@ -426,6 +426,9 @@ impl Formula {
         }
         let operand = |o: &Operand| match o {
             Operand::Var(v) if v.is_monster_stat() => Class::Affine,
+            // ponytail: les PV actuels et manquants du lanceur suivent ses PV max, mais pas en
+            // croissant garanti après un `-` : ni borne tangente (borne du coin seule).
+            Operand::Var(Var::AttackCurHp | Var::AttackLossHp) => Class::Other,
             _ => Class::Const,
         };
         let class = self.0.iter().fold(Class::Const, |acc, (op, group)| {

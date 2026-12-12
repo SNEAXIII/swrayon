@@ -280,12 +280,10 @@ pub fn build(
         let derived = Derived::ALL
             .into_iter()
             // Un poids DMG est devenu des poids de fiche : DMG s'affiche dès qu'il a un skill.
-            .filter(|&k| d.used(k) || (k == Derived::Dmg && d.skill.is_some()))
+            .filter(|&k| d.used(k) || (k == Derived::Dmg && !d.uses.is_empty()))
             .map(|k| DerivedReport {
                 name: k.name(),
-                skill: (k == Derived::Dmg)
-                    .then(|| d.skill.as_ref().map(|s| s.name.clone()))
-                    .flatten(),
+                skill: (k == Derived::Dmg).then(|| d.uses_label()).flatten(),
                 value: values[k as usize],
             })
             .collect();

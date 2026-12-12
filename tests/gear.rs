@@ -1,5 +1,5 @@
 use swrayon::bestiary::Bestiary;
-use swrayon::derived::{DamageSkill, Derived, DerivedCriteria};
+use swrayon::derived::{DamageSkill, DamageUse, Derived, DerivedCriteria, Foe};
 use swrayon::export::{self, Monster, Stat};
 use swrayon::gear::{
     self, Artifact, DmgMods, GearEffects, Loadout, Relic, RelicBonus, RelicFamily, RelicStat,
@@ -300,11 +300,16 @@ fn derived_damage_counts_gear() {
     let base = DerivedCriteria {
         combat_pct: [25.0, 25.0, 25.0],
         cd_points: 25.0,
-        skill: Some(skill),
-        target_hp: 238_620.0,
-        target_def: 2208.0,
-        target_spd: 90.0,
-        target_element: Some("Fire".into()),
+        uses: vec![DamageUse {
+            skill,
+            casts: 1,
+            foes: vec![Foe {
+                hp: 238_620.0,
+                def: 2208.0,
+                element: "Fire".into(),
+                spd: 90.0,
+            }],
+        }],
         assume_crit: true,
         ..DerivedCriteria::default()
     };
