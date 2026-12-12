@@ -39,8 +39,8 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | `DMG` | ★ CD du skill choisi (400–403, 410), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222 au max, 223 à zéro contre une cible pleine), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
 | `EHP`, `EHP_D` | ★ sans les réductions d'artefact (CD reçus, dégâts reçus d'un élément) : ni élément ni crit ennemi dans l'EHP |
 | Relique, propriété unique | ★ `floor(stat / X) × b` ; pente `b / X` pour le poids `DMG`, déjà linéarisé |
-| Relique, bonus de dégâts | ★ Conquest entre dans le terme additif DMG% (`1 + élément + attaque à plusieurs + relique + autres`), comme les bonus « dégâts infligés » de swcalc ; il ne touche donc pas les dégâts en plus. Resolute entre dans les réductions additives, avec celles des artefacts. Aucune source ne le dit ; l'écart avec un multiplicateur à part reste sous 0,5 %, sous la variance : on ne le vérifie pas |
-| Relique, stat lue | ★ stat de combat sans buffs (fiche + tours + guilde + lead), lue au début du combat |
+| Relique, bonus de dégâts | ★ Conquest entre dans le terme additif DMG% (`1 + élément + attaque à plusieurs + relique + autres`), comme les bonus « dégâts infligés » de swcalc ; il ne touche donc pas les dégâts en plus. Resolute entre dans les réductions additives, avec celles des artefacts. Aucune source ne le dit (swcalc ne parle pas des reliques, gacha.gg donne l'effet sans le terme ; Gemini et Grok sans source, 2026-12-12). Écart avec un multiplicateur à part : 1 à 1,5 % (élément 15–25 %, Conquest 8 %). L'additif donne toujours moins : c'est le choix prudent, cohérent avec le pire scénario de la contrainte de kill ([dette](dette-technique.md)) |
+| Relique, stat lue | ★ stat de combat sans buffs (fiche + tours + guilde + lead), lue au début du combat. gacha.gg : « counted at the start of battle », « not affected by Monster skills » |
 | Relique, main | ★ ATK, DEF ou PV en % de la base, ajouté aux % des runes, et compté dans la fiche. **Vérifié en jeu** le 2026-12-12 : Teshar affiche 3 854 d'ATK, soit 1 098 + 2 479 (runes) + 200 (artefacts) + 7 % × 1 098 ; avec un % du total, ce serait 4 041 |
 | Formule des dégâts | ★ alignée sur swcalc : défense `1000 / (1142 + 3,572 × DEF)`, montées de skill **additives** dans le crit (`1 + CD + montées`), DMG% en un seul terme additif, dégâts en plus hors crit, défense et DMG%. Environ −15 % sur `DMG` pour un nuker à 200 % de CD : à valider sur un coup réel avant de toucher aux seuils |
 
@@ -224,6 +224,16 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
   (100 d'après la note officielle d'avril, 150 d'après gacha.gg et SWLens : sans effet ici).
 - Artefacts : courbe des CD selon les PV de l'ennemi (222, 223) entre les deux bouts donnés par
   Ellia, supposée linéaire ; code de l'intangible d'élément dans l'export (aucun sur le compte).
+- Skills à plusieurs coups : PV de la cible (CD 222/223, formules sur les PV restants) relus avant
+  chaque coup ou une fois au lancement ; crit tiré par coup ou par skill. Le simulateur relit avant
+  chaque coup. swcalc dit seulement que la CD 222/223 « applies to all hits ».
+- Relique Conquest et élément : terme additif ou multiplicateur à part (voir plus haut).
+- Recoupement par Gemini et Grok le 2026-12-12, sources vérifiées ensuite : rien de neuf hormis la
+  variance (ci-dessous). Les points ci-dessus restent sans source.
+
+Variance (swcalc) : triangulaire, ±2,8 % pour les dégâts sur une stat, ±2,35 % pour les dégâts
+directs sur les PV max ; appliquée avant les dégâts en plus. Le pire cas garde 0,972 partout,
+un peu plus prudent pour les skills sur les PV.
 
 ## Presets de deck (sortis le 2026-04-30)
 
