@@ -1,0 +1,73 @@
+min_upgrade = 12
+speed_bonus = 15.0
+mode = "priority"
+
+[[monster]]
+name = "Julie"
+priority = 1
+phenotype = "nuker"
+cap_crit = true
+sets = [["Rage"], ["Fatal"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Talia"
+priority = 2
+phenotype = "nuker"
+cap_crit = true
+sets = [["Fatal"], ["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Shaina"
+priority = 3
+phenotype = "nuker"
+cap_acc = true
+cap_crit = true
+sets = [["Fatal"], ["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Sabrina"
+unit_id = 11006398237
+priority = 4
+phenotype = "nuker"
+cap_acc = true
+cap_crit = true
+sets = [["Fatal"], ["Rage"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Icaru"
+unit_id = 11055924746
+priority = 5
+sets = [["Guard", "Guard"]]
+slot2 = ["DEF%"]
+slot4 = ["DEF%"]
+slot6 = ["DEF%"]
+
+[monster.min]
+DEF = 2420.0
+
+[monster.weights]
+DEF = 3.0
+
+[[team]]
+name = "Bad rune punisher"
+content = "dungeon"
+dungeon = "Punisher's Crypt B10"
+lead = "Talia"
+members = ["Julie", "Talia", "Shaina", "Sabrina", "Icaru"]
+speed_tune = ["Julie >= Shaina", "Shaina >= Icaru", "Icaru >= Sabrina", "Sabrina >= Talia"]
+
+[[team.wave]]
+wave = 1
+turns = ["Julie -> Medium Crystal 1", "Talia -> Medium Crystal 1", "Sabrina -> Medium Crystal 1"]
