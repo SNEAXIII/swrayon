@@ -53,7 +53,7 @@ pub enum HpState {
 }
 
 /// PV du lanceur en % de ses PV max avec `hp = "low"`, sans `low_hp` d'équipe.
-const DEFAULT_LOW_HP: f64 = 30.0;
+pub const DEFAULT_LOW_HP: f64 = 30.0;
 
 /// Préréglage des main stats des slots 2, 4 et 6 et du runage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

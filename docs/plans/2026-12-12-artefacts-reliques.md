@@ -421,6 +421,25 @@ détail par coup.
 qu'un artefact 224 ne joue pas sur un skill `aoe` ; un test `low` change les dégâts d'une formule
 sur `ATTACK_CUR_HP_RATE` ; `cargo combat data/criteria-gb12teshar.toml --team gb12` tourne.
 
+**Departures:**
+- Noms codés :
+  - `combat::FighterGear { mods: DmgMods, relic: RelicBonus }` et `Fighter::gear` ;
+  - `HitLog::hits: Vec<u32>` (dégâts de chaque coup porté, leur somme est `damage`) ;
+  - `PlannedTurn::hp: Option<HpState>` ;
+  - `CombatPlan::low_hp: f64` (`config::DEFAULT_LOW_HP`, 30, ou le `low_hp` de l'équipe, borné à 0–100) : pas de `Team::low_hp`, le moteur ne lit que le plan ;
+  - `combat::damage::Shot { slot, aoe, first }` ; `Attack::strike` est maintenant **un coup**, `Attack::hits()` donne leur nombre ;
+  - `DmgMods::{atk_buff, received_from, atk_buff_value}` (`atk_buff` = 204 + 226).
+- La formule d'un skill est **par coup** dans tout le dépôt (`damage::hit` la multiplie par les coups) : chaque coup évalue donc la formule avec `hits = 1` et les PV du moment, ; formule et multiplicateurs sont inchangés, mais l'arrondi se fait désormais **par coup** (le total d'un skill peut être jusqu'à `coups − 1` plus bas, et la marque ×1,25 est aussi arrondie par coup). Ce n'est pas un « formule / coups ».
+- La CD de première attaque (411) compte sur le premier coup de chaque cible, y compris pour une AoE.
+- Seuls les coups alliés sont découpés ; un coup ennemi garde tous ses coups ensemble (`Attack::strike_enemy`). Les réductions (305–309 de l'élément de l'ennemi, Resolute) s'ajoutent et multiplient le coup avant la marque ; 214 retire de la CD de l'ennemi.
+- ATK↑ vaut `floor(50 × (1 + x / 100)) / 100` sur le porteur, pour le simulateur ; `DMG` de l'optimiseur garde ×1,5.
+- `low` lit les PV du lanceur à `low_hp` % (arrondis, au moins 1), `full` à 100 %, pour les coups du tour seulement (skill et passif) : ses PV simulés ne changent pas (`Battle::hp_override`).
+- Le slot du skill compte aussi pour un passif qui fait des dégâts (CD de slot, 411 sur l'AoE de Teshar).
+- Combattants d'un rapport : artefacts retrouvés par id dans le `Account` ; la relique vient de `combat_stats_with` comme avant.
+- GUI : le suffixe ` low` / ` full` fait l'aller-retour dans l'éditeur (`PlannedTurn` cloné), la frise écrit le détail par coup ; la bascule est la tâche 11.
+- 3 lignes de dette ajoutées (coups perdus et 411, coups ennemis, ATK↑) ; « Le simulateur ne joue pas l'équipement » retirée, les deux autres mises à jour.
+- Tests : `tests/combat_engine.rs` (mort au 2e coup, 224 hors AoE, slot/411/222/223, élément et Conquest, `low`, ATK↑, réductions ennemies), `tests/combat_plan.rs` (suffixe, `low_hp`), `tests/combat_fighters.rs` (équipement de l'export et du rapport). `cargo combat data/criteria-gb12teshar.toml --team gb12` tourne (6 s) : toutes les vagues nettoyées.
+
 ### Task 10: La contrainte de kill dans le solveur
 
 **Files:** `src/assign.rs`, `src/lib.rs`, `src/report.rs`, `tests/assign.rs`

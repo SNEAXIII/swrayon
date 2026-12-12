@@ -219,3 +219,54 @@ fn edited_entries_survive_write_and_read() {
     assert_eq!(plan_a, plan_b);
     assert!(!plan_b.waves[0].one_shot);
 }
+
+#[test]
+fn the_hp_selector_is_read_and_written() {
+    use swrayon::config::HpState;
+    let entry = parse(TOML);
+    let floor = floor();
+    let members = &entry.members;
+    let enemies = &floor.waves[1];
+    for (text, hp, target) in [
+        (
+            "Teshar S2 -> Kuhn low",
+            Some(HpState::Low),
+            Target::Enemy(1),
+        ),
+        (
+            "Teshar S2 -> Kuhn full",
+            Some(HpState::Full),
+            Target::Enemy(1),
+        ),
+        (
+            "Teshar -> Golem 2 low",
+            Some(HpState::Low),
+            Target::Enemy(2),
+        ),
+        (
+            "Teshar S1 -> Luna full",
+            Some(HpState::Full),
+            Target::Ally(3),
+        ),
+        ("Teshar S2 -> Kuhn", None, Target::Enemy(1)),
+    ] {
+        let turn = combat::parse_turn_entry(text, members, enemies).unwrap();
+        assert_eq!((turn.hp, turn.target), (hp, target), "{text}");
+        assert_eq!(combat::format_turn(&turn, members, enemies), text);
+    }
+}
+
+#[test]
+fn the_plan_carries_the_team_low_hp() {
+    let mut entry = parse(TOML);
+    let floor = floor();
+    let plan = combat::plan(&entry, Some(&floor), &entry.members).unwrap();
+    assert_eq!(plan.low_hp, 30.0);
+    entry.low_hp = Some(45.0);
+    let plan = combat::plan(&entry, Some(&floor), &entry.members).unwrap();
+    assert_eq!(plan.low_hp, 45.0);
+    entry.wave[0].turns = vec!["Teshar S1 -> Kuhn low".into()];
+    let plan = combat::plan(&entry, Some(&floor), &entry.members).unwrap();
+    let turns = plan.waves[1].sequence.as_ref().unwrap();
+    assert_eq!(turns[0].hp, Some(config::HpState::Low));
+}

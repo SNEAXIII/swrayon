@@ -1,9 +1,10 @@
 use swrayon::combat::{
-    CombatPlan, Condition, Failure, Fighter, PlannedTurn, Priority, PriorityTarget, Target,
-    WavePlan, WaveStatus, simulate, suggest_sequence,
+    CombatPlan, Condition, Failure, Fighter, FighterGear, PlannedTurn, Priority, PriorityTarget,
+    Target, WavePlan, WaveStatus, simulate, suggest_sequence,
 };
-use swrayon::config::Team;
+use swrayon::config::{HpState, Team, element_name};
 use swrayon::dungeons::{Dungeons, Enemy, Floor};
+use swrayon::gear::{DmgMods, RelicBonus};
 use swrayon::skills::{Skill, Skills};
 use swrayon::turns;
 
@@ -55,6 +56,7 @@ fn turn(actor: usize, slot: Option<u8>, enemy: usize) -> PlannedTurn {
         actor,
         slot,
         target: Target::Enemy(enemy),
+        hp: None,
     }
 }
 
@@ -72,6 +74,7 @@ fn plan(waves: Vec<WavePlan>, members: usize) -> CombatPlan {
         tank: None,
         priorities: vec![vec![]; members],
         waves,
+        low_hp: 30.0,
     }
 }
 
@@ -502,6 +505,7 @@ fn an_aoe_skill_aimed_at_an_ally_hits_nobody() {
         actor: 0,
         slot: Some(1),
         target: Target::Ally(1),
+        hp: None,
     };
     let p = plan(vec![wave(1, false, Some(vec![ally_target]))], 2);
     let run = simulate(&p, &allies, &floor, &no_skills());
@@ -1610,4 +1614,245 @@ fn suggest_sequence_stops_after_twelve_allied_turns() {
     let w = wave(1, false, None);
     let planned = suggest_sequence(&plan(vec![w], 1), &team, &floor, &no_skills(), 1);
     assert_eq!(planned.len(), 12);
+}
+
+/// Le coup d'un skill à un coup (`striking(.., 3.0, ..)`, CR 100 contre le même élément) avec le
+/// CD `cd` (en %), à la main : 3 × ATK 2 000 × (1 + 0,2 + CD) × 1000 / (1142 + 3,572 × DEF) ×
+/// 0,972.
+fn crit_by_hand(cd: f64, def: f64) -> u32 {
+    (3.0 * 2_000.0 * (1.2 + cd / 100.0) * 1000.0 / (1142.0 + 3.572 * def) * 0.972).floor() as u32
+}
+
+fn geared(mods: DmgMods, relic: RelicBonus, skills: Vec<Skill>) -> Fighter {
+    Fighter {
+        gear: FighterGear { mods, relic },
+        ..hitter("Wind", 100.0, skills)
+    }
+}
+
+fn first_hit(allies: &[Fighter], hp: u32, def: u32, slot: u8) -> swrayon::combat::HitLog {
+    let floor = floor(vec![vec![foe("Golem", "Wind", hp, def)]]);
+    let w = wave(1, false, Some(vec![turn(0, Some(slot), 0)]));
+    let run = simulate(&plan(vec![w], 1), allies, &floor, &no_skills());
+    run.waves[0].turns[0].hits[0].clone()
+}
+
+#[test]
+fn a_target_dies_on_the_second_hit_of_a_three_hit_skill() {
+    let mut s = striking(1, None, 3.0, false);
+    s.hits = 3;
+    let one = by_hand(100.0).floor() as u32;
+    // Le 1er coup laisse la cible en vie, le 2e la tue : le 3e est perdu.
+    let hp = one + one / 2;
+    let hit = first_hit(&[hitter("Wind", 15.0, vec![s])], hp, 100, 1);
+    assert_eq!(hit.hits, vec![one, one]);
+    assert_eq!(hit.damage, 2 * one);
+    assert_eq!(hit.hp_left, 0);
+}
+
+#[test]
+fn a_three_hit_skill_on_a_survivor_lands_every_hit() {
+    let mut s = striking(1, None, 3.0, false);
+    s.hits = 3;
+    let one = by_hand(100.0).floor() as u32;
+    let hit = first_hit(&[hitter("Wind", 15.0, vec![s])], 1_000_000, 100, 1);
+    assert_eq!(hit.hits, vec![one; 3]);
+    assert_eq!(hit.hp_left, 1_000_000 - 3 * one);
+}
+
+#[test]
+fn single_target_crit_dmg_is_ignored_on_an_aoe_skill() {
+    let mods = DmgMods {
+        single_cd: 100.0,
+        ..DmgMods::default()
+    };
+    let single = geared(
+        mods,
+        RelicBonus::default(),
+        vec![striking(1, None, 3.0, false)],
+    );
+    let aoe = geared(
+        mods,
+        RelicBonus::default(),
+        vec![striking(1, None, 3.0, true)],
+    );
+    let big = 1_000_000;
+    assert_eq!(
+        first_hit(&[single], big, 100, 1).damage,
+        crit_by_hand(180.0, 100.0)
+    );
+    assert_eq!(
+        first_hit(&[aoe], big, 100, 1).damage,
+        crit_by_hand(80.0, 100.0)
+    );
+}
+
+#[test]
+fn slot_first_hit_and_hp_crit_dmg_apply_per_hit() {
+    let mods = DmgMods {
+        skill_cd: [0.0, 10.0, 0.0, 0.0],
+        first_hit_cd: 20.0,
+        high_hp_cd: 40.0,
+        low_hp_cd: 100.0,
+        ..DmgMods::default()
+    };
+    let mut s = striking(2, None, 3.0, true);
+    s.hits = 2;
+    let f = geared(mods, RelicBonus::default(), vec![s]);
+    let hp = 1_000_000;
+    let hit = first_hit(&[f], hp, 100, 2);
+    // Coup 1 : CD 80 + 10 (S2) + 20 (1er coup) + 40 × 100 % + 100 × 0 % = 150, cible à PV pleins.
+    let first = crit_by_hand(150.0, 100.0);
+    assert_eq!(hit.hits[0], first);
+    // Coup 2 : PV à (hp - first) / hp ; plus de 411.
+    let rate = f64::from(hp - first) / f64::from(hp);
+    let cd = 80.0 + 10.0 + 40.0 * rate + 100.0 * (1.0 - rate);
+    assert_eq!(hit.hits[1], crit_by_hand(cd, 100.0));
+}
+
+#[test]
+fn element_dmg_conquest_and_additional_damage_count() {
+    let wind = 3; // Vent, id de l'export
+    assert_eq!(element_name(wind), "Wind");
+    let mut mods = DmgMods {
+        additional: [0.0, 1.0, 0.0, 0.0],
+        ..DmgMods::default()
+    };
+    mods.element_dmg[usize::from(wind - 1)] = 10.0;
+    let relic = RelicBonus {
+        dmg_pct: 5.0,
+        ..RelicBonus::default()
+    };
+    let f = geared(mods, relic, vec![striking(1, None, 3.0, false)]);
+    let hit = first_hit(&[f], 1_000_000, 100, 1);
+    // (3 × 2 000 × 2,0 × 1,15 × défense × 0,972) + 1 % de l'ATK par coup.
+    let def = 1000.0 / (1142.0 + 3.572 * 100.0);
+    let expected: f64 = 3.0 * 2_000.0 * 2.0 * 1.15 * def * 0.972 + 20.0;
+    assert_eq!(hit.damage, expected.floor() as u32);
+}
+
+/// Un skill à `ATK × (2 − PV % du lanceur)`.
+fn bloodthirst() -> Skill {
+    let mut s = skill(1, None);
+    s.multiplier_formula_raw = serde_json::from_str(
+        r#"[["ATK", "*", 1.0], ["*"], ["ATTACK_CUR_HP_RATE", "*", -1.0, "+", 2.0]]"#,
+    )
+    .expect("formula");
+    s
+}
+
+#[test]
+fn the_hp_selector_changes_an_attack_cur_hp_rate_formula() {
+    let floor = floor(vec![vec![foe("Golem", "Wind", 1_000_000, 100)]]);
+    let play = |hp: Option<HpState>, low_hp: f64| {
+        let mut ally = hitter("Wind", 15.0, vec![bloodthirst()]);
+        ally.hp = 5_000;
+        let mut t = turn(0, Some(1), 0);
+        t.hp = hp;
+        let mut p = plan(vec![wave(1, false, Some(vec![t]))], 1);
+        p.low_hp = low_hp;
+        let run = simulate(&p, &[ally], &floor, &no_skills());
+        // Les PV simulés du lanceur ne bougent pas.
+        assert_eq!(run.waves[0].turns[0].allies_hp, vec![5_000]);
+        run.waves[0].turns[0].hits[0].damage
+    };
+    let by = |rate: f64| {
+        (2_000.0 * (2.0 - rate) * 1000.0 / (1142.0 + 3.572 * 100.0) * 0.972).floor() as u32
+    };
+    assert_eq!(play(None, 30.0), by(0.5));
+    assert_eq!(play(Some(HpState::Full), 30.0), by(1.0));
+    assert_eq!(play(Some(HpState::Low), 30.0), by(0.3));
+    assert_eq!(play(Some(HpState::Low), 10.0), by(0.1));
+}
+
+#[test]
+fn the_atk_buff_effect_scales_the_atk_up_value() {
+    let mods = DmgMods {
+        atk_buff: 11.0,
+        ..DmgMods::default()
+    };
+    // 50 % × 1,11 = 55,5, compté 55 %.
+    assert_eq!(mods.atk_buff_value(0.5), 0.55);
+    assert_eq!(DmgMods::default().atk_buff_value(0.5), 0.5);
+}
+
+#[test]
+fn enemy_hits_are_cut_by_received_effects_and_resolute() {
+    let (floor, w) = boss_wave();
+    let kuhn_element = floor.waves[1][1].element.clone();
+    let run = |gear: FighterGear| {
+        let mut team = slow_team(1_000_000);
+        team[1].gear = gear;
+        let mut p = plan(vec![w.clone()], 2);
+        p.tank = Some(1);
+        let run = simulate(&p, &team, &floor, &kuhn_skills());
+        kuhn_turns(&run.waves[0])[0].hits[1].damage
+    };
+    assert_eq!(run(FighterGear::default()), 8_377);
+    // 214 : le CD de Kuhn passe de 50 à 30.
+    let cd = DmgMods {
+        cd_received: 20.0,
+        ..DmgMods::default()
+    };
+    let base = (1.8 * 9_394.0 + 2.5 * 2_549.0) * 1000.0 / (1142.0 + 3.572 * 1000.0) * 1.028;
+    let by =
+        |cd: f64, reduction: f64| (base * (1.0 + cd + 0.15) * (1.0 - reduction)).floor() as u32;
+    assert_eq!(by(0.5, 0.0), 8_377);
+    assert_eq!(
+        run(FighterGear {
+            mods: cd,
+            ..Default::default()
+        }),
+        by(0.3, 0.0)
+    );
+    // 305–309 (l'élément de Kuhn) et Resolute s'additionnent : 10 % + 5 %.
+    let mut element = DmgMods::default();
+    let id = (1..=5u8)
+        .find(|&e| element_name(e) == kuhn_element)
+        .expect("element");
+    element.element_received[usize::from(id - 1)] = 10.0;
+    let relic = RelicBonus {
+        reduction: 5.0,
+        ..RelicBonus::default()
+    };
+    let gear = FighterGear {
+        mods: element,
+        relic,
+    };
+    assert_eq!(run(gear), by(0.5, 0.15));
+    // Un autre élément ne compte pas.
+    let other = DmgMods {
+        element_received: std::array::from_fn(
+            |i| if i == usize::from(id - 1) { 0.0 } else { 50.0 },
+        ),
+        ..DmgMods::default()
+    };
+    assert_eq!(
+        run(FighterGear {
+            mods: other,
+            ..Default::default()
+        }),
+        8_377
+    );
+}
+
+#[test]
+fn slot_and_first_hit_crit_dmg_apply_to_a_damaging_passive() {
+    let mods = DmgMods {
+        skill_cd: [0.0, 0.0, 50.0, 0.0],
+        first_hit_cd: 20.0,
+        ..DmgMods::default()
+    };
+    let f = geared(
+        mods,
+        RelicBonus::default(),
+        vec![striking(1, None, 3.0, false), tempest()],
+    );
+    let floor = floor(vec![vec![foe("Golem", "Wind", 10_000_000, 100)]]);
+    let w = wave(1, false, Some(vec![turn(0, Some(1), 0)]));
+    let run = simulate(&plan(vec![w], 1), &[f], &floor, &no_skills());
+    let passive = run.waves[0].turns[0].passive.as_ref().expect("passive");
+    // 3,7 × ATK 2 000 × (1 + 0,3 de montées + CD 80 + 50 (S3) + 20 (1er coup)).
+    let expected: f64 = 3.7 * 2_000.0 * (1.3 + 1.5) * 1000.0 / (1142.0 + 3.572 * 100.0) * 0.972;
+    assert_eq!(passive.hits[0].damage, expected.floor() as u32);
 }

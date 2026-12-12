@@ -8,18 +8,28 @@
 
 use std::fmt;
 
-use super::damage::Attack;
+use super::damage::{Attack, Shot};
 use super::effects::{ActiveEffect, AtbChange, EffectKind, Held};
 use super::passives::{self, PassiveLog};
 use super::plan::{CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan};
 use super::{ATK_UP, DEF_BREAK, ENEMY_BASE_CD, IGNORE_DEF, MARK};
+use crate::config::HpState;
 use crate::dungeons::{Enemy, Floor};
+use crate::gear::{DmgMods, RelicBonus};
 use crate::skills::{Skill, Skills};
 
 /// Barre pleine, comme dans `turns.rs`, en centièmes de pourcent.
 const FULL: u64 = 10_000;
 /// Garde-fou par vague : un allié à vitesse nulle ou mort ne jouerait jamais.
 const MAX_TICKS: u32 = 2_000;
+
+/// Ce que l'équipement d'un allié change au combat : effets des artefacts et bonus de la relique
+/// (Conquest dans les dégâts infligés, Resolute dans les dégâts reçus).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FighterGear {
+    pub mods: DmgMods,
+    pub relic: RelicBonus,
+}
 
 /// Un combattant, allié ou ennemi, avec ses stats de combat.
 #[derive(Debug, Clone, Default)]
@@ -41,6 +51,8 @@ pub struct Fighter {
     pub crit_dmg: f64,
     /// Les skills et leur niveau.
     pub skills: Vec<(Skill, u8)>,
+    /// L'équipement du build ; vide pour un ennemi.
+    pub gear: FighterGear,
 }
 
 impl Fighter {
@@ -65,6 +77,7 @@ impl Fighter {
                 .filter_map(|&id| skills.get(id))
                 .map(|s| (s.clone(), 1))
                 .collect(),
+            gear: FighterGear::default(),
         }
     }
 
@@ -77,12 +90,15 @@ impl Fighter {
     }
 }
 
-/// Un skill sur une cible : tous ses coups ensemble, un seul `HitLog` par cible et par tour.
+/// Un skill sur une cible : un seul `HitLog` par cible et par tour, avec le détail par coup.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HitLog {
     pub target: Target,
     pub target_name: String,
     pub damage: u32,
+    /// Les dégâts de chaque coup portés, dans l'ordre (leur somme est `damage`) ; moins que les
+    /// coups du skill si la cible meurt entre deux.
+    pub hits: Vec<u32>,
     pub crit: bool,
     /// CR atteint contre cette cible, élément compris.
     pub crit_rate: f64,
@@ -261,7 +277,7 @@ impl Unit {
     /// Le combattant tel qu'il frappe : ATK↑ compris. Sans ses skills, inutiles pour le calcul.
     fn striker(&self) -> Fighter {
         let atk = if self.has(EffectKind::AtkUp) {
-            f64::from(self.f.atk) * (1.0 + ATK_UP)
+            f64::from(self.f.atk) * (1.0 + self.f.gear.mods.atk_buff_value(ATK_UP))
         } else {
             f64::from(self.f.atk)
         };
@@ -381,6 +397,7 @@ fn run_waves(
             turns: Vec::new(),
             warnings: Vec::new(),
             suggest: (suggest == Some(wave.wave)).then(Vec::new),
+            hp_override: None,
         };
         let status = battle.play();
         let planned = battle.suggest.take();
@@ -429,6 +446,8 @@ pub(super) struct Battle<'a> {
     pub(super) warnings: Vec<String>,
     /// Mode suggestion : pas de séquence, les tours alliés joués s'accumulent ici.
     suggest: Option<Vec<PlannedTurn>>,
+    /// PV du lanceur pour les coups du tour en cours (sélecteur `low` / `full`).
+    hp_override: Option<u32>,
 }
 
 impl Battle<'_> {
@@ -512,6 +531,7 @@ impl Battle<'_> {
                         actor,
                         slot: None,
                         target,
+                        hp: None,
                     });
                 }
                 if self.objective_dead() {
@@ -553,6 +573,7 @@ impl Battle<'_> {
             actor,
             slot: None,
             target: Target::Enemy(target),
+            hp: None,
         }
     }
 
@@ -684,6 +705,8 @@ impl Battle<'_> {
                 return Vec::new();
             }
         };
+        // ponytail: les coups d'un ennemi ne sont pas découpés (tous ensemble, réductions
+        // additives sans plancher par coup) ; voir la dette du simulateur.
         let striker = self.foes[foe].striker();
         let mut hits = Vec::new();
         for &i in targets {
@@ -703,6 +726,7 @@ impl Battle<'_> {
                 target: Target::Ally(i),
                 target_name: ally.f.name.clone(),
                 damage: s.damage,
+                hits: vec![s.damage],
                 crit: true,
                 crit_rate: s.crit_rate,
                 glancing: false,
@@ -723,8 +747,19 @@ impl Battle<'_> {
             });
         }
         let (slot, target) = self.choose(actor, turn)?;
+        let low = self.plan.low_hp;
         let unit = &mut self.allies[actor];
         unit.turns += 1;
+        // Le sélecteur de PV : « low » met le lanceur à `low_hp` % de ses PV max, « full » à 100 %,
+        // pour les coups de ce tour seulement (skill et passif) : ses PV simulés ne changent pas.
+        self.hp_override = match turn.hp {
+            Some(HpState::Low) => {
+                let hp = (f64::from(unit.f.max_hp) * low / 100.0).round() as u32;
+                Some(hp.clamp(1, unit.f.max_hp.max(1)))
+            }
+            Some(HpState::Full) => Some(unit.f.max_hp),
+            None => None,
+        };
         let (skill, level) = unit
             .f
             .skills
@@ -754,6 +789,7 @@ impl Battle<'_> {
         // Un passif déclenché qui tue fait aussi repartir le compteur : voir `passives.rs`.
         let killed = self.foes.iter().filter(|u| u.alive()).count() < foes_alive;
         self.reset_passive_on_kill(actor, killed);
+        self.hp_override = None;
         self.end_turn(Target::Ally(actor));
         let log = self.snapshot(TurnLog {
             tick: self.tick,
@@ -817,20 +853,43 @@ impl Battle<'_> {
             }
         };
         let mut hits = Vec::new();
-        let striker = self.allies[actor].striker();
+        let mut striker = self.allies[actor].striker();
+        if let Some(hp) = self.hp_override {
+            striker.hp = hp;
+        }
+        // ponytail: les coups restants sur une cible morte sont perdus ; le jeu les reporte
+        // peut-être sur un autre ennemi.
         for i in targets {
-            let foe = &self.foes[i];
+            let foe = &mut self.foes[i];
             let def = if ignore_def {
                 IGNORE_DEF
             } else {
                 foe.defense()
             };
-            let mut s = attack.strike(&striker, &foe.f, def);
-            if foe.has(EffectKind::Brand) {
-                s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
+            let brand = foe.has(EffectKind::Brand);
+            let mut per_hit: Vec<u32> = Vec::new();
+            let mut first_strike = None;
+            // Chaque coup relit les PV de la cible, que le précédent a baissés.
+            for k in 0..attack.hits() {
+                if foe.f.hp == 0 {
+                    break;
+                }
+                // ponytail: la CD de première attaque (411) compte sur le 1er coup de chaque cible,
+                // aussi pour une AoE (voir la ligne de dette du simulateur).
+                let shot = Shot {
+                    slot: skill.slot,
+                    aoe: skill.aoe,
+                    first: k == 0,
+                };
+                let mut s = attack.strike(&striker, &foe.f, def, &shot);
+                if brand {
+                    s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
+                }
+                foe.f.hp = foe.f.hp.saturating_sub(s.damage);
+                per_hit.push(s.damage);
+                first_strike.get_or_insert(s);
             }
-            let foe = &mut self.foes[i];
-            foe.f.hp = foe.f.hp.saturating_sub(s.damage);
+            let Some(s) = first_strike else { continue };
             let alert = (!s.crit).then(|| {
                 format!(
                     "no crit: crit rate {} < 100 against {}",
@@ -840,7 +899,8 @@ impl Battle<'_> {
             hits.push(HitLog {
                 target: Target::Enemy(i),
                 target_name: foe.f.name.clone(),
-                damage: s.damage,
+                damage: per_hit.iter().sum(),
+                hits: per_hit,
                 crit: s.crit,
                 crit_rate: s.crit_rate,
                 glancing: s.glancing,

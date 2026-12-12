@@ -1,7 +1,7 @@
 //! Plan de combat : l'encaisseur, les listes de priorités et les séquences de vague du TOML,
 //! résolus contre l'équipe et l'étage.
 
-use crate::config::TeamEntry;
+use crate::config::{DEFAULT_LOW_HP, HpState, TeamEntry};
 use crate::dungeons::{Enemy, Floor};
 
 /// Cible d'un tour : un allié (indice dans les membres) ou un ennemi (indice dans la vague).
@@ -50,6 +50,9 @@ pub struct PlannedTurn {
     /// Slot imposé ; `None` : la liste de priorités du membre.
     pub slot: Option<u8>,
     pub target: Target,
+    /// PV du lanceur avant le skill : `Low` (PV bas de l'équipe) ou `Full` ; `None` : les PV
+    /// simulés.
+    pub hp: Option<HpState>,
 }
 
 /// Le plan d'une vague de l'étage.
@@ -74,6 +77,8 @@ pub struct CombatPlan {
     pub priorities: Vec<Vec<Priority>>,
     /// Une entrée par vague de l'étage.
     pub waves: Vec<WavePlan>,
+    /// PV du lanceur en % de ses PV max pour un tour ` low`.
+    pub low_hp: f64,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -108,6 +113,16 @@ fn slot_of(word: &str) -> Option<Result<u8, String>> {
         Ok(n @ 1..=4) => Ok(n),
         _ => Err(format!("skill {word} does not exist (S1 to S4)")),
     })
+}
+
+/// Sépare un sélecteur de PV final : `"Kuhn low"` donne `("Kuhn", Some(Low))`.
+fn split_hp(text: &str) -> (&str, Option<HpState>) {
+    let text = text.trim();
+    match text.rsplit_once(' ') {
+        Some((head, "low")) => (head.trim(), Some(HpState::Low)),
+        Some((head, "full")) => (head.trim(), Some(HpState::Full)),
+        _ => (text, None),
+    }
 }
 
 /// Un ennemi de la vague par son nom : `Kuhn`, `Golem 2`. Refuse un nom ambigu ou inconnu.
@@ -162,11 +177,13 @@ fn parse_turn(members: &[String], wave: &[Enemy], text: &str) -> Result<PlannedT
     let (name, slot) = split_slot(left)?;
     let actor =
         member_index(members, name).ok_or_else(|| format!("\"{name}\" is not in the team"))?;
+    let (right, hp) = split_hp(right);
     let target = turn_target(members, wave, right)?;
     Ok(PlannedTurn {
         actor,
         slot,
         target,
+        hp,
     })
 }
 
@@ -258,9 +275,14 @@ pub fn format_turn(turn: &PlannedTurn, members: &[String], wave_enemies: &[Enemy
             .cloned()
             .unwrap_or_else(|| "?".to_string()),
     };
+    let hp = match turn.hp {
+        Some(HpState::Low) => " low",
+        Some(HpState::Full) => " full",
+        None => "",
+    };
     match turn.slot {
-        Some(slot) => format!("{actor} S{slot} -> {target}"),
-        None => format!("{actor} -> {target}"),
+        Some(slot) => format!("{actor} S{slot} -> {target}{hp}"),
+        None => format!("{actor} -> {target}{hp}"),
     }
 }
 
@@ -384,5 +406,6 @@ pub fn plan(
         tank,
         priorities,
         waves,
+        low_hp: entry.low_hp.map_or(DEFAULT_LOW_HP, |p| p.clamp(0.0, 100.0)),
     })
 }

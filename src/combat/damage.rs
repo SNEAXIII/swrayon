@@ -17,7 +17,8 @@ pub struct Attack {
     hits: u32,
 }
 
-/// Un coup sur une cible (tous les coups du skill ensemble).
+/// Un coup sur une cible : un seul coup du skill pour un allié, tous les coups ensemble pour un
+/// ennemi.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Strike {
     /// Dégâts arrondis à l'inférieur.
@@ -26,6 +27,30 @@ pub struct Strike {
     /// CR atteint contre cette cible, élément compris.
     pub crit_rate: f64,
     pub glancing: bool,
+}
+
+/// Le contexte d'un coup allié : ce que les artefacts lisent du skill.
+#[derive(Debug, Clone, Copy)]
+pub struct Shot {
+    /// Slot du skill, passif compris : les CD de slot (400–403, 410) et 411 jouent aussi sur un
+    /// passif qui fait des dégâts (l'AoE du S3 de Teshar).
+    pub slot: i8,
+    pub aoe: bool,
+    /// Premier coup du skill sur cette cible (CD de première attaque, 411).
+    pub first: bool,
+}
+
+/// Ce que `raw` change selon le camp qui frappe.
+struct Side {
+    crit: bool,
+    variance: f64,
+    crit_dmg: f64,
+    dmg_pct: f64,
+    additional: f64,
+    /// Réduction des dégâts reçus, en fraction (0 à 1).
+    reduction: f64,
+    /// Coups comptés dans la formule : tous (ennemi) ou un seul (allié, coup par coup).
+    hits: u32,
 }
 
 impl Attack {
@@ -48,14 +73,56 @@ impl Attack {
         }))
     }
 
-    /// Les dégâts de `attacker` sur `target` ; `target_def` est la DEF de combat de la cible
-    /// (DEF↓ compris, tâche 6). Les PV servent aux variables de combat, au moment du coup.
-    pub fn strike(&self, attacker: &Fighter, target: &Fighter, target_def: f64) -> Strike {
+    /// Nombre de coups du skill.
+    pub fn hits(&self) -> u32 {
+        self.hits
+    }
+
+    /// Un coup de `attacker` sur `target` ; `target_def` est la DEF de combat de la cible (DEF↓
+    /// compris). Les PV des deux servent aux variables de combat et aux CD 222 et 223, **au
+    /// moment du coup** : l'appelant baisse ceux de la cible entre deux coups. La valeur de la
+    /// formule est celle d'un coup (comme `damage::hit`, qui la multiplie par les coups).
+    pub fn strike(
+        &self,
+        attacker: &Fighter,
+        target: &Fighter,
+        target_def: f64,
+        shot: &Shot,
+    ) -> Strike {
         let bonus_cr = element_cr(&attacker.element, &target.element);
         let crit_rate = attacker.crit_rate + bonus_cr;
         let crit = crit_rate >= 100.0;
         let glancing = bonus_cr < 0.0;
-        let damage = self.raw(attacker, target, target_def, crit, ALLY_VARIANCE);
+        let mods = &attacker.gear.mods;
+        let rate = rate(target.hp, target.max_hp);
+        let mut cd = attacker.crit_dmg + mods.high_hp_cd * rate + mods.low_hp_cd * (1.0 - rate);
+        if let Some(i) = usize::try_from(i16::from(shot.slot) - 1)
+            .ok()
+            .filter(|&i| i < 4)
+        {
+            cd += mods.skill_cd[i];
+        }
+        if !shot.aoe {
+            cd += mods.single_cd;
+        }
+        if shot.first {
+            cd += mods.first_hit_cd;
+        }
+        let side = Side {
+            crit,
+            variance: ALLY_VARIANCE,
+            crit_dmg: cd,
+            dmg_pct: (mods.dmg_vs(Some(&target.element)) + attacker.gear.relic.dmg_pct) / 100.0,
+            additional: mods.additional_per_hit(
+                f64::from(attacker.max_hp),
+                f64::from(attacker.atk),
+                f64::from(attacker.def),
+                f64::from(attacker.speed),
+            ),
+            reduction: 0.0,
+            hits: 1,
+        };
+        let damage = self.raw(attacker, target, target_def, &side);
         Strike {
             damage: finish(damage, glancing),
             crit,
@@ -65,9 +132,22 @@ impl Attack {
     }
 
     /// Le coup d'un ennemi, au pire cas pour l'équipe : toujours critique, haut de la variance,
-    /// jamais écrasé (l'élément ne joue pas).
+    /// jamais écrasé (l'élément ne joue pas). Les artefacts de l'allié `target` le réduisent : CD
+    /// reçu (214, en points de CD), dégâts reçus de l'élément de l'ennemi (305–309) et Resolute,
+    /// additifs.
     pub fn strike_enemy(&self, attacker: &Fighter, target: &Fighter, target_def: f64) -> Strike {
-        let damage = self.raw(attacker, target, target_def, true, ENEMY_VARIANCE);
+        let mods = &target.gear.mods;
+        let reduction = mods.received_from(&attacker.element) + target.gear.relic.reduction;
+        let side = Side {
+            crit: true,
+            variance: ENEMY_VARIANCE,
+            crit_dmg: (attacker.crit_dmg - mods.cd_received).max(0.0),
+            dmg_pct: 0.0,
+            additional: 0.0,
+            reduction: (reduction / 100.0).clamp(0.0, 1.0),
+            hits: self.hits,
+        };
+        let damage = self.raw(attacker, target, target_def, &side);
         Strike {
             damage: finish(damage, false),
             crit: true,
@@ -77,14 +157,7 @@ impl Attack {
     }
 
     /// `damage::hit` sur les stats de combat, avant écrasement.
-    fn raw(
-        &self,
-        attacker: &Fighter,
-        target: &Fighter,
-        target_def: f64,
-        crit: bool,
-        variance: f64,
-    ) -> f64 {
+    fn raw(&self, attacker: &Fighter, target: &Fighter, target_def: f64, side: &Side) -> f64 {
         let vars = Vars {
             atk: f64::from(attacker.atk),
             hp: f64::from(attacker.max_hp),
@@ -102,19 +175,18 @@ impl Attack {
             attack_cur_hp: f64::from(attacker.hp),
             attack_loss_hp: f64::from(attacker.max_hp.saturating_sub(attacker.hp)),
         };
-        damage::hit(&HitInput {
+        let hit = damage::hit(&HitInput {
             formula: self.formula.eval(&vars),
             skillups: self.bonus,
-            hits: self.hits,
-            crit: if crit { Crit::Always } else { Crit::Never },
-            crit_dmg: attacker.crit_dmg / 100.0,
-            // ponytail: ni DMG% d'élément ni dégâts en plus avant la tâche 9 (le simulateur ne
-            // joue pas encore l'équipement).
-            dmg_pct: 0.0,
+            hits: side.hits,
+            crit: if side.crit { Crit::Always } else { Crit::Never },
+            crit_dmg: side.crit_dmg / 100.0,
+            dmg_pct: side.dmg_pct,
             target_def,
-            variance,
-            additional: 0.0,
-        })
+            variance: side.variance,
+            additional: side.additional,
+        });
+        hit * (1.0 - side.reduction)
     }
 }
 

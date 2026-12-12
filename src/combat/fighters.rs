@@ -1,11 +1,11 @@
 //! Les combattants alliés : stats de combat d'une équipe, depuis les runes en place de l'export
 //! ou depuis le build d'un rapport.
 
-use super::Fighter;
+use super::{Fighter, FighterGear};
 use crate::bestiary::Bestiary;
 use crate::config::{self, Config, ResolvedMonster, TeamEntry};
 use crate::export::{Account, Rune};
-use crate::gear::{RelicBonus, RelicProperty};
+use crate::gear::{DmgMods, Loadout, RelicBonus, RelicProperty};
 use crate::report::{MonsterReport, Report};
 use crate::skills::Skills;
 use crate::stats::{self, Sheet, Stats};
@@ -20,6 +20,9 @@ use crate::stats::{self, Sheet, Stats};
 ///   celle du build du rapport (`combat_stats`) ; CD = fiche + `cd_points` ; vitesse =
 ///   `stats::combat_speed` avec le bonus du compte et du lead ; CR = fiche + CR du lead de
 ///   l'équipe.
+/// - Chaque combattant porte les effets de ses artefacts (`DmgMods`) et le bonus de sa relique
+///   (`Fighter::gear`) : ceux de l'export, ou ceux du build du rapport (retrouvés par id dans
+///   `account`).
 /// - Le buff « Hausse ATK » du TOML (`atk_buff`) n'est pas compté : le moteur le pose en effet.
 /// - Les skills sont ceux de l'export, avec leur **niveau réel** : le cooldown se lit à ce niveau,
 ///   alors que les dégâts se calculent au niveau max, comme `DMG` (`Attack::new`). Un id absent
@@ -68,7 +71,7 @@ pub fn fighters(
             let c = &t.criteria;
             let d = &c.derived;
             let speed = stats::combat_speed(m, &sheet, c.spd_bonus_pct);
-            let combat = match built {
+            let (combat, mods) = match built {
                 // La relique du build, retrouvée dans le compte.
                 Some(r) => {
                     let relic = r
@@ -78,9 +81,19 @@ pub fn fighters(
                         .map(RelicProperty::of);
                     let bonus =
                         |read: &Stats| relic.map_or(RelicBonus::default(), |p| p.bonus(read));
-                    d.combat_stats_with(m, &sheet, speed, &bonus)
+                    let loadout = Loadout {
+                        artifacts: std::array::from_fn(|i| {
+                            let id = r.artifacts.get(i)?.id;
+                            account.artifacts.iter().find(|a| a.id == id)
+                        }),
+                        relic: None,
+                    };
+                    (
+                        d.combat_stats_with(m, &sheet, speed, &bonus),
+                        DmgMods::of(&loadout),
+                    )
                 }
-                None => d.combat_stats(m, &sheet, speed),
+                None => (d.combat_stats(m, &sheet, speed), d.gear.mods),
             };
             let hp = combat.hp.floor() as u32;
             Ok(Fighter {
@@ -99,6 +112,10 @@ pub fn fighters(
                     .iter()
                     .filter_map(|&(id, level)| Some((skills.get(id)?.clone(), level)))
                     .collect(),
+                gear: FighterGear {
+                    mods,
+                    relic: combat.relic,
+                },
             })
         })
         .collect()

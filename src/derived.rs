@@ -363,6 +363,7 @@ impl DerivedCriteria {
             def,
             relic,
         } = self.combat_stats_with(m, sheet, combat_speed, relic);
+        // ponytail: ×1,5 sans l'effet du buff ATK (204, 226), que seul le simulateur joue.
         let atk = atk * if self.atk_buff { 1.5 } else { 1.0 };
         let dmg = self.damage(m, sheet, (hp, atk, def), combat_speed, relic.dmg_pct, mods);
         let (hp, def) = if self.ehp_combat {

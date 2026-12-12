@@ -120,6 +120,10 @@ fn turn(
 
 fn hit(h: &HitLog, name: &dyn Fn(Target) -> String) -> String {
     let mut text = format!("{} takes {}", name(h.target), h.damage);
+    if h.hits.len() > 1 {
+        let each: Vec<String> = h.hits.iter().map(u32::to_string).collect();
+        let _ = write!(text, " ({})", each.join(" + "));
+    }
     if h.crit {
         text.push_str(" (crit)");
     }

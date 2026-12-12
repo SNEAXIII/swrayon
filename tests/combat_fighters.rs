@@ -201,3 +201,29 @@ fn the_relic_of_the_report_counts() {
         after[0].atk
     );
 }
+
+/// L'équipement porté (artefact 224, relique Conquest) arrive dans `Fighter::gear`, depuis
+/// l'export comme depuis le rapport.
+#[test]
+fn the_gear_of_the_build_reaches_the_fighter() {
+    let (mut account, bestiary, skills, mut raw) = load();
+    raw.monsters.truncate(1);
+    raw.teams[0].members = vec!["Rica".into()];
+    let relic = account.relics.iter_mut().find(|r| r.id == 7001).unwrap();
+    (relic.family, relic.stat, relic.threshold, relic.bonus) =
+        (RelicFamily::Conquest, RelicStat::Spd, 10.0, 1.0);
+    let config = resolved(&raw, &account, &bestiary, &skills);
+    let team = &raw.teams[0];
+    let worn = fighters(&config, team, &account, &bestiary, &skills, None).unwrap();
+    assert_eq!(worn[0].gear.mods.single_cd, 14.0);
+    assert!(worn[0].gear.relic.dmg_pct > 0.0);
+    let builds = assign::equipped_builds(&account, &config);
+    let mut report = report::build(&account, &bestiary, &config.teams, &builds);
+    let built = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert_eq!(built[0].gear, worn[0].gear);
+    // Sans artefact ni relique au rapport, le combattant n'a plus rien.
+    report.monsters[0].artifacts.clear();
+    report.monsters[0].relic = None;
+    let bare = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert_eq!(bare[0].gear, Default::default());
+}

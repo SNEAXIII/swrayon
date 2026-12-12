@@ -271,6 +271,8 @@ pub struct DmgMods {
     /// Défense, pour le simulateur : CD reçu (214) et dégâts reçus par élément (305–309).
     pub cd_received: f64,
     pub element_received: [f64; 5],
+    /// Effet du buff ATK (204 et 226) : la valeur du buff ATK↑ est multipliée par `1 + x / 100`.
+    pub atk_buff: f64,
 }
 
 impl DmgMods {
@@ -294,6 +296,7 @@ impl DmgMods {
                 223 => out.low_hp_cd += v,
                 218..=221 => out.additional[usize::from(id - 218)] += v,
                 214 => out.cd_received += v,
+                204 | 226 => out.atk_buff += v,
                 _ => {
                     for element in 1..=5u8 {
                         let slot = usize::from(element - 1);
@@ -320,6 +323,7 @@ impl DmgMods {
             additional: std::array::from_fn(|i| f(self.additional[i], o.additional[i])),
             element_dmg: std::array::from_fn(|i| f(self.element_dmg[i], o.element_dmg[i])),
             cd_received: f(self.cd_received, o.cd_received),
+            atk_buff: f(self.atk_buff, o.atk_buff),
             element_received: std::array::from_fn(|i| {
                 f(self.element_received[i], o.element_received[i])
             }),
@@ -343,6 +347,20 @@ impl DmgMods {
         (1..=5u8)
             .find(|&e| element_name(e) == target)
             .map_or(0.0, |e| self.element_dmg[usize::from(e - 1)])
+    }
+
+    /// Réduction des dégâts reçus d'un ennemi d'élément `attacker` (nom SWARFARM), en points ;
+    /// 0 pour un élément inconnu (Pure).
+    pub fn received_from(&self, attacker: &str) -> f64 {
+        (1..=5u8)
+            .find(|&e| element_name(e) == attacker)
+            .map_or(0.0, |e| self.element_received[usize::from(e - 1)])
+    }
+
+    /// Valeur du buff ATK↑ pour un porteur, en fraction : `base` (0,5) × `1 + x / 100`, tronquée au
+    /// point de pourcentage (50 % × 1,11 = 55,5, compté 55 %).
+    pub fn atk_buff_value(&self, base: f64) -> f64 {
+        (base * 100.0 * (1.0 + self.atk_buff / 100.0) + 1e-9).floor() / 100.0
     }
 
     /// Dégâts en plus d'un coup, en points de stat, pour des PV, ATK, DEF et SPD de combat.
