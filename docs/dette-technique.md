@@ -10,7 +10,6 @@ y compris ce qui n'est pas encore codé.
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
-| Artefacts ignorés ([piste](piste-artefacts.md)) | leurs stats ne comptent pas | prochaine étape |
 | Artefacts intangibles ignorés ([fiche](artefacts-reliques.md)) | les 6 intangibles du compte ne sont proposés à personne | après la V1 des artefacts ; règle « un seul par monstre » |
 | Intangible d'élément détecté par un `attribute` hors 1–5 (code réel inconnu) | un intangible d'élément au code différent serait proposé comme artefact normal | dès qu'un export en contient un |
 | Runes anciennes : même table de projection +15 | léger écart sur leur main stat | si un build ancien sort faux |
@@ -25,7 +24,11 @@ y compris ce qui n'est pas encore codé.
 | Progression : un seul état global (`search::PROGRESS`) | deux calculs en même temps s'y mélangent | si la GUI lance plusieurs calculs à la fois |
 | Poids `DMG` converti en poids de fiche selon l'apport d'un roll au build actuel ([fiche](ehp-degats.md)) | linéarisé au build actuel : loin de lui (ATK très différente), le partage ATK/CD n'est plus juste | si les builds DMG choisis déçoivent ; le terme dérivé exact existe encore pour `EHP`, `EHP_D` et le min `DMG` |
 | Tours supposées au max et compétence de guilde à +5 %, en dur ([fiche](ehp-degats.md)) | faux sur un compte aux tours incomplètes | si le compte change |
-| Dégâts : ni élément, ni buffs, ni subs d'artefact de dégâts ; 3 % des skills non gérés (PV courants, dés…) | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
+| Dégâts : 3 % des skills non gérés (PV courants, dés…) ; le simulateur ne compte pas encore l'équipement (voir « Simulateur de combat ») | seuil un peu pessimiste ou optimiste | si un seuil de one-shot tombe faux en jeu |
+| L'équipement d'un monstre est celui de l'export (artefacts portés non intangibles, relique gravée), fixe dans la recherche (`gear::equipped`) | la recherche ne propose ni artefact ni relique | tâche 6 (la recherche choisit l'équipement) |
+| Propriété unique de la relique (`floor(stat / X) × b`) hors de la recherche : seule sa main compte dans la borne et le tri | `DMG`/`EHP` d'un build trouvé peuvent différer un peu de l'objectif cherché ; un minimum `DMG` ou `EHP` n'en profite pas | tâche 6 |
+| Valiant, Timeless et Primal comptés en % de la base (ATK, DEF, PV) | hypothèse non vérifiée en jeu ; peut être un % de la stat totale | à vérifier sur un monstre qui en porte une |
+| Dégâts en plus d'artefact (218–221) lus sur les stats de combat avec Hausse ATK, sans buffs de DEF ni de SPD | peut être faux si le jeu lit la stat sans buff | si un écart apparaît entre `DMG` et un coup réel |
 
 ## Rapport
 
@@ -60,3 +63,5 @@ y compris ce qui n'est pas encore codé.
 | Passifs codés à la main (*Tempest* de Teshar, repli 3,7 × ATK faute de formule) | un autre passif n'est pas joué | pour chaque monstre dont le passif compte |
 | Skills ennemis au niveau 1 | dégâts, bonus et cooldown ennemis possiblement faux | si SWARFARM donne le niveau |
 | Avantage d'élément (CR, écrasé) calculé seulement pour les alliés | les coups ennemis sont toujours critiques et jamais écrasés (pire cas) | si le pire cas devient trop pessimiste |
+| Relique Restore ignorée ; Resolute (réduction) calculée mais lue seulement par le simulateur, hors `EHP` | pas d'effet de soin ; `EHP` ne voit pas Resolute | tâche 9 pour Resolute ; Restore si les soins sont simulés |
+| Le simulateur ne joue pas l'équipement : ni DMG% d'élément ou Conquest, ni dégâts en plus, ni CD d'artefact (`combat/damage.rs`) | les dégâts simulés ignorent artefacts et relique, plus bas que `DMG` | tâche 9 |

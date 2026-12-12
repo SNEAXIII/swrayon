@@ -4,6 +4,7 @@
 use crate::config::element_name;
 use crate::damage::{self, Crit, HitInput, def_factor};
 use crate::export::Monster;
+use crate::gear::{GearEffects, RelicBonus};
 use crate::skills::{Formula, Skill, Vars};
 use crate::stats::{self, Sheet, Stats};
 
@@ -42,6 +43,10 @@ pub struct DamageSkill {
     pub bonus: f64,
     /// Nombre de coups, au moins 1.
     pub hits: u32,
+    /// Slot du skill (1 à 4), pour le CD d'artefact par slot ; 0 si SWARFARM n'en donne pas.
+    pub slot: u8,
+    /// Le skill touche tous les ennemis : pas de CD cible unique.
+    pub aoe: bool,
 }
 
 impl DamageSkill {
@@ -66,6 +71,8 @@ impl DamageSkill {
             formula,
             bonus: skill.damage_bonus(skill.max_level()),
             hits: skill.hits(),
+            slot: u8::try_from(skill.slot).unwrap_or(0),
+            aoe: skill.aoe,
         })
     }
 }
@@ -103,6 +110,19 @@ pub struct DerivedCriteria {
     /// RES max des ennemis du donjon avec `cap_acc` : le rapport affiche l'ACC capée. Hors
     /// recherche.
     pub boss_res: Option<f64>,
+    /// L'équipement du monstre : ses mains sont dans la fiche (`GearEffects::apply`), ses effets
+    /// sur les dégâts et la relique comptés par `values`.
+    pub gear: GearEffects,
+}
+
+/// Les stats de combat sans buffs d'un monstre : fiche + base × `combat_pct`, plus le bonus de
+/// relique.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CombatStats {
+    pub hp: f64,
+    pub atk: f64,
+    pub def: f64,
+    pub relic: RelicBonus,
 }
 
 impl Default for DerivedCriteria {
@@ -124,6 +144,7 @@ impl Default for DerivedCriteria {
             target_spd: 0.0,
             without: [0.0; 3],
             boss_res: None,
+            gear: GearEffects::default(),
         }
     }
 }
@@ -165,12 +186,44 @@ impl DerivedCriteria {
         }
     }
 
-    /// `[DMG, EHP, EHP_D]` pour une fiche et une vitesse de combat.
-    pub fn values(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> [f64; 3] {
+    /// PV, ATK et DEF de combat sans buffs : fiche + base × `combat_pct`, plus la propriété unique
+    /// de la relique, lue sur les stats de combat sans elle (pas de cercle : une relique ne lit
+    /// jamais la stat qu'elle donne).
+    pub fn combat_stats(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> CombatStats {
         let combat = |f: Sheet, pct: f64| sheet[f] + m.base[f] * pct / 100.0;
-        let hp = combat(Sheet::Hp, self.combat_pct[0]);
-        let atk = combat(Sheet::Atk, self.combat_pct[1]) * if self.atk_buff { 1.5 } else { 1.0 };
-        let def = combat(Sheet::Def, self.combat_pct[2]);
+        let (hp, atk, def) = (
+            combat(Sheet::Hp, self.combat_pct[0]),
+            combat(Sheet::Atk, self.combat_pct[1]),
+            combat(Sheet::Def, self.combat_pct[2]),
+        );
+        let mut read = [0.0; 8];
+        read[Sheet::Hp] = hp;
+        read[Sheet::Atk] = atk;
+        read[Sheet::Def] = def;
+        read[Sheet::Spd] = combat_speed;
+        let relic = self
+            .gear
+            .relic
+            .map_or(RelicBonus::default(), |r| r.bonus(&read));
+        let plus = |f: Sheet, pct: f64| m.base[f] * pct / 100.0;
+        CombatStats {
+            hp: hp + plus(Sheet::Hp, relic.hp_pct),
+            atk: atk + plus(Sheet::Atk, relic.atk_pct),
+            def: def + plus(Sheet::Def, relic.def_pct),
+            relic,
+        }
+    }
+
+    /// `[DMG, EHP, EHP_D]` pour une fiche (mains d'équipement comprises) et une vitesse de combat.
+    pub fn values(&self, m: &Monster, sheet: &Stats, combat_speed: f64) -> [f64; 3] {
+        let CombatStats {
+            hp,
+            atk,
+            def,
+            relic,
+        } = self.combat_stats(m, sheet, combat_speed);
+        let atk = atk * if self.atk_buff { 1.5 } else { 1.0 };
+        let mods = &self.gear.mods;
         let dmg = self.skill.as_ref().map_or(0.0, |s| {
             let vars = Vars {
                 atk,
@@ -183,18 +236,25 @@ impl DerivedCriteria {
                 target_spd: self.target_spd,
                 ..Vars::default()
             };
-            let cd = (sheet[Sheet::Cd] + self.cd_points) / 100.0;
+            // Cibles à PV pleins : 222 compte en entier, 223 pas du tout.
+            let mut cd = sheet[Sheet::Cd] + self.cd_points + mods.high_hp_cd;
+            if let Some(i) = usize::from(s.slot).checked_sub(1).filter(|&i| i < 4) {
+                cd += mods.skill_cd[i];
+            }
+            if !s.aoe {
+                cd += mods.single_cd;
+            }
             damage::hit(&HitInput {
                 formula: s.formula.eval(&vars),
                 skillups: s.bonus,
                 hits: s.hits,
                 crit: self.crit(m, sheet[Sheet::Cr]),
-                crit_dmg: cd,
-                // ponytail: ni DMG% ni dégâts en plus avant les tâches 4 et 5.
-                dmg_pct: 0.0,
+                crit_dmg: cd / 100.0,
+                dmg_pct: (mods.dmg_vs(self.target_element.as_deref()) + relic.dmg_pct) / 100.0,
                 target_def: self.target_def,
                 variance: 1.0,
-                additional: 0.0,
+                // ponytail: ATK lue après Hausse ATK (×1,5), hypothèse non vérifiée.
+                additional: mods.additional_per_hit(hp, atk, def, combat_speed),
             })
         });
         let (hp, def) = if self.ehp_combat {
@@ -219,7 +279,7 @@ impl DerivedCriteria {
     /// bonus du compte plus lead, comme `BuildCriteria::spd_bonus_pct`). À rappeler après tout
     /// changement de `combat_pct`, `cd_points`, `skill` ou de la cible : sinon les rolls sont faux.
     pub fn set_without(&mut self, m: &Monster, spd_bonus_pct: f64) {
-        let sheet = stats::sheet_stats(m, &[], None);
+        let sheet = self.gear.apply(stats::sheet_stats(m, &[], None));
         self.without = self.values(m, &sheet, stats::combat_speed(m, &sheet, spd_bonus_pct));
     }
 }

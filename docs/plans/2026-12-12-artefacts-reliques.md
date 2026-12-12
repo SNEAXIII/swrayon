@@ -190,6 +190,26 @@ les artefacts et la relique en place du monstre : `swrayon current` montre la fi
 **3 854 d'ATK de fiche à Teshar** ; `cargo current data/criteria-gb12teshar-nb12astar.toml`
 tourne.
 
+**Departures:**
+- Équipement **en place** jusqu'à la tâche 6 :
+  - `gear::equipped(account, unit_id)` le donne ;
+  - il est porté par `DerivedCriteria::gear: GearEffects { points, mods, relic }`, posé à la fin de `config::resolve` ;
+  - **convention** : toute fiche passée à `objective` ou `values` contient déjà l'équipement (`gear.apply`, `search::with_gear`, `bare_sheet` dans `search`).
+- Noms :
+  - `Loadout`, `DmgMods { skill_cd[4], first_hit_cd, single_cd, high_hp_cd, low_hp_cd, additional[4], element_dmg[5], cd_received, element_received[5] }` avec `of`, `dmg_vs`, `additional_per_hit` ;
+  - `RelicProperty`, `RelicBonus`, `gear::relic_bonus` ;
+  - `stats::{gear_points, sheet_with_gear}` ;
+  - `derived::{CombatStats, DerivedCriteria::combat_stats}` ;
+  - `DamageSkill::{slot, aoe}`.
+- Teshar : 3 853,76, arrondi à 3 854 comme le jeu (le test arrondit).
+- Dans la recherche :
+  - la propriété unique de la relique est retirée du terme dérivé (`// ponytail:`), la main compte ;
+  - le majorant tangent est coupé quand il y a des dégâts en plus (borne du coin) ;
+  - `deps` ajoute les stats lues par les dégâts en plus.
+- Le simulateur ne joue pas encore les effets (tâche 9), mais ses fiches comptent les mains et le bonus de relique.
+- 5 lignes de dette ; la ligne « Artefacts ignorés » est retirée.
+- `tests/search.rs` `real_export_benchmark` (`#[ignore]`, hors de cette tâche) prend le premier `.json` de `data/`, qui peut être `result.json`.
+
 ### Task 5: `DMG` sur les cibles des séquences
 
 **Files:** `src/derived.rs`, `src/config.rs`, `src/skills.rs`, `src/search.rs` (`DerivedTerm::deps` seulement), `tests/config.rs`, `tests/derived.rs`

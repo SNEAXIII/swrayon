@@ -186,6 +186,16 @@ fn derived_score(m: &Monster, sheet: &Stats, c: &BuildCriteria) -> f64 {
     c.derived.score(&c.derived.values(m, sheet, speed))
 }
 
+/// La fiche sans runes : base, plus les mains de l'équipement du monstre (`DerivedCriteria::gear`).
+fn bare_sheet(m: &Monster, c: &BuildCriteria) -> Stats {
+    c.derived.gear.apply(stats::sheet_stats(m, &[], None))
+}
+
+/// La fiche d'un build avec l'équipement du monstre : celle que `objective` attend.
+pub fn with_gear(m: &Monster, runes: &[&Rune], c: &BuildCriteria) -> Stats {
+    c.derived.gear.apply(stats::sheet_with_intangible(m, runes))
+}
+
 pub fn best_build(m: &Monster, pool: &[&Rune], criteria: &BuildCriteria) -> SearchOutcome {
     best_build_stats(m, pool, criteria).0
 }
@@ -295,7 +305,7 @@ impl Builds {
         Builds {
             problem,
             runes: pool.iter().map(|r| (r.slot, r.id)).collect(),
-            offset: stats::score(m, &stats::sheet_stats(m, &[], None), &criteria.weights),
+            offset: stats::score(m, &bare_sheet(m, criteria), &criteria.weights),
             queue: VecDeque::new(),
             after: None,
             cap: 16,
@@ -352,7 +362,7 @@ struct Limits {
 }
 
 fn limits(m: &Monster, criteria: &BuildCriteria) -> Limits {
-    let mut shift = stats::sheet_stats(m, &[], None);
+    let mut shift = bare_sheet(m, criteria);
     // Les contraintes deviennent des écarts à la fiche sans runes.
     shift[Sheet::Spd] += m.base[Sheet::Spd] * criteria.spd_bonus_pct / 100.0;
     // La vitesse arrondie x' = ceil(x) : x' ≥ v ⇔ x > ⌈v⌉ − 1, x' ≤ v ⇔ x ≤ ⌊v⌋ (à EPS près,
@@ -405,7 +415,7 @@ fn find_best(
     let score_of = |s: &Stats| stats::score_gain(m, s, &weights);
     // Le score d'une fiche vaut l'objectif de ses runes et sets plus celui de la fiche nue (la
     // part dérivée est absolue).
-    let offset = stats::score(m, &stats::sheet_stats(m, &[], None), &weights);
+    let offset = stats::score(m, &bare_sheet(m, criteria), &weights);
     let main = Problem::new(
         m,
         pool,
@@ -431,7 +441,7 @@ fn find_best(
         Ok(Some((_, idx))) => {
             let mut runes: Vec<&Rune> = idx.iter().map(|&i| pool[i]).collect();
             runes.sort_by_key(|r| r.slot);
-            let score = objective(m, &stats::sheet_with_intangible(m, &runes), criteria);
+            let score = objective(m, &with_gear(m, &runes, criteria), criteria);
             return SearchOutcome::Found {
                 runes: std::array::from_fn(|k| runes[k].id),
                 score,
@@ -565,7 +575,11 @@ impl DerivedTerm {
         if c.derived.is_empty() {
             return None;
         }
-        let d = &c.derived;
+        let mut d = c.derived.clone();
+        // ponytail: la propriété unique de la relique (floor(stat / X), non additive) n'entre pas
+        // dans la recherche, qui ne voit que sa main (dans la fiche) ; `objective` et le rapport la
+        // comptent. La tâche 6 la gère.
+        d.gear.relic = None;
         let live = |i: usize| i != Derived::Dmg as usize || d.skill.is_some();
         Some(DerivedTerm {
             m: m.clone(),
@@ -599,7 +613,12 @@ impl DerivedTerm {
             let concave = match (d, &self.c.skill) {
                 // La moyenne (1 + CR × CD) et le palier du cap de CR ne sont pas log-concaves :
                 // borne du coin seule ; avec assume_crit le coup est toujours critique.
-                (Derived::Dmg, Some(s)) => self.c.assume_crit && s.formula.is_log_concave(),
+                // Les dégâts en plus (somme de termes) ne sont pas non plus log-concaves.
+                (Derived::Dmg, Some(s)) => {
+                    self.c.assume_crit
+                        && s.formula.is_log_concave()
+                        && self.c.gear.mods.additional.iter().all(|&a| a == 0.0)
+                }
                 (Derived::Dmg, None) => false,
                 _ => true,
             };
@@ -695,6 +714,13 @@ impl DerivedTerm {
                         Var::Spd => Some(Sheet::Spd),
                         _ => None,
                     })
+                    .chain(
+                        [Sheet::Hp, Sheet::Atk, Sheet::Def, Sheet::Spd]
+                            .into_iter()
+                            .zip(self.c.gear.mods.additional)
+                            .filter(|&(_, a)| a > 0.0)
+                            .map(|(f, _)| f),
+                    )
                     .chain([Sheet::Cd])
                     .chain((!self.c.assume_crit).then_some(Sheet::Cr))
                     .collect(),
@@ -968,7 +994,7 @@ impl Problem {
         };
         // Plafonds de score : au-delà, une stat ne compte plus. Une rune ne domine alors une autre
         // que si elle a autant de ces stats et un objectif au moins égal sans elles.
-        let fiche0 = stats::sheet_stats(m, &[], None);
+        let fiche0 = bare_sheet(m, c);
         let unit = |i: usize| {
             let mut e = [0.0; 8];
             e[i] = 1.0;

@@ -51,8 +51,10 @@ fn fighters_match_derived_criteria_and_combat_speed() {
             .iter()
             .filter(|r| r.owner == Some(*id))
             .collect();
-        let sheet = stats::sheet_with_intangible(&t.monster, &worn);
         let d = &t.criteria.derived;
+        let sheet = d
+            .gear
+            .apply(stats::sheet_with_intangible(&t.monster, &worn));
         let speed = assign::combat_speed(&t.monster, &worn, &t.criteria);
         assert!(
             d.combat_pct[0] > 0.0,
@@ -65,7 +67,8 @@ fn fighters_match_derived_criteria_and_combat_speed() {
         assert_eq!(f64::from(f.speed), speed);
         // Valeurs de la fixture, écrites en dur (runes, tours, guilde et lead compris).
         let expected = match f.name.as_str() {
-            "Rica" => (17_298, 1_832, 785, 255, 159.0),
+            // Rica porte l'artefact 5001 (PV +1 500) et la relique 7001 (ATK +7 % de la base, 800).
+            "Rica" => (18_798, 1_888, 785, 255, 159.0),
             _ => (7_500, 876, 875, 114, 75.0),
         };
         assert_eq!(

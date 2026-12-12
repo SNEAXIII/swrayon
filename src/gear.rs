@@ -3,7 +3,9 @@
 
 use serde::Deserialize;
 
-use crate::export::Stat;
+use crate::config::element_name;
+use crate::export::{Account, Monster, Stat};
+use crate::stats::{self, Sheet, Stats};
 
 /// Un artefact (slot 1 : élément, slot 2 : archétype).
 #[derive(Debug, Clone, PartialEq)]
@@ -196,6 +198,203 @@ pub fn removal_cost(rank: u8) -> Option<u32> {
     [300, 2_000, 5_000, 15_000, 30_000]
         .get(usize::from(rank).checked_sub(1)?)
         .copied()
+}
+
+/// L'équipement d'un monstre : au plus deux artefacts (jamais intangibles) et une relique.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Loadout<'a> {
+    pub artifacts: [Option<&'a Artifact>; 2],
+    pub relic: Option<&'a Relic>,
+}
+
+/// L'équipement que `unit_id` porte dans l'export : ses artefacts non intangibles (rangés par slot,
+/// deux au plus) et la relique gravée pour lui.
+// ponytail: tant que la recherche ne choisit pas l'équipement (tâche 6), le monstre porte ce qu'il
+// porte dans l'export ; un troisième artefact porté (impossible en jeu) est ignoré.
+pub fn equipped(account: &Account, unit_id: u64) -> Loadout<'_> {
+    let mut worn: Vec<&Artifact> = account
+        .artifacts
+        .iter()
+        .filter(|a| a.owner == Some(unit_id) && !a.intangible)
+        .collect();
+    worn.sort_by_key(|a| a.slot);
+    Loadout {
+        artifacts: [worn.first().copied(), worn.get(1).copied()],
+        relic: account
+            .relics
+            .iter()
+            .find(|r| r.engraved.contains(&unit_id)),
+    }
+}
+
+/// Les effets d'artefacts qui touchent les dégâts, additionnés sur l'équipement. Valeurs en
+/// points de pourcentage, comme dans l'export.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct DmgMods {
+    /// CD par slot de skill S1 à S4 (400–403, plus 410 sur S3 et S4).
+    pub skill_cd: [f64; 4],
+    /// CD du premier coup de chaque skill (411), simulateur seulement.
+    pub first_hit_cd: f64,
+    /// CD sur une cible unique (224), jamais sur un skill `aoe`.
+    pub single_cd: f64,
+    /// CD × PV % de la cible (222).
+    pub high_hp_cd: f64,
+    /// CD × (1 − PV % de la cible) (223).
+    pub low_hp_cd: f64,
+    /// Dégâts en plus par coup, en % des PV, ATK, DEF et SPD de combat (218–221).
+    pub additional: [f64; 4],
+    /// Dégâts infligés à un ennemi de l'élément, indexés par id d'élément de l'export moins 1
+    /// (300–304).
+    pub element_dmg: [f64; 5],
+    /// Défense, pour le simulateur : CD reçu (214) et dégâts reçus par élément (305–309).
+    pub cd_received: f64,
+    pub element_received: [f64; 5],
+}
+
+impl DmgMods {
+    pub fn of(loadout: &Loadout) -> DmgMods {
+        let mut out = DmgMods::default();
+        let effects = loadout
+            .artifacts
+            .iter()
+            .flatten()
+            .flat_map(|a| a.effects.iter().copied());
+        for (id, v) in effects {
+            match id {
+                400..=403 => out.skill_cd[usize::from(id - 400)] += v,
+                410 => {
+                    out.skill_cd[2] += v;
+                    out.skill_cd[3] += v;
+                }
+                411 => out.first_hit_cd += v,
+                224 => out.single_cd += v,
+                222 => out.high_hp_cd += v,
+                223 => out.low_hp_cd += v,
+                218..=221 => out.additional[usize::from(id - 218)] += v,
+                214 => out.cd_received += v,
+                _ => {
+                    for element in 1..=5u8 {
+                        let slot = usize::from(element - 1);
+                        if element_effect(element, false) == Some(id) {
+                            out.element_dmg[slot] += v;
+                        } else if element_effect(element, true) == Some(id) {
+                            out.element_received[slot] += v;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Dégâts infligés en plus contre un ennemi d'élément `target` (nom SWARFARM), en points ;
+    /// 0 pour `None` ou un élément inconnu (Pure).
+    pub fn dmg_vs(&self, target: Option<&str>) -> f64 {
+        let Some(target) = target else { return 0.0 };
+        (1..=5u8)
+            .find(|&e| element_name(e) == target)
+            .map_or(0.0, |e| self.element_dmg[usize::from(e - 1)])
+    }
+
+    /// Dégâts en plus d'un coup, en points de stat, pour des PV, ATK, DEF et SPD de combat.
+    pub fn additional_per_hit(&self, hp: f64, atk: f64, def: f64, spd: f64) -> f64 {
+        [hp, atk, def, spd]
+            .iter()
+            .zip(self.additional)
+            .map(|(stat, pct)| stat * pct / 100.0)
+            .sum()
+    }
+}
+
+/// La propriété unique d'une relique, sans ses autres champs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RelicProperty {
+    pub family: RelicFamily,
+    pub stat: RelicStat,
+    pub threshold: f64,
+    pub bonus: f64,
+}
+
+/// Ce que donne la propriété unique d'une relique, en points de pourcentage.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RelicBonus {
+    /// % de la base ajoutés aux PV, à l'ATK et à la DEF de combat.
+    pub hp_pct: f64,
+    pub atk_pct: f64,
+    pub def_pct: f64,
+    /// Dégâts infligés (Conquest).
+    pub dmg_pct: f64,
+    /// Réduction des dégâts reçus (Resolute), pour le simulateur, hors `EHP`.
+    pub reduction: f64,
+}
+
+impl RelicProperty {
+    pub fn of(relic: &Relic) -> RelicProperty {
+        RelicProperty {
+            family: relic.family,
+            stat: relic.stat,
+            threshold: relic.threshold,
+            bonus: relic.bonus,
+        }
+    }
+
+    /// `floor(stat lue / X) × b` ; `combat` : PV, ATK, DEF et SPD de combat sans buffs (index de
+    /// `Sheet`).
+    pub fn bonus(&self, combat: &Stats) -> RelicBonus {
+        let read = combat[match self.stat {
+            RelicStat::Hp => Sheet::Hp,
+            RelicStat::Atk => Sheet::Atk,
+            RelicStat::Def => Sheet::Def,
+            RelicStat::Spd => Sheet::Spd,
+        }];
+        let n = if self.threshold > 0.0 {
+            (read / self.threshold).floor().max(0.0)
+        } else {
+            0.0
+        };
+        let v = n * self.bonus;
+        let mut out = RelicBonus::default();
+        match self.family {
+            RelicFamily::Valiant => out.atk_pct = v,
+            RelicFamily::Timeless => out.def_pct = v,
+            RelicFamily::Primal => out.hp_pct = v,
+            RelicFamily::Conquest => out.dmg_pct = v,
+            RelicFamily::Resolute => out.reduction = v,
+            // ponytail: Restore (soins) n'a pas d'effet sur les dégâts ni les stats : ignorée.
+            RelicFamily::Restore => {}
+        }
+        out
+    }
+}
+
+/// La propriété unique de `relic` sur des stats de combat sans buffs.
+// ponytail: Valiant, Timeless et Primal comptent en % de la base (hypothèse, non vérifiée en jeu).
+pub fn relic_bonus(relic: &Relic, combat: &Stats) -> RelicBonus {
+    RelicProperty::of(relic).bonus(combat)
+}
+
+/// Tout ce qu'un équipement fixe change pour un monstre, prêt à porter dans les critères.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct GearEffects {
+    /// Apport des mains à la fiche (artefacts en valeur fixe, relique en % de la base).
+    pub points: Stats,
+    pub mods: DmgMods,
+    pub relic: Option<RelicProperty>,
+}
+
+impl GearEffects {
+    pub fn of(m: &Monster, loadout: &Loadout) -> GearEffects {
+        GearEffects {
+            points: stats::gear_points(m, loadout),
+            mods: DmgMods::of(loadout),
+            relic: loadout.relic.map(RelicProperty::of),
+        }
+    }
+
+    /// Ajoute l'apport des mains à une fiche de runes.
+    pub fn apply(&self, sheet: Stats) -> Stats {
+        std::array::from_fn(|i| sheet[i] + self.points[i])
+    }
 }
 
 #[derive(Deserialize)]

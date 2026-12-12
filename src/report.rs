@@ -261,7 +261,11 @@ pub fn build(
             .collect();
 
         let joker = stats::intangible_set(&worn);
-        let sheet = stats::sheet_stats(m, &worn, joker);
+        let sheet = a
+            .criteria
+            .derived
+            .gear
+            .apply(stats::sheet_stats(m, &worn, joker));
         let speed = assign::combat_speed(m, &worn, &a.criteria);
         let active = stats::active_sets(&worn, joker);
         let mut sets: Vec<String> = active

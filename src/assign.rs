@@ -76,7 +76,11 @@ fn equipped_build(account: &Account, t: &ResolvedMonster) -> Assignment {
     let outcome = match <[&Rune; 6]>::try_from(&equipped[..]) {
         Ok(build) => SearchOutcome::Found {
             runes: build.map(|r| r.id),
-            score: search::objective(m, &stats::sheet_with_intangible(m, &equipped), &t.criteria),
+            score: search::objective(
+                m,
+                &search::with_gear(m, &equipped, &t.criteria),
+                &t.criteria,
+            ),
         },
         Err(_) => SearchOutcome::NoBuild {
             reason: format!("{} of 6 runes equipped", equipped.len()),
@@ -745,7 +749,7 @@ impl<'a> Solver<'a> {
             tried += 1;
             self.traces[k].tried += 1;
             let worn = runes.map(|id| self.by_id[&id]);
-            let score = search::objective(m, &stats::sheet_with_intangible(m, &worn), &c);
+            let score = search::objective(m, &search::with_gear(m, &worn, &c), &c);
             let found = SearchOutcome::Found { runes, score };
             self.place(k, found, runes.to_vec(), c.clone(), &allowed);
             if !self.followers_feasible(k) {

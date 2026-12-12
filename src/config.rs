@@ -9,6 +9,7 @@ use crate::bestiary::{Bestiary, Lead};
 use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, Derived, DerivedCriteria};
 use crate::dungeons::{Dungeons, Summary};
 use crate::export::{Account, Monster, Rune, Stat};
+use crate::gear;
 use crate::search::BuildCriteria;
 use crate::skills::{Skills, Var};
 use crate::stats::{self, Sheet};
@@ -448,12 +449,14 @@ pub fn resolve(
     // En dernier : skill, cible, % et bonus de vitesse sont posés.
     for t in &mut targets {
         let c = &mut t.criteria;
-        c.derived.set_without(&t.monster, c.spd_bonus_pct);
         let equipped: Vec<_> = account
             .runes
             .iter()
             .filter(|r| r.owner == Some(t.monster.unit_id))
             .collect();
+        c.derived.gear =
+            gear::GearEffects::of(&t.monster, &gear::equipped(account, t.monster.unit_id));
+        c.derived.set_without(&t.monster, c.spd_bonus_pct);
         dmg_weights(c, &t.monster, &equipped);
     }
 
@@ -903,7 +906,7 @@ fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune]) {
         c.derived
             .values(m, f, stats::combat_speed(m, f, c.spd_bonus_pct))[0]
     };
-    let sheet = stats::sheet_stats(m, worn, None);
+    let sheet = c.derived.gear.apply(stats::sheet_stats(m, worn, None));
     let v0 = dmg(&sheet);
     if w == 0.0 || v0 <= 0.0 {
         return;

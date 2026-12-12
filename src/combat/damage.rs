@@ -108,7 +108,8 @@ impl Attack {
             hits: self.hits,
             crit: if crit { Crit::Always } else { Crit::Never },
             crit_dmg: attacker.crit_dmg / 100.0,
-            // ponytail: ni DMG% d'élément ni dégâts en plus avant les tâches 4 et 5.
+            // ponytail: ni DMG% d'élément ni dégâts en plus avant la tâche 9 (le simulateur ne
+            // joue pas encore l'équipement).
             dmg_pct: 0.0,
             target_def,
             variance,

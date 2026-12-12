@@ -14,9 +14,10 @@ use crate::stats::{self, Sheet, Stats};
 ///
 /// - `report: None` : les runes en place dans l'export ; `Some` : la fiche du build du rapport
 ///   (l'équipe doit y figurer, sinon une erreur).
-/// - PV, ATK et DEF = fiche + base × `combat_pct` (tours, guilde, lead, sets Fight, déjà posés
-///   par `config::resolve`) ; CD = fiche + `cd_points` ; vitesse = `stats::combat_speed` avec
-///   le bonus du compte et du lead ; CR = fiche + CR du lead de l'équipe.
+/// - PV, ATK et DEF = fiche (mains d'équipement comprises) + base × `combat_pct` (tours, guilde,
+///   lead, sets Fight, déjà posés par `config::resolve`) + bonus de relique
+///   (`combat_stats`) ; CD = fiche + `cd_points` ; vitesse = `stats::combat_speed` avec le bonus du
+///   compte et du lead ; CR = fiche + CR du lead de l'équipe.
 /// - Le buff « Hausse ATK » du TOML (`atk_buff`) n'est pas compté : le moteur le pose en effet.
 /// - Les skills sont ceux de l'export, avec leur **niveau réel** : le cooldown se lit à ce niveau,
 ///   alors que les dégâts se calculent au niveau max, comme `DMG` (`Attack::new`). Un id absent
@@ -59,17 +60,18 @@ pub fn fighters(
             let sheet = sheet(account, t, report)?;
             let c = &t.criteria;
             let d = &c.derived;
-            let combat = |f: Sheet, pct: f64| sheet[f] + m.base[f] * pct / 100.0;
-            let hp = combat(Sheet::Hp, d.combat_pct[0]).floor() as u32;
+            let speed = stats::combat_speed(m, &sheet, c.spd_bonus_pct);
+            let combat = d.combat_stats(m, &sheet, speed);
+            let hp = combat.hp.floor() as u32;
             Ok(Fighter {
                 name: name.trim().to_string(),
                 position,
                 element: config::element_name(m.element).to_string(),
                 max_hp: hp,
                 hp,
-                atk: combat(Sheet::Atk, d.combat_pct[1]).floor() as u32,
-                def: combat(Sheet::Def, d.combat_pct[2]).floor() as u32,
-                speed: stats::combat_speed(m, &sheet, c.spd_bonus_pct) as u32,
+                atk: combat.atk.floor() as u32,
+                def: combat.def.floor() as u32,
+                speed: speed as u32,
                 crit_rate: sheet[Sheet::Cr] + lead_cr[position],
                 crit_dmg: sheet[Sheet::Cd] + d.cd_points,
                 skills: m
@@ -103,7 +105,10 @@ fn sheet(account: &Account, t: &ResolvedMonster, report: Option<&Report>) -> Res
                 .iter()
                 .filter(|r| r.owner == Some(m.unit_id))
                 .collect();
-            Ok(stats::sheet_with_intangible(m, &worn))
+            Ok(t.criteria
+                .derived
+                .gear
+                .apply(stats::sheet_with_intangible(m, &worn)))
         }
     }
 }
