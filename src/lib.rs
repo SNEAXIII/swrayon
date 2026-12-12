@@ -3,6 +3,7 @@ pub mod bestiary;
 pub mod coherence;
 pub mod combat;
 pub mod config;
+pub mod damage;
 pub mod derived;
 pub mod dungeons;
 pub mod export;

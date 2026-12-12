@@ -60,7 +60,7 @@ fn fighters_match_derived_criteria_and_combat_speed() {
         );
         // Source indépendante : l'EHP de combat de `DerivedCriteria` (PV et DEF de combat).
         let ehp = d.values(&t.monster, &sheet, speed)[1];
-        let mine = f64::from(f.max_hp) * (1140.0 + 3.5 * f64::from(f.def)) / 1000.0;
+        let mine = f64::from(f.max_hp) * (1142.0 + 3.572 * f64::from(f.def)) / 1000.0;
         assert!((ehp - mine).abs() / ehp < 1e-3, "{ehp} vs {mine}");
         assert_eq!(f64::from(f.speed), speed);
         // Valeurs de la fixture, écrites en dur (runes, tours, guilde et lead compris).

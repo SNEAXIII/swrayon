@@ -1,13 +1,13 @@
 //! Dégâts d'un coup allié, au pire cas : formule du skill, bonus des montées au max, nombre de
 //! coups, crit par cible (avantage d'élément compris), DEF de la cible, variance alliée.
 //!
-//! Même calcul que `derived::DerivedCriteria::values` (formule, bonus, coups, facteur de DEF) ;
-//! ici le crit est décidé cible par cible au lieu d'une espérance, et les variables de combat
-//! (PV courants) sont remplies.
+//! Même formule que `derived::DerivedCriteria::values` : `damage::hit` ; ici le crit est décidé
+//! cible par cible au lieu d'une espérance, et les variables de combat (PV courants) sont remplies.
 
 use super::engine::Fighter;
-use super::{ALLY_VARIANCE, ELEMENT_CR, ENEMY_VARIANCE, GLANCING};
-use crate::config::element_beats;
+use super::{ALLY_VARIANCE, ENEMY_VARIANCE, GLANCING};
+use crate::damage::{self, Crit, HitInput};
+pub use crate::damage::{def_factor, element_cr};
 use crate::skills::{Formula, Skill, Vars};
 
 /// Le skill prêt à frapper : formule décodée, bonus au niveau max, coups.
@@ -26,24 +26,6 @@ pub struct Strike {
     /// CR atteint contre cette cible, élément compris.
     pub crit_rate: f64,
     pub glancing: bool,
-}
-
-/// Part des dégâts qui passent la DEF : `1000 / (1140 + 3,5 × DEF)`.
-pub fn def_factor(def: f64) -> f64 {
-    1000.0 / (1140.0 + 3.5 * def)
-}
-
-/// Bonus de CR de l'élément de `attacker` contre `target` : +15, −15 ou 0 (Pure neutre ;
-/// Lumière et Ténèbres s'avantagent l'une l'autre).
-pub fn element_cr(attacker: &str, target: &str) -> f64 {
-    match (
-        element_beats(attacker, target),
-        element_beats(target, attacker),
-    ) {
-        (true, _) => ELEMENT_CR,
-        (false, true) => -ELEMENT_CR,
-        _ => 0.0,
-    }
 }
 
 impl Attack {
@@ -73,9 +55,9 @@ impl Attack {
         let crit_rate = attacker.crit_rate + bonus_cr;
         let crit = crit_rate >= 100.0;
         let glancing = bonus_cr < 0.0;
-        let damage = self.raw(attacker, target, target_def, ALLY_VARIANCE);
+        let damage = self.raw(attacker, target, target_def, crit, ALLY_VARIANCE);
         Strike {
-            damage: finish(damage, crit, attacker.crit_dmg, glancing),
+            damage: finish(damage, glancing),
             crit,
             crit_rate,
             glancing,
@@ -85,17 +67,24 @@ impl Attack {
     /// Le coup d'un ennemi, au pire cas pour l'équipe : toujours critique, haut de la variance,
     /// jamais écrasé (l'élément ne joue pas).
     pub fn strike_enemy(&self, attacker: &Fighter, target: &Fighter, target_def: f64) -> Strike {
-        let damage = self.raw(attacker, target, target_def, ENEMY_VARIANCE);
+        let damage = self.raw(attacker, target, target_def, true, ENEMY_VARIANCE);
         Strike {
-            damage: finish(damage, true, attacker.crit_dmg, false),
+            damage: finish(damage, false),
             crit: true,
             crit_rate: 100.0,
             glancing: false,
         }
     }
 
-    /// Formule, bonus, coups, DEF de la cible et variance, avant crit et écrasement.
-    fn raw(&self, attacker: &Fighter, target: &Fighter, target_def: f64, variance: f64) -> f64 {
+    /// `damage::hit` sur les stats de combat, avant écrasement.
+    fn raw(
+        &self,
+        attacker: &Fighter,
+        target: &Fighter,
+        target_def: f64,
+        crit: bool,
+        variance: f64,
+    ) -> f64 {
         let vars = Vars {
             atk: f64::from(attacker.atk),
             hp: f64::from(attacker.max_hp),
@@ -113,11 +102,18 @@ impl Attack {
             attack_cur_hp: f64::from(attacker.hp),
             attack_loss_hp: f64::from(attacker.max_hp.saturating_sub(attacker.hp)),
         };
-        self.formula.eval(&vars)
-            * (1.0 + self.bonus)
-            * f64::from(self.hits)
-            * def_factor(target_def)
-            * variance
+        damage::hit(&HitInput {
+            formula: self.formula.eval(&vars),
+            skillups: self.bonus,
+            hits: self.hits,
+            crit: if crit { Crit::Always } else { Crit::Never },
+            crit_dmg: attacker.crit_dmg / 100.0,
+            // ponytail: ni DMG% d'élément ni dégâts en plus avant les tâches 4 et 5.
+            dmg_pct: 0.0,
+            target_def,
+            variance,
+            additional: 0.0,
+        })
     }
 }
 
@@ -130,11 +126,8 @@ fn rate(hp: u32, max: u32) -> f64 {
     }
 }
 
-/// Crit et écrasement appliqués, arrondi à l'inférieur (un résultat négatif ou NaN donne 0).
-fn finish(mut damage: f64, crit: bool, crit_dmg: f64, glancing: bool) -> u32 {
-    if crit {
-        damage *= 1.0 + crit_dmg / 100.0;
-    }
+/// Écrasement appliqué, arrondi à l'inférieur (un résultat négatif ou NaN donne 0).
+fn finish(mut damage: f64, glancing: bool) -> u32 {
     if glancing {
         damage *= 1.0 - GLANCING;
     }

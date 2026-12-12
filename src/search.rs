@@ -597,7 +597,8 @@ impl DerivedTerm {
         for d in Derived::ALL {
             let i = d as usize;
             let concave = match (d, &self.c.skill) {
-                // La moyenne (1 + CR × CD) n'est pas log-concave : borne du coin seule.
+                // La moyenne (1 + CR × CD) et le palier du cap de CR ne sont pas log-concaves :
+                // borne du coin seule ; avec assume_crit le coup est toujours critique.
                 (Derived::Dmg, Some(s)) => self.c.assume_crit && s.formula.is_log_concave(),
                 (Derived::Dmg, None) => false,
                 _ => true,

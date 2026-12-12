@@ -847,6 +847,14 @@ fn apply_team_context(
             r.name
         ));
     }
+    d.crit_capped = summary.is_some();
+    d.lead_cr = lead_cr;
+    // Une cible écrite par l'équipe (PV, DEF) n'a pas d'élément : neutre.
+    d.target_element = if target.is_some() {
+        None
+    } else {
+        boss.map(|b| b.element.clone())
+    };
     match summary {
         None => {
             // Sans donjon (raid, arène…) : crit contre une cible neutre, lead CR seul.

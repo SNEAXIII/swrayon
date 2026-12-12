@@ -276,15 +276,15 @@ fn derived_lines_before_and_after() {
         &[found(1, "Alpha", vec![11])],
         &[alpha],
     );
-    // EHP = PV × (1140 + 3,5 × 500) / 1000 : 10 000 × 2,89 = 28 900, puis 11 600 × 2,89 = 33 524.
+    // EHP = PV × (1142 + 3,572 × 500) / 1000 = PV × 2,928 : 10 000 → 29 280, 11 600 → 33 964,8.
     let text = report::render(&r);
     assert!(
-        text.contains("   EHP 28900 → 33524 (+4624)\n"),
+        text.contains("   EHP 29280 → 33965 (+4685)\n"),
         "missing from:\n{text}"
     );
     let json = serde_json::to_value(&r).unwrap();
     assert_eq!(json["monsters"][0]["derived"][0]["name"], "EHP");
-    assert_eq!(json["monsters"][0]["before"]["derived"][0], 28900.0);
+    assert_eq!(json["monsters"][0]["before"]["derived"][0], 29280.0);
 }
 
 #[test]

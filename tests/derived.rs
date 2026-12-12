@@ -36,21 +36,21 @@ fn ehp_and_broken_def() {
     let [dmg, ehp, ehp_d] = c.values(&m, &sheet, 100.0);
     // Sans skill : DMG = 0.
     close(dmg, 0.0);
-    // PV 10 000, DEF 500 : 10 000 × (1140 + 1750) / 1000 = 28 900.
-    close(ehp, 28_900.0);
-    // DEF × 0,3 = 150 : 10 000 × (1140 + 525) / 1000 = 16 650.
-    close(ehp_d, 16_650.0);
+    // PV 10 000, DEF 500 : 10 000 × (1142 + 3,572 × 500) / 1000 = 29 280.
+    close(ehp, 29_280.0);
+    // DEF × 0,3 = 150 : 10 000 × (1142 + 3,572 × 150) / 1000 = 16 778.
+    close(ehp_d, 16_778.0);
 
     // Tours + guilde, +25 % de base : ignorés par défaut (fiche, comme SWOP).
     c.combat_pct = [25.0, 25.0, 25.0];
-    close(c.values(&m, &sheet, 100.0)[1], 28_900.0);
+    close(c.values(&m, &sheet, 100.0)[1], 29_280.0);
     // `ehp_combat` : PV 10 000 + 2 500 = 12 500, DEF 500 + 125 = 625.
     c.ehp_combat = true;
     let [_, ehp, ehp_d] = c.values(&m, &sheet, 100.0);
-    // 12 500 × (1140 + 2187,5) / 1000 = 41 593,75.
-    close(ehp, 41_593.75);
-    // DEF 187,5 : 12 500 × (1140 + 656,25) / 1000 = 22 453,125.
-    close(ehp_d, 22_453.125);
+    // 12 500 × (1142 + 3,572 × 625) / 1000 = 12 500 × 3,3745 = 42 181,25.
+    close(ehp, 42_181.25);
+    // DEF 187,5 : 12 500 × (1142 + 3,572 × 187,5) / 1000 = 12 500 × 1,81175 = 22 646,875.
+    close(ehp_d, 22_646.875);
 }
 
 #[test]
@@ -85,11 +85,11 @@ fn luna_s3_against_gb12_boss() {
     sheet[Sheet::Cd] = 150.0;
     // ATK de combat 2 500 + 900 × 25 % = 2 725.
     // Formule : 7,2 × 2 725 + 0,15 × 238 620 = 19 620 + 35 793 = 55 413.
-    // × 1,2 (montées) × 1 coup × (1 + (150 + 25) / 100) = 2,75 → 182 862,9.
-    // × 1000 / (1140 + 3,5 × 2 208) = 1000 / 8 868 → 20 620,53…
-    let expected = 55_413.0 * 1.2 * 2.75 * 1000.0 / 8868.0;
+    // × 1 coup × (1 + 0,2 (montées) + 1,75 (CD 150 + 25)) = 2,95 (montées additives).
+    // × 1000 / (1142 + 3,572 × 2 208) = 1000 / 9 028,976.
+    let expected = 55_413.0 * 2.95 * 1000.0 / 9_028.976;
     close(c.values(&m, &sheet, 120.0)[Derived::Dmg as usize], expected);
-    close(expected, 20_620.534_506_089_3);
+    close(expected, 18_104.860_396_129_08);
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn one_hp_roll_is_one_ehp_roll() {
         ..DerivedCriteria::default()
     };
     c.set_without(&m, 15.0);
-    close(c.without[Derived::Ehp as usize], 28_900.0);
+    close(c.without[Derived::Ehp as usize], 29_280.0);
 
     let mut sheet = stats::sheet_stats(&m, &[], None);
     sheet[Sheet::Hp] += 800.0;
@@ -140,8 +140,8 @@ fn average_crit_unless_assumed() {
     let avg = c.values(&m, &sheet, 100.0)[0];
     c.assume_crit = true;
     let crit = c.values(&m, &sheet, 100.0)[0];
-    // × (1 + 0,5 × 1) contre × (1 + 1).
-    close(avg / crit, 0.75);
+    // Montées 0,2 (additives) : × (1 + 0,2 + 0,5 × 1) contre × (1 + 0,2 + 1).
+    close(avg / crit, 1.7 / 2.2);
     // CR plafonné à 100 % : la moyenne rejoint le crit.
     sheet[Sheet::Cr] = 150.0;
     c.assume_crit = false;

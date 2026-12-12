@@ -1,6 +1,8 @@
-//! Stats dérivées d'un monstre : `DMG` (dégâts d'un skill en coup critique), `EHP` et `EHP_D`
-//! (défense cassée). Voir docs/ehp-degats.md.
+//! Stats dérivées d'un monstre : `DMG` (dégâts d'un skill, formule de `damage::hit`), `EHP` et
+//! `EHP_D` (défense cassée) ; la DEF passe par `damage::def_factor`. Voir docs/ehp-degats.md.
 
+use crate::config::element_name;
+use crate::damage::{self, Crit, HitInput, def_factor};
 use crate::export::Monster;
 use crate::skills::{Formula, Skill, Vars};
 use crate::stats::{self, Sheet, Stats};
@@ -81,9 +83,16 @@ pub struct DerivedCriteria {
     pub ehp_combat: bool,
     /// Buff « Hausse ATK » : +50 % de l'ATK totale de combat (runes, tours et lead compris).
     pub atk_buff: bool,
-    /// `DMG` toujours en coup critique, × (1 + CD) ; sinon la moyenne × (1 + CR × CD), CR plafonné
-    /// à 100 %.
+    /// `DMG` toujours en coup critique (`Crit::Always`).
     pub assume_crit: bool,
+    /// Membre d'une équipe de donjon : un coup est critique seulement si CR de fiche + `lead_cr`
+    /// et avantage d'élément contre `target_element` ≥ 100 (ou `assume_crit`), sinon non
+    /// critique. Hors équipe de donjon : la moyenne `1 + CR × CD`, CR plafonné à 100 %.
+    pub crit_capped: bool,
+    /// CR reçu du lead, en points.
+    pub lead_cr: f64,
+    /// Élément (nom SWARFARM) de la cible, le boss du donjon ; `None` : neutre.
+    pub target_element: Option<String>,
     /// `None` : `DMG` vaut 0, son minimum et son poids sont ignorés.
     pub skill: Option<DamageSkill>,
     pub target_hp: f64,
@@ -106,6 +115,9 @@ impl Default for DerivedCriteria {
             ehp_combat: false,
             atk_buff: false,
             assume_crit: false,
+            crit_capped: false,
+            lead_cr: 0.0,
+            target_element: None,
             skill: None,
             target_hp: 0.0,
             target_def: DEFAULT_TARGET_DEF,
@@ -116,9 +128,9 @@ impl Default for DerivedCriteria {
     }
 }
 
-/// PV × (1140 + 3,5 × DEF) / 1000 : les PV divisés par la part des dégâts encaissés.
+/// PV / `def_factor(DEF)` : les PV divisés par la part des dégâts encaissés.
 fn ehp(hp: f64, def: f64) -> f64 {
-    hp * (1140.0 + 3.5 * def) / 1000.0
+    hp / def_factor(def)
 }
 
 impl DerivedCriteria {
@@ -132,6 +144,25 @@ impl DerivedCriteria {
         let i = d as usize;
         (d != Derived::Dmg || self.skill.is_some())
             && (self.min[i].is_some() || self.weights[i] != 0.0)
+    }
+
+    /// Le crit d'un coup de `m` à `sheet_cr` de CR de fiche.
+    fn crit(&self, m: &Monster, sheet_cr: f64) -> Crit {
+        if self.assume_crit {
+            return Crit::Always;
+        }
+        if !self.crit_capped {
+            return Crit::Expected((sheet_cr / 100.0).clamp(0.0, 1.0));
+        }
+        let element = self
+            .target_element
+            .as_deref()
+            .map_or(0.0, |t| damage::element_cr(element_name(m.element), t));
+        if sheet_cr + self.lead_cr + element >= 100.0 {
+            Crit::Always
+        } else {
+            Crit::Never
+        }
     }
 
     /// `[DMG, EHP, EHP_D]` pour une fiche et une vitesse de combat.
@@ -153,15 +184,18 @@ impl DerivedCriteria {
                 ..Vars::default()
             };
             let cd = (sheet[Sheet::Cd] + self.cd_points) / 100.0;
-            // ponytail: CR de fiche seul (ni lead ni avantage d'élément), comme cap_crit sans donjon.
-            let cr = if self.assume_crit {
-                1.0
-            } else {
-                (sheet[Sheet::Cr] / 100.0).clamp(0.0, 1.0)
-            };
-            let crit = 1.0 + cr * cd;
-            s.formula.eval(&vars) * (1.0 + s.bonus) * f64::from(s.hits) * crit * 1000.0
-                / (1140.0 + 3.5 * self.target_def)
+            damage::hit(&HitInput {
+                formula: s.formula.eval(&vars),
+                skillups: s.bonus,
+                hits: s.hits,
+                crit: self.crit(m, sheet[Sheet::Cr]),
+                crit_dmg: cd,
+                // ponytail: ni DMG% ni dégâts en plus avant les tâches 4 et 5.
+                dmg_pct: 0.0,
+                target_def: self.target_def,
+                variance: 1.0,
+                additional: 0.0,
+            })
         });
         let (hp, def) = if self.ehp_combat {
             (hp, def)

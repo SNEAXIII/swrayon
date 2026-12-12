@@ -427,9 +427,15 @@ fn foe(name: &str, element: &str, hp: u32, def: u32) -> Enemy {
     }
 }
 
-/// Dégâts d'un coup à la main : 3 × ATK 2 000 × 1,2 × 1000 / (1140 + 3,5 × DEF) × 0,972.
+/// Dégâts d'un coup non critique à la main : 3 × ATK 2 000 × (1 + 0,2 de montées) × 1000 /
+/// (1142 + 3,572 × DEF) × 0,972.
 fn by_hand(def: f64) -> f64 {
-    3.0 * 2_000.0 * 1.2 * 1000.0 / (1140.0 + 3.5 * def) * 0.972
+    3.0 * 2_000.0 * 1.2 * 1000.0 / (1142.0 + 3.572 * def) * 0.972
+}
+
+/// Le même coup critique, CD 80 : le terme de crit vaut 1 + 0,2 + 0,8 = 2,0 (montées additives).
+fn by_hand_crit(def: f64) -> f64 {
+    by_hand(def) * 2.0 / 1.2
 }
 
 /// Teshar S1 « Arcane Blast » : ATK × 4,2, une frappe, trois montées « Damage +10 % ».
@@ -473,9 +479,9 @@ fn a_hit_matches_the_hand_computation() {
     );
     let run = simulate(&p, &[teshar], &floor, &no_skills());
     let hit = &run.waves[0].turns[0].hits[0];
-    // 2 000 ATK × 4,2 × (1 + 3 × 10 %) × 1000 / (1140 + 3,5 × DEF) × 0,972.
+    // 2 000 ATK × 4,2 × (1 + 3 × 10 %) × 1000 / (1142 + 3,572 × DEF) × 0,972.
     let expected =
-        (2_000.0 * 4.2 * 1.3 * 1000.0 / (1140.0 + 3.5 * f64::from(def)) * 0.972).floor() as u32;
+        (2_000.0 * 4.2 * 1.3 * 1000.0 / (1142.0 + 3.572 * f64::from(def)) * 0.972).floor() as u32;
     assert_eq!(hit.damage, expected);
     assert!(!hit.crit && !hit.glancing);
     assert_eq!(hit.crit_rate, 30.0);
@@ -517,7 +523,7 @@ fn crit_needs_the_cap_without_element_advantage() {
     assert_eq!(low.damage, by_hand(800.0).floor() as u32);
     let capped = hit_of(100.0);
     assert!(capped.crit && capped.alert.is_none());
-    assert_eq!(capped.damage, (by_hand(800.0) * 1.8).floor() as u32);
+    assert_eq!(capped.damage, by_hand_crit(800.0).floor() as u32);
 }
 
 #[test]
@@ -534,7 +540,7 @@ fn aoe_computes_each_target_on_its_own() {
     let hits = &run.waves[0].turns[0].hits;
     assert_eq!(hits.len(), 2);
     assert!(hits[0].crit && !hits[0].glancing && hits[0].crit_rate == 105.0);
-    assert_eq!(hits[0].damage, (by_hand(800.0) * 1.8).floor() as u32);
+    assert_eq!(hits[0].damage, by_hand_crit(800.0).floor() as u32);
     assert!(!hits[1].crit && hits[1].glancing && hits[1].crit_rate == 75.0);
     assert_eq!(hits[1].damage, (by_hand(400.0) * 0.7).floor() as u32);
     assert_eq!(hits[1].target, Target::Enemy(1));
@@ -1203,10 +1209,10 @@ fn the_gb12_boss_hits_the_tank_by_hand_computed_damage() {
     let run = simulate(&p, &slow_team(1_000_000), &floor, &kuhn_skills());
     let kuhn = kuhn_turns(&run.waves[0]);
     // Tour 1 : Frost Blow (S2, plus haut slot prêt), AoE. (1,8 × 9 394 + 2,5 × 2 549) × 1000 /
-    // (1140 + 3,5 × 1000) × 1,028 × (1 + 0,50 + 0,15) = 8 510 sur chacun.
+    // (1142 + 3,572 × 1000) × 1,028 × (1 + 0,50 + 0,15) = 8 377 sur chacun.
     assert_eq!(kuhn[0].slot, Some(2));
     let all: Vec<(Target, u32)> = kuhn[0].hits.iter().map(|h| (h.target, h.damage)).collect();
-    assert_eq!(all, [(Target::Ally(0), 8_510), (Target::Ally(1), 8_510)]);
+    assert_eq!(all, [(Target::Ally(0), 8_377), (Target::Ally(1), 8_377)]);
     assert!(
         kuhn[0]
             .hits
@@ -1216,14 +1222,15 @@ fn the_gb12_boss_hits_the_tank_by_hand_computed_damage() {
     // Tour 2 : Frost Blow en cooldown, Impact sur l'encaisseur seul, même formule.
     assert_eq!(kuhn[1].slot, Some(1));
     let hits: Vec<(Target, u32)> = kuhn[1].hits.iter().map(|h| (h.target, h.damage)).collect();
-    assert_eq!(hits, [(Target::Ally(1), 8_510)]);
-    // Les Golems jouent aussi (ATK 3 454, DEF 1 912) : 4 020 sur l'encaisseur.
+    assert_eq!(hits, [(Target::Ally(1), 8_377)]);
+    // Les Golems jouent aussi (ATK 3 454, DEF 1 912) : 3 957 sur l'encaisseur
+    // (4 020 × (1140 + 3,5 × 1000) / (1142 + 3,572 × 1000)).
     let golem = run.waves[0]
         .turns
         .iter()
         .find(|t| t.actor == Target::Enemy(0))
         .expect("a Golem plays");
-    assert_eq!(golem.hits[0].damage, 4_020);
+    assert_eq!(golem.hits[0].damage, 3_957);
     // Le passif Barrier n'est pas joué : un avertissement pour la vague.
     assert!(
         run.waves[0]
@@ -1307,8 +1314,8 @@ fn a_skillless_enemy_warns_and_a_def_break_lowers_the_ally_def() {
         .filter(|t| t.actor == Target::Enemy(0))
         .map(|t| t.hits[0].damage)
         .collect();
-    // ATK 1 000 × 1000 / (1140 + 3,5 × DEF) × 1,028 × 1,5 : DEF 1 000, puis DEF↓ (300).
-    assert_eq!(&brute_hits[..2], [332, 704]);
+    // ATK 1 000 × 1000 / (1142 + 3,572 × DEF) × 1,028 × 1,5 : DEF 1 000, puis DEF↓ (300).
+    assert_eq!(&brute_hits[..2], [327, 696]);
     let first = w
         .turns
         .iter()
@@ -1366,9 +1373,9 @@ fn the_gb12_wave_4_giant_opens_with_its_s2_on_the_tank_then_s1() {
         .iter()
         .filter(|t| t.actor == Target::Enemy(0))
         .collect();
-    // (8,1 × 7 714 + 120) × 1000 / (1140 + 3,5 × 1000) × 1,028 × (1 + (50 + 15) / 100).
-    let s2: f64 = (8.1 * 7_714.0 + 120.0) * 1000.0 / (1140.0 + 3.5 * 1000.0) * 1.028 * 1.65;
-    let s1: f64 = 5.4 * 7_714.0 * 1000.0 / (1140.0 + 3.5 * 1000.0) * 1.028 * 1.65;
+    // (8,1 × 7 714 + 120) × 1000 / (1142 + 3,572 × 1000) × 1,028 × (1 + (50 + 15) / 100).
+    let s2: f64 = (8.1 * 7_714.0 + 120.0) * 1000.0 / (1142.0 + 3.572 * 1000.0) * 1.028 * 1.65;
+    let s1: f64 = 5.4 * 7_714.0 * 1000.0 / (1142.0 + 3.572 * 1000.0) * 1.028 * 1.65;
     assert_eq!(giant[0].slot, Some(2));
     assert_eq!(giant[0].target, Some(Target::Ally(1)));
     assert_eq!(giant[0].hits.len(), 1);

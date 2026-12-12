@@ -156,6 +156,18 @@ de CD) : les recalculer à la main dans le test, avec la formule en commentaire.
 en plus (non multipliés par le crit ni la DEF) et l'élément dans le DMG% ; `DMG` d'un membre de
 donjon sous le cap vaut le coup non critique ; `cargo tr` passe.
 
+**Departures:**
+- Noms :
+  - `damage::{def_factor, Crit, HitInput, hit, element_cr}`, `HitInput { formula, skillups, hits, crit, crit_dmg, dmg_pct, target_def, variance, additional }` ;
+  - `DerivedCriteria::{crit_capped, lead_cr, target_element}` (`target_element` = élément du boss ; `None` avec une `target` d'équipe : neutre). La tâche 5 le remplace par les cibles des tours.
+- `dmg_pct` et `additional` restent à 0 dans `derived` et `combat`, marqués `// ponytail:`. Les tâches 4 et 5 les remplissent.
+- `combat::damage` réexporte `def_factor` et `element_cr`.
+- Valeurs recalculées :
+  - Kuhn 8 510 → 8 377 ;
+  - EHP du test 28 900 → 29 280 ;
+  - Luna S3 contre le boss de GB12 : 18 104,86.
+- `docs/ehp-degats.md` cite encore `1140 + 3,5` : à reprendre à la tâche 12.
+
 ### Task 4: Les effets d'un équipement sur un monstre
 
 **Files:** `src/gear.rs`, `src/stats.rs`, `src/derived.rs`, `src/assign.rs` (`equipped_build`), `src/combat/fighters.rs`, `tests/gear.rs`, `tests/stats.rs`
