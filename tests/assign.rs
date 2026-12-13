@@ -787,6 +787,50 @@ speed_tune = ["Lushen >= Rica + 1"]
     assert_eq!(lushen.removal_cost, 0);
 }
 
+/// L'ennemi (400, ticks 4 et 8) joue toujours entre Rica (tick 6) et Pyro (tick 9 ou 10) : pas
+/// de solution sans cut, repli. Les speed tunes tiennent encore de bout en bout : Rica (n°1,
+/// poids PV) ne descend pas sous les 150 + 90 que Pyro (n°2) impose derrière elle, sinon Pyro
+/// n'aurait aucune vitesse permise.
+#[test]
+fn fallback_keeps_the_speed_tune_chain_through_unplaced_members() {
+    let toml = r#"
+excluded = ["Veromos"]
+[[monster]]
+name = "Rica"
+focus = "SPD"
+priority = 1
+weights = { HP = 1 }
+[[monster]]
+name = "Pyro"
+focus = "SPD"
+priority = 2
+weights = { HP = 1 }
+[[team]]
+name = "e"
+content = "arena"
+members = ["Rica", "Pyro"]
+enemies = [400]
+speed_tune = ["Rica >= Pyro + 90", "Pyro >= 150"]
+"#;
+    let account = account();
+    let config = config::parse(toml, &account, &bestiary()).unwrap();
+    let result = assign::optimize(&account, &config, None);
+    let rica = get(&result, 1);
+    let pyro = get(&result, 2);
+    assert!(
+        matches!(pyro.outcome, SearchOutcome::Found { .. }),
+        "{:?}",
+        pyro.outcome
+    );
+    let rica_speed = speed(&account, rica, &account.monsters[0]);
+    let pyro_speed = speed(&account, pyro, &account.monsters[1]);
+    assert!(pyro_speed >= 150.0, "{pyro_speed}");
+    assert!(
+        rica_speed >= pyro_speed + 90.0,
+        "{rica_speed} < {pyro_speed} + 90"
+    );
+}
+
 #[test]
 fn neglected_monster_keeps_passing_runes_or_takes_a_bare_build() {
     let toml = |rule: &str| {

@@ -515,10 +515,15 @@ fn tag(config: &Config, text: &str) -> String {
 /// build (ou tout le niveau) est rejeté sans chercher les suivants. Ce module ne pose pas
 /// `Assignment::kill` (`optimize` le fait).
 ///
+/// Repli, quand un monstre n'a aucun build qui laisse une issue : son équipe n'est plus simulée
+/// (ni cut, ni boost, ni kill), mais ses speed tunes tiennent encore de bout en bout, à travers
+/// les membres pas encore runés (`tune_bounds`), et la recherche reprend. Sans issue encore, il
+/// prend son meilleur build dans les vitesses que les speed tunes lui laissent.
+///
 /// Résultat dans l'ordre de traitement, les `keep` et `neglect` après les `optimize`.
-// ponytail: un groupe sans solution complète est parcouru en entier avant le repli (le monstre
-// bloqué prend son meilleur build sans regarder les suivants, et son équipe n'est plus
-// simulée) ; la vérification en avance ne voit qu'un suivant à la fois, donc exponentiel si les
+// ponytail: un groupe sans solution complète est parcouru en entier avant le repli, puis une
+// seconde fois, équipe relâchée (au dernier repli, le monstre bloqué prend son meilleur build
+// sans regarder les suivants) ; la vérification en avance ne voit qu'un suivant à la fois, donc exponentiel si les
 // runes manquent à plusieurs ensemble. Une borne de faisabilité par paire de monstres si ça
 // arrive. Contrainte de kill : la borne ne coupe que l'objectif en vie dans la première vague
 // calculée (voir `combat::simulate_bound` pour ce qui la rend muette) ; un échec plus loin, ou
@@ -1292,30 +1297,34 @@ impl<'a> Solver<'a> {
     }
 
     /// Vitesses de combat permises au niveau k, triées : celles qui laissent une issue à son
-    /// équipe. `None` hors équipe. Une équipe qui n'est plus simulée ne garde que ses speed
-    /// tunes vers les monstres déjà runés.
+    /// équipe. `None` hors équipe. Une équipe qui n'est plus simulée garde ses speed tunes de
+    /// bout en bout, y compris à travers les membres pas encore runés (`tune_bounds`).
     fn allowed_speeds(&mut self, k: usize) -> Option<Vec<u32>> {
         let u = self.levels[k].monster.unit_id;
         let ti = self.team_of(u)?;
-        let (mut lo, mut hi) = self.ranges[&u];
+        let (lo, hi) = self.ranges[&u];
         if self.teams[ti].enforced {
             return Some((lo..=hi).filter(|&v| self.speed_ok(u, v)).collect());
         }
         let team = &self.teams[ti];
-        let speed = |i: usize| self.speeds.get(&team.team.members[i]).copied();
-        let me = team.team.members.iter().position(|&m| m == u);
-        for &(f, s, gap) in &team.tunes {
-            if Some(f) == me
-                && let Some(b) = speed(s)
-            {
-                lo = lo.max(b + gap);
-            }
-            if Some(s) == me
-                && let Some(a) = speed(f)
-            {
-                hi = hi.min(a.saturating_sub(gap));
-            }
+        let me = team.team.members.iter().position(|&m| m == u)?;
+        let mut bounds: Vec<(u32, u32)> = team
+            .team
+            .members
+            .iter()
+            .enumerate()
+            .map(|(i, m)| match self.speeds.get(m) {
+                _ if i == me => (lo, hi),
+                Some(&v) => (v, v),
+                // Sans build : sa vitesse n'est pas connue, il ne fait que relayer les speed
+                // tunes.
+                None => self.ranges.get(m).copied().unwrap_or((0, ANY_SPEED)),
+            })
+            .collect();
+        if !tune_bounds(&team.tunes, &mut bounds) {
+            return Some(Vec::new());
         }
+        let (lo, hi) = bounds[me];
         Some((lo..=hi).collect())
     }
 
@@ -1569,6 +1578,22 @@ impl<'a> Solver<'a> {
         self.chosen[k] = Some(a);
     }
 
+    /// Repli du niveau k : son équipe n'est plus simulée (cut, boosts, kill), seuls ses speed
+    /// tunes contraignent encore. `false` si rien ne la contraignait plus déjà.
+    fn relax(&mut self, k: usize) -> bool {
+        let u = self.levels[k].monster.unit_id;
+        let mut changed = false;
+        if let Some(ti) = self.team_of(u) {
+            changed |= std::mem::take(&mut self.teams[ti].enforced);
+        }
+        for kt in &mut self.kill_teams {
+            if kt.targets.iter().any(|t| t.monster.unit_id == u) {
+                changed |= std::mem::take(&mut kt.enforced);
+            }
+        }
+        changed
+    }
+
     fn unplace(&mut self, k: usize) {
         if let Some(a) = self.chosen[k].take() {
             for id in &a.runes {
@@ -1588,33 +1613,33 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// Les niveaux k et suivants, avec le repli décrit dans `solve_priority` : le monstre bloqué
-    /// prend son meilleur build, et ni la simulation de tours ni la contrainte de kill de son
-    /// équipe ne contraignent plus.
+    /// Les niveaux k et suivants, avec le repli décrit dans `solve_priority` : l'équipe du
+    /// monstre bloqué n'est plus simulée (ni cut ni kill), ses speed tunes tiennent encore, et
+    /// la recherche reprend ainsi ; sans issue encore, il prend son meilleur build.
     fn place_from(&mut self, k: usize) {
         if k == self.levels.len() {
             return;
         }
+        let mut relaxed = false;
         loop {
             if self.try_place_from(k) {
                 return;
             }
             // Une équipe vérifiée qui échoue par des niveaux déjà posés pour de bon (repli) : plus
             // rien n'y change, elle cesse de contraindre et le niveau k réessaie.
+            // Sinon, repli : son équipe relâchée, la recherche reprend une fois.
             match self.jump.take() {
                 Some((t, i)) if t < k => self.kill_teams[i].enforced = false,
+                _ if !relaxed => {
+                    relaxed = true;
+                    if !self.relax(k) {
+                        break;
+                    }
+                }
                 _ => break,
             }
         }
         let m = &self.levels[k].monster;
-        if let Some(ti) = self.team_of(m.unit_id) {
-            self.teams[ti].enforced = false;
-        }
-        for kt in &mut self.kill_teams {
-            if kt.targets.iter().any(|t| t.monster.unit_id == m.unit_id) {
-                kt.enforced = false;
-            }
-        }
         let allowed = self.allowed_speeds(k);
         let mut c = self.criteria(k);
         if let Some(a) = &allowed {
@@ -2072,6 +2097,38 @@ impl<'a> Solver<'a> {
 // ponytail: énumération exhaustive du produit des fourchettes des membres pas encore runés (~70^4
 // simulations pour une vitesse sans issue à 5 membres) ; élaguer par monotonie ou mémoriser les
 // échecs si plusieurs membres restent inconnus.
+/// Borne haute de la vitesse d'un membre dont on ne sait rien : aucune vitesse de combat ne
+/// l'atteint.
+const ANY_SPEED: u32 = 1_000;
+
+/// Resserre les plages de vitesse de l'équipe (une par membre) par ses speed tunes (rapide,
+/// lent, écart), jusqu'au point fixe ; `false` si une plage se vide. Exact : au point fixe,
+/// chacun à la plus petite vitesse de sa plage tient tous les speed tunes.
+fn tune_bounds(tunes: &[(usize, usize, u32)], bounds: &mut [(u32, u32)]) -> bool {
+    loop {
+        let mut changed = false;
+        for &(f, s, gap) in tunes {
+            let lo = bounds[s].0 + gap;
+            if lo > bounds[f].0 {
+                bounds[f].0 = lo;
+                changed = true;
+            }
+            // Max du rapide sous l'écart : le min du rapide passera au-dessus de son max.
+            let hi = bounds[f].1.saturating_sub(gap);
+            if hi < bounds[s].1 {
+                bounds[s].1 = hi;
+                changed = true;
+            }
+        }
+        if bounds.iter().any(|&(lo, hi)| lo > hi) {
+            return false;
+        }
+        if !changed {
+            return true;
+        }
+    }
+}
+
 fn cut_free_completion(
     team: &TeamCheck,
     ranges: &[(u32, u32)],
