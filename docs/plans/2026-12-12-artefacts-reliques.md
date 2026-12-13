@@ -637,3 +637,47 @@ surchargés par `weights` ; les TOML du dépôt se résolvent et donnent les mê
   `data/criteria-punisher.toml` non touché (l'utilisateur l'édite).
 - GUI : champ `App::new_focus` (choix avant « Add »), liste déroulante « Focus » dans l'identité,
   marque « no focus » dans la liste ; Compute grisé avec le message et les noms.
+
+---
+
+## Handoff (2026-12-13)
+
+Pour reprendre sans relire la conversation : ce plan (Global Constraints + **Departures** de
+chaque tâche) décrit le code tel qu'il est. La fiche `docs/artefacts-reliques.md` porte les
+décisions, `docs/dette-technique.md` les raccourcis.
+
+**État.**
+- Les tâches 1 à 14 sont faites, commitées et poussées sur `feat/artefacts-reliques`.
+  - Dernier commit de code : `b1a2d50` (focus).
+  - `main` a été fusionné dans la branche en `3a92838`.
+- Le dépôt principal `/home/dev/work/swrayon` est sur cette branche ; le worktree est supprimé.
+- **Pas de PR ouverte** : `gh pr create --base main --head feat/artefacts-reliques` (ou le skill `git:make-pr`).
+- Chaque tâche a eu une revue `rust-reviewer`, sauf les tâches 12 (docs), 13 (arrêt) et 14 (focus), vérifiées par les tests seulement.
+- La GUI n'a jamais été regardée à l'écran.
+
+**Ce qui reste.**
+- **`data/criteria-punisher.toml`** est en cours d'édition par l'utilisateur (non commité). Il est refusé tant que ses monstres `optimize` n'ont pas de focus : `focus = "DMG"` pour Julie, Shaina, Sabrina et Talia ; Icaru est `keep`.
+- Vérifier la GUI (`swrayon-vnc` recompile depuis la branche) :
+  - cartes artefacts / relique / propositions / verdict de kill ;
+  - bascules PV et `no_kill` ;
+  - badges « simulated at max » ;
+  - bouton Stop et limite de temps ;
+  - focus obligatoire.
+- Revoir les seuils `min DMG` des TOML : la formule swcalc baisse `DMG` d'environ 15 %.
+- Ouvrir la PR après le feu vert de l'utilisateur.
+
+**Points à surveiller.**
+- **Archétypes** : `data/bestiary.json` a été rafraîchi le 2026-12-12 (`cargo bestiary`). L'ancien cache est sauvegardé dans le scratchpad de la session (perdu au redémarrage).
+- **Passifs** : `DMG` ignore les passifs (Tempest de Teshar). La contrainte de kill les compte via le simulateur (dette).
+- **Contrainte de kill** :
+  - la borne optimiste a deux hypothèses documentées en dette ;
+  - un échec que la borne ne voit pas (allié mort, cut, ordre) peut faire explorer longtemps : la limite de temps (`time_limit`) sert de garde-fou.
+- **Presets** : `preset = true` par défaut ; les runes ne sont plus exclusives entre équipes sauf `preset = false`.
+- **Skills des alliés** : ils jouent au niveau max (dégâts et cooldown), avec un avertissement quand l'export est plus bas.
+- **Temps** : `nb12astar` ≈ 20,5 s (28 s avant le chantier), `gb12teshar` ≈ 1,5 s.
+- **Quotas** : la limite d'usage de 5 h a coupé trois fois un agent. Le travail était conservé : reprendre l'agent avec `SendMessage` plutôt que d'en relancer un.
+
+**Reprendre.**
+- `cargo tr` (tests release), `cargo clippy --workspace --all-targets -- -D warnings`.
+- `cargo opt data/criteria-gb12teshar.toml` et `cargo combat data/criteria-gb12teshar.toml --team gb12 --build`.
+- `src/main.rs` contient un octet CR littéral dans un commentaire : ne pas le réécrire avec un outil qui normalise les fins de ligne.
