@@ -36,15 +36,37 @@ pub struct Computed {
     pub warnings: Vec<String>,
 }
 
+/// Le calcul en cours : la limite de temps court de sa création à sa fin, sur tous les chemins
+/// (erreur comprise), puis le drapeau d'arrêt retombe.
+struct Run;
+
+impl Run {
+    fn begin(limit: Option<f64>) -> Run {
+        search::STOP.begin_run(limit);
+        Run
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        search::STOP.end_run();
+    }
+}
+
 /// Charge l'export, le bestiaire et les critères, calcule, puis écrit le rapport à côté du TOML :
 /// `result.json`, ou `result-current.json` si `current` (les runes en place, sans recherche,
 /// la commande `current`). Les skills et les donjons, à côté du bestiaire, ne se chargent que si
 /// les critères en ont besoin.
+///
+/// Limite de temps en minutes : `time_limit` l'emporte sur celle du fichier (`time_limit`). Passé
+/// la limite, ou après `search::STOP.request_stop()`, le calcul rend le meilleur trouvé et le
+/// rapport porte `Report::stopped`.
 pub fn compute(
     criteria_path: impl AsRef<Path>,
     export_path: impl AsRef<Path>,
     bestiary_path: impl AsRef<Path>,
     current: bool,
+    time_limit: Option<f64>,
 ) -> Result<Computed, String> {
     let criteria_path = criteria_path.as_ref();
     let bestiary_path = bestiary_path.as_ref();
@@ -52,6 +74,14 @@ pub fn compute(
     let account_warnings = account.warnings.clone();
     let bestiary = Bestiary::load(bestiary_path)?;
     let raw = config::read(criteria_path)?;
+    let limit = time_limit.or(raw.time_limit);
+    if limit.is_some_and(|m| !(m.is_finite() && m > 0.0)) {
+        return Err(format!(
+            "{} : the time limit must be a positive number of minutes",
+            criteria_path.display()
+        ));
+    }
+    let run = Run::begin(limit.filter(|_| !current));
     let skills = raw
         .needs_skills()
         .then(|| Skills::load(bestiary_path.with_file_name(CACHES[1])))
@@ -94,6 +124,8 @@ pub fn compute(
         (report, assignments)
     };
     let mut report = report;
+    report.stopped = search::STOP.end_run();
+    drop(run);
     // ponytail: sans cache des skills chargé (aucun skill de dégâts ni tour dans le TOML), le
     // rapport ne dit pas quels skills sont sous leur niveau max.
     if let Some(skills) = &skills {

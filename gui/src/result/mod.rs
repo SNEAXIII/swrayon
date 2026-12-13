@@ -53,6 +53,10 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
         .collect();
 
     egui::ScrollArea::both().show(ui, |ui| {
+        if let Some(stopped) = &r.stopped {
+            ui.colored_label(ORANGE, format!("Warning: {stopped}"));
+            ui.add_space(6.0);
+        }
         for m in &r.monsters {
             monster(ui, app, m, &runes);
             ui.add_space(6.0);
@@ -77,6 +81,8 @@ fn monster(ui: &mut egui::Ui, app: &App, m: &MonsterReport, runes: &Runes) {
         .show(ui, |ui| {
             if let Some(p) = &m.problem {
                 ui.colored_label(RED, format!("{p} (keeps its current runes)"));
+            } else if m.stopped {
+                ui.colored_label(ORANGE, "Search stopped: not proven optimal");
             }
             ui.horizontal_top(|ui| {
                 if let Some(img) = app.unit_icon(m.unit_id, 64.0) {

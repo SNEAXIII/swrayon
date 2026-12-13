@@ -7,7 +7,7 @@ use swrayon::report;
 use swrayon::search::{PROGRESS, SearchOutcome};
 use swrayon::stats::{self, Sheet};
 
-const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--export <file>] [--debug] \
+const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--export <file>] [--debug] [--time-limit <minutes>] \
                      | swrayon current <criteria.toml> [--export <file>] [--debug]                      | swrayon coherence [--export <file>] [--sell <percent>] [--fast <count>] \
                      | swrayon combat <criteria.toml> [--team <name>] [--build] [--export <file>] \
                      (--build reruns the optimizer and rewrites result.json; without it, the runes \
@@ -103,7 +103,7 @@ fn combat(args: &[String]) -> Result<(), String> {
             println!("--build: running the optimizer (result.json will be rewritten)...");
             let start = Instant::now();
             with_progress(start, || {
-                swrayon::compute(criteria, &export, BESTIARY, false)
+                swrayon::compute(criteria, &export, BESTIARY, false, None)
             })
         })
         .transpose()?;
@@ -222,13 +222,29 @@ fn coherence(args: &[String]) -> Result<(), String> {
 fn run(args: &[String], current: bool) -> Result<(), String> {
     let start = Instant::now();
     let debug = args.iter().any(|a| a == "--debug");
-    let args: Vec<&String> = args.iter().filter(|a| *a != "--debug").collect();
+    // ponytail: Ctrl+C reste un arrêt brutal (pas de dépendance pour le signal) ; la limite de
+    // temps `--time-limit` fait l'arrêt propre.
+    let mut time_limit = None;
+    let mut rest: Vec<&String> = Vec::new();
+    let mut it = args.iter().filter(|a| *a != "--debug");
+    while let Some(arg) = it.next() {
+        if arg == "--time-limit" {
+            let value = it.next().ok_or(USAGE)?;
+            let minutes: f64 = value
+                .parse()
+                .map_err(|_| format!("--time-limit expects minutes, got {value}"))?;
+            time_limit = Some(minutes);
+        } else {
+            rest.push(arg);
+        }
+    }
+    let args = rest;
     let (criteria_path, export_path) = match args[..] {
         [c] => (c, swrayon::default_export()?),
         [c, flag, e] if flag == "--export" => (c, e.into()),
         _ => return Err(USAGE.to_string()),
     };
-    let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current);
+    let compute = || swrayon::compute(criteria_path, &export_path, BESTIARY, current, time_limit);
     let done = if current {
         compute()?
     } else {

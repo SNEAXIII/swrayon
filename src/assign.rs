@@ -12,7 +12,8 @@ use crate::export::{Account, Monster, Rune};
 use crate::gear::{self, Artifact, DmgMods, Loadout, Relic, RelicBonus, RelicProperty};
 use crate::report;
 use crate::search::{
-    self, Build, BuildCriteria, GearPool, PROGRESS, RuneId, SearchOutcome, SearchStats,
+    self, Build, BuildCriteria, GearPool, PROGRESS, RuneId, STOP, STOPPED_REASON, SearchOutcome,
+    SearchStats,
 };
 use crate::skills::Skills;
 use crate::stats::{self, Sheet, Stats};
@@ -46,6 +47,9 @@ pub struct Assignment {
     /// reproche aux builds retenus, « wave 2: missing 4 210 damage on Kuhn » ; `None` si elle
     /// passe, ou hors équipe vérifiée. Le même texte sur chaque membre de l'équipe.
     pub kill: Option<String>,
+    /// Le calcul a été arrêté (`search::STOP`) avant ou pendant la recherche de ce monstre : son
+    /// build n'est pas prouvé optimal, ou il n'en a pas (« stopped before its search »).
+    pub stopped: bool,
     pub trace: Trace,
 }
 
@@ -327,6 +331,7 @@ fn assignment(
         runes,
         proposals: Vec::new(),
         kill: None,
+        stopped: STOP.stopped(),
         trace: Trace::default(),
     }
 }
@@ -761,7 +766,17 @@ pub fn solve_priority<'a>(
             if let Some(a) = by_unit.remove(&u) {
                 return Some(a);
             }
-            let (outcome, search) = alone.remove(&u)?;
+            let (outcome, search) = match alone.remove(&u) {
+                Some(found) => found,
+                // Arrêté avant sa recherche : pas de build, ses runes actuelles encore libres.
+                None if STOP.stopped() => (
+                    SearchOutcome::NoBuild {
+                        reason: STOPPED_REASON.into(),
+                    },
+                    SearchStats::default(),
+                ),
+                None => return None,
+            };
             // Il garde ses runes actuelles encore libres.
             let runes = account
                 .runes
@@ -1651,6 +1666,11 @@ impl<'a> Solver<'a> {
         let Some(&t) = self.levels.get(k) else {
             return true;
         };
+        // Arrêté : les niveaux k et suivants restent sans build, et ce qui est posé reste posé
+        // (`solve_priority` leur donne « stopped before its search »).
+        if STOP.stopped() {
+            return true;
+        }
         let m = &t.monster;
         let allowed = self.allowed_speeds(k);
         let mut c = self.criteria(k);
@@ -1693,7 +1713,7 @@ impl<'a> Solver<'a> {
                 }
             }
             let Some((score, build)) = best else {
-                return false;
+                return STOP.stopped();
             };
             self.traces[k].tried += 1;
             let found = SearchOutcome::Found { build, score };
@@ -1710,6 +1730,8 @@ impl<'a> Solver<'a> {
         let mut alts = GearAlts::default();
         let mut next: Option<(f64, Build)> = None;
         let mut tried = 0;
+        // Le meilleur build obtenu et pas encore écarté : posé si l'arrêt tombe avant mieux.
+        let mut in_hand: Option<(f64, Build)> = None;
         loop {
             self.progress(k, tried + 1);
             if next.is_none() {
@@ -1745,6 +1767,7 @@ impl<'a> Solver<'a> {
                 continue;
             }
             let key = (build.runes, build.artifacts, build.relic);
+            in_hand = in_hand.or(Some((score, build)));
             let blame = if alts.failed.contains(&key) {
                 None
             } else {
@@ -1752,6 +1775,11 @@ impl<'a> Solver<'a> {
                 match self.attempt(k, build, score, &c, &allowed) {
                     Ok(()) => break,
                     Err(blame) => {
+                        // Un échec dû à l'arrêt (vérification en avance) n'écarte pas le build.
+                        if !STOP.stopped() {
+                            in_hand =
+                                in_hand.filter(|h| (h.1.runes, h.1.artifacts, h.1.relic) != key);
+                        }
                         if self.jumps_over(k) {
                             break;
                         }
@@ -1768,7 +1796,15 @@ impl<'a> Solver<'a> {
             self.take_bans(&mut builds, &mut alts);
         }
         self.traces[k].search.add(builds.stats);
-        self.chosen[k].is_some()
+        // Arrêté en pleine énumération : le meilleur build en main est posé (marqué `stopped`).
+        if self.chosen[k].is_none()
+            && STOP.stopped()
+            && let Some((score, build)) = in_hand
+        {
+            let found = SearchOutcome::Found { build, score };
+            self.place(k, found, build.runes.to_vec(), c, &allowed);
+        }
+        self.chosen[k].is_some() || STOP.stopped()
     }
 
     /// Contrainte de kill : un échec plus bas revient-il au-dessus du niveau k (`jump`) ? Arrivé
@@ -2208,6 +2244,11 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
             }
         })
         .collect();
+    // Arrêté : les scores seuls sont ceux de recherches interrompues, rien à échanger.
+    if STOP.stopped() {
+        PROGRESS.begin("");
+        return out;
+    }
     // (index dans `out`, poids (N − rang + 1) ÷ score seul, runes par slot, score, build).
     let mut parts: Vec<(usize, f64, [RuneId; 6], f64, Build)> = Vec::new();
     for (i, s) in solo.iter().enumerate() {
@@ -2296,6 +2337,9 @@ pub fn rebalance(account: &Account, config: &Config, mut out: Vec<Assignment>) -
     };
 
     for _ in 0..100 {
+        if STOP.stopped() {
+            break;
+        }
         let mut improved = false;
         for a in 0..parts.len() {
             for b in a + 1..parts.len() {
@@ -2358,6 +2402,10 @@ pub fn propose(account: &Account, config: &Config, out: &mut [Assignment]) {
     let base = pool(account, config);
     let (artifacts, relics) = gear_pool(account, config);
     for i in 0..out.len() {
+        // Arrêté : pas de proposition (une recherche interrompue ne rendrait pas la meilleure).
+        if STOP.stopped() {
+            break;
+        }
         let Some(t) = config
             .targets
             .iter()

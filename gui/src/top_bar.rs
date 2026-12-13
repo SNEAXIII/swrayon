@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui;
 use swrayon::config::Mode;
-use swrayon::search::PROGRESS;
+use swrayon::search::{PROGRESS, STOP};
 
 use crate::{App, picker};
 
@@ -84,6 +84,26 @@ impl App {
                 .on_hover_text(
                     "Towers, guild and lead in EHP and EHP_D. Unchecked: the sheet, like SWOP.",
                 );
+            ui.label("Time limit:");
+            let mut minutes = self.criteria.time_limit.unwrap_or(0.0);
+            let drag = egui::DragValue::new(&mut minutes)
+                .range(0.0..=1440.0)
+                .speed(0.5)
+                .suffix(" min")
+                .custom_formatter(|v, _| {
+                    if v > 0.0 {
+                        format!("{v}")
+                    } else {
+                        "none".into()
+                    }
+                });
+            if ui
+                .add(drag)
+                .on_hover_text("Past the limit, the computation returns the best found (0 = none).")
+                .changed()
+            {
+                self.criteria.time_limit = (minutes > 0.0).then_some(minutes);
+            }
         });
     }
 
@@ -129,6 +149,14 @@ impl App {
             {
                 self.error = None;
                 self.update_bestiary(ui.ctx());
+            }
+            if busy
+                && ui
+                    .button("Stop")
+                    .on_hover_text("Stops the search and keeps the best build found so far")
+                    .clicked()
+            {
+                STOP.request_stop();
             }
             if self.job.is_some() {
                 self.progress_bar(ui);

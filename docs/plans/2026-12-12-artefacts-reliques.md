@@ -589,6 +589,21 @@ intercepter le signal : `// ponytail:` et dette).
 trouvé et l'avertissement ; un test avec une échéance passée s'arrête aussitôt ; sans limite, les
 résultats ne changent pas (`cargo tr`).
 
+**Departures:**
+- Noms codés :
+  - `search::{STOP: Stop, Stop::{begin_run(Option<f64>), request_stop, stopped, end_run}, STOPPED_REASON}` ; `Stop::stop_after_checks(n)` (caché, pour les tests : le n-ième contrôle lève le drapeau) ;
+  - `Assignment::stopped`, `MonsterReport::stopped`, `Report::stopped: Option<String>`, `CriteriaFile::time_limit` ;
+  - `compute(…, time_limit: Option<f64>)` : le dernier argument l'emporte sur le TOML ; il pose et retire le drapeau (`begin_run` / `end_run`, aussi sur les chemins d'erreur) ; `current` n'a pas de limite.
+- Contrôles : la DFS lit `STOP` tous les 1024 nœuds (`State::ticks`) et au début de chaque branche ; `solve` et `next_batch` à chaque branche ; la passe 2 est sautée ; `Builds::next` ne rend plus rien (un paquet interrompu n'est pas dans l'ordre : jeté) ; `any_build` et `find_best` rendent aussitôt (`NoBuild { "stopped before its search" }`, jamais `Impossible`, pas de relances).
+- Solveur : `try_place_from` rend `true` sans rien poser (niveau k et suivants sans build) ; `solve_priority` leur donne `NoBuild "stopped before its search"` et leurs runes en place encore libres ; le mode équilibré et `propose` sautent. Un monstre dont le build a été posé à l'arrêt ou après est marqué `stopped` (rapport : « Search stopped: not proven optimal »).
+- Rapport : `Report::stopped` = « run stopped after 6 s: not proven optimal » (durée écoulée à l'arrêt, en s sous la minute), première ligne du rendu texte (« Warning: … », pas dupliqué dans `Computed::warnings`) et bandeau orange de l'onglet Résultat.
+- Mesuré sur `nb12astar` (release, `--time-limit 0,1`) : arrêt à 6,0 s pile, 3 monstres sur 10 sans recherche ; sans limite 20,45 s (20,0 s avant), résultats inchangés.
+- GUI : bouton Stop à côté de Compute pendant un travail (sans effet sur le téléchargement du bestiaire) ; champ « Time limit » (0 = aucune) dans la ligne des réglages, écrit `time_limit` au TOML.
+- CLI : `--time-limit <minutes>` sur `run` et `current`.
+- Tests dans `tests/stop.rs` (un binaire à part : le drapeau est global au processus, les tests s'y sérialisent par un verrou) au lieu de `tests/assign.rs`, où un arrêt tomberait sur les recherches des autres tests en parallèle. Les fixtures sont trop vite résolues pour qu'une horloge tombe en cours de recherche : l'arrêt « pendant » passe par `stop_after_checks`, déterministe. `tests/config.rs` : aller-retour de `time_limit`.
+- Arrêt pendant l'énumération d'un niveau : le meilleur build obtenu et pas écarté (`in_hand`) est posé, marqué `stopped` ; seuls les monstres jamais cherchés ressortent « stopped before its search ». `propose` et le mode équilibré sautent toujours (pas de dette propre : sans effet sur le build affecté).
+- Dette : 2 lignes (état global, Ctrl+C).
+
 ### Task 14: Focus de stats obligatoire
 
 **Files:** `src/config.rs`, `tests/config.rs`, `tests/fixtures/criteria.toml`, `data/criteria-*.toml`, `criteria.example.toml`, `README.md`, `CONTEXT.md`, `gui/src/monsters/`, `gui/src/` (blocage du calcul)

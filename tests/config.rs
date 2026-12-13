@@ -914,3 +914,22 @@ fn only_teams_without_preset_refuse_a_shared_monster() {
     let err = ok(&raw).unwrap_err();
     assert!(err.contains("Rica already belongs to team a"), "{err}");
 }
+
+#[test]
+fn time_limit_round_trips_and_is_omitted_when_absent() {
+    let dir = std::env::temp_dir().join(format!("swrayon-limit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("criteria.toml");
+    let file = config::CriteriaFile {
+        time_limit: Some(10.0),
+        ..Default::default()
+    };
+    config::write(&path, &file).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("time_limit = 10"), "{text}");
+    assert_eq!(config::read(&path).unwrap().time_limit, Some(10.0));
+    config::write(&path, &config::CriteriaFile::default()).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(!text.contains("time_limit"), "{text}");
+}

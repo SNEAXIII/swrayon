@@ -33,7 +33,7 @@ impl App {
         self.spawn(ctx, move || {
             let start = Instant::now();
             Outcome::Computed(
-                swrayon::compute(criteria_path, export_path, BESTIARY, false)
+                swrayon::compute(criteria_path, export_path, BESTIARY, false, None)
                     .map(|done| (done, start.elapsed())),
             )
         });

@@ -178,6 +178,10 @@ pub struct CriteriaFile {
     /// sur la fiche, comme SWOP.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub ehp_combat: bool,
+    /// Limite de temps du calcul, en minutes ; absente : sans limite. Passé la limite, le calcul
+    /// rend le meilleur trouvé (`search::STOP`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_limit: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty", alias = "exclus")]
     pub excluded: Vec<String>,
     #[serde(
@@ -204,6 +208,7 @@ impl Default for CriteriaFile {
             speed_bonus: default_speed_bonus(),
             mode: Mode::default(),
             ehp_combat: true,
+            time_limit: None,
             excluded: Vec::new(),
             monsters: Vec::new(),
             teams: Vec::new(),

@@ -25,6 +25,10 @@ pub struct Report {
     pub donors: Vec<Donor>,
     /// Somme des coûts de retrait des monstres.
     pub removal_cost: u64,
+    /// Le calcul a été arrêté (limite de temps ou bouton Stop) : « run stopped after 10 min: not
+    /// proven optimal ». Posé par `compute` ; chaque monstre touché porte `MonsterReport::stopped`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -52,6 +56,10 @@ pub struct MonsterReport {
     pub team: Option<String>,
     /// `None` si un build est trouvé ; sinon la raison, et le monstre garde ses runes libres.
     pub problem: Option<String>,
+    /// Le calcul a été arrêté avant ou pendant sa recherche : son build n'est pas prouvé
+    /// optimal (`Assignment::stopped`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
     /// Triées par slot.
     pub runes: Vec<RuneReport>,
     /// Sets activés, une entrée par activation ; « Rage (Intangible) » pour celui que complète
@@ -669,6 +677,7 @@ pub fn build(
                 }
                 SearchOutcome::NoBuild { reason } => Some(format!("No build: {reason}")),
             },
+            stopped: a.stopped,
             runes,
             sets,
             stats: Sheet::ALL.map(|f| (f.name(), sheet[f])),
@@ -737,6 +746,7 @@ pub fn build(
         .collect();
     Report {
         removal_cost: monsters.iter().map(|m| m.removal_cost).sum(),
+        stopped: None,
         monsters,
         teams,
         donors,
@@ -983,10 +993,16 @@ impl Report {
 pub fn render(report: &Report) -> String {
     use std::fmt::Write;
     let mut out = String::new();
+    if let Some(stopped) = &report.stopped {
+        let _ = writeln!(out, "Warning: {stopped}\n");
+    }
     for m in &report.monsters {
         let _ = writeln!(out, "== {}", m.title());
         if let Some(p) = &m.problem {
             let _ = writeln!(out, "   {p} (keeps its current runes)");
+        }
+        if m.stopped && m.problem.is_none() {
+            let _ = writeln!(out, "   Search stopped: not proven optimal");
         }
         let _ = writeln!(out, "   Sets: {}", m.sets_text());
         let _ = writeln!(out, "   {}", m.stats_text());

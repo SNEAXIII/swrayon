@@ -86,6 +86,7 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
         relic: None,
         proposals: Vec::new(),
         kill: None,
+        stopped: false,
         trace: Default::default(),
     }
 }

@@ -28,8 +28,8 @@
 //! elles avaient un minimum. Sans critère dérivé, rien de tout cela ne tourne.
 
 use std::collections::{BinaryHeap, VecDeque};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
@@ -261,6 +261,122 @@ impl Progress {
     }
 }
 
+/// L'arrêt du calcul en cours : un drapeau (`request_stop`) et une échéance (`begin_run`), lus
+/// dans les boucles chaudes de la recherche (tous les 1024 nœuds par thread, à chaque branche)
+/// et entre les étapes du solveur. À l'arrêt, chaque recherche rend son meilleur build trouvé,
+/// l'énumération `Builds` ne rend plus rien et le solveur pose ce qu'il a : un monstre pas encore
+/// cherché ressort sans build (`STOPPED_REASON`). Un seul drapeau pour toutes les couches.
+// ponytail: un seul état global comme `PROGRESS` ; deux calculs en même temps s'arrêtent
+// ensemble.
+pub struct Stop {
+    flag: AtomicBool,
+    /// Échéance en nanosecondes depuis `epoch()` ; `u64::MAX` : sans limite.
+    deadline: AtomicU64,
+    /// Début du calcul, en nanosecondes depuis `epoch()`.
+    started: AtomicU64,
+    /// Durée écoulée à l'instant où le drapeau est tombé, en nanosecondes ; 0 : pas arrêté.
+    stopped_after: AtomicU64,
+    /// Pour les tests : le n-ième `stopped()` lève le drapeau ; 0 : inactif.
+    countdown: AtomicU64,
+}
+
+pub static STOP: Stop = Stop {
+    flag: AtomicBool::new(false),
+    deadline: AtomicU64::new(u64::MAX),
+    started: AtomicU64::new(0),
+    stopped_after: AtomicU64::new(0),
+    countdown: AtomicU64::new(0),
+};
+
+/// La raison d'un monstre qu'on n'a pas eu le temps de chercher.
+pub const STOPPED_REASON: &str = "stopped before its search";
+
+fn epoch() -> Instant {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    *EPOCH.get_or_init(Instant::now)
+}
+
+fn nanos() -> u64 {
+    u64::try_from(epoch().elapsed().as_nanos()).unwrap_or(u64::MAX - 1)
+}
+
+impl Stop {
+    /// Début d'un calcul : le drapeau retombe, l'échéance est `minutes` plus tard (`None` : sans
+    /// limite ; une limite nulle ou négative arrête aussitôt).
+    pub fn begin_run(&self, minutes: Option<f64>) {
+        let now = nanos();
+        self.started.store(now, Relaxed);
+        self.stopped_after.store(0, Relaxed);
+        self.countdown.store(0, Relaxed);
+        let deadline = minutes.map_or(u64::MAX, |m| {
+            let ns = (m.max(0.0) * 60e9).min(1e18);
+            now.saturating_add(ns as u64)
+        });
+        self.deadline.store(deadline, Relaxed);
+        self.flag.store(false, Relaxed);
+    }
+
+    /// Demande l'arrêt : le calcul rend ce qu'il a. Sans effet hors calcul.
+    pub fn request_stop(&self) {
+        self.trip();
+    }
+
+    /// L'arrêt est-il demandé, ou l'échéance passée ? Léger : un chargement atomique, plus
+    /// l'horloge si une échéance existe.
+    pub fn stopped(&self) -> bool {
+        if self.flag.load(Relaxed) {
+            return true;
+        }
+        if self.countdown.load(Relaxed) > 0
+            && self
+                .countdown
+                .try_update(Relaxed, Relaxed, |c| c.checked_sub(1))
+                == Ok(1)
+        {
+            self.trip();
+            return true;
+        }
+        let deadline = self.deadline.load(Relaxed);
+        if deadline != u64::MAX && nanos() >= deadline {
+            self.trip();
+            return true;
+        }
+        false
+    }
+
+    /// Pour les tests : lève le drapeau au `checks`-ième appel de `stopped`, après `begin_run`.
+    /// Un arrêt à un endroit précis d'une recherche, sans course contre l'horloge.
+    #[doc(hidden)]
+    pub fn stop_after_checks(&self, checks: u64) {
+        self.countdown.store(checks, Relaxed);
+    }
+
+    fn trip(&self) {
+        if !self.flag.swap(true, Relaxed) {
+            let spent = nanos().saturating_sub(self.started.load(Relaxed));
+            self.stopped_after.store(spent.max(1), Relaxed);
+        }
+    }
+
+    /// Fin du calcul : l'avertissement du rapport s'il a été arrêté, puis le drapeau retombe
+    /// (une recherche lancée ensuite hors `begin_run` n'est pas arrêtée).
+    pub fn end_run(&self) -> Option<String> {
+        self.stopped();
+        let spent = self.stopped_after.swap(0, Relaxed);
+        self.deadline.store(u64::MAX, Relaxed);
+        self.flag.store(false, Relaxed);
+        (spent > 0).then(|| {
+            let secs = spent as f64 / 1e9;
+            let after = if secs < 60.0 {
+                format!("{secs:.0} s")
+            } else {
+                format!("{:.1} min", secs / 60.0)
+            };
+            format!("run stopped after {after}: not proven optimal")
+        })
+    }
+}
+
 /// Tolérance des comparaisons de stats (sommes de f64 dans des ordres différents).
 const EPS: f64 = 1e-9;
 const NO_BUILD: &str = "no build meets the sets, the main stats and the maximums";
@@ -483,6 +599,9 @@ pub fn any_build(
 ) -> (Option<Build>, SearchStats) {
     let clock = Instant::now();
     let mut info = SearchStats::default();
+    if STOP.stopped() {
+        return (None, info);
+    }
     let Limits {
         lo,
         hi,
@@ -597,11 +716,19 @@ impl Iterator for Builds {
     type Item = Build;
 
     fn next(&mut self) -> Option<Build> {
+        if STOP.stopped() {
+            self.queue.clear();
+            return None;
+        }
         if self.queue.is_empty() && !self.exhausted {
             let p = self.problem.as_ref()?;
             let clock = Instant::now();
             let hits = p.next_batch(self.after, self.cap, self.offset, &mut self.stats);
             self.stats.elapsed += clock.elapsed();
+            if STOP.stopped() {
+                // Un paquet interrompu n'est pas dans l'ordre : on n'en rend rien.
+                return None;
+            }
             self.exhausted = hits.len() < self.cap;
             self.after = hits.last().copied().or(self.after);
             self.cap = (self.cap * 2).min(1 << 12);
@@ -708,6 +835,12 @@ fn find_best(
     criteria: &BuildCriteria,
     info: &mut SearchStats,
 ) -> SearchOutcome {
+    let stopped = || SearchOutcome::NoBuild {
+        reason: STOPPED_REASON.into(),
+    };
+    if STOP.stopped() {
+        return stopped();
+    }
     let Limits {
         lo,
         hi,
@@ -758,6 +891,8 @@ fn find_best(
             let score = build_score(m, &runes, &gear.loadout(&build), criteria);
             return SearchOutcome::Found { build, score };
         }
+        // Arrêté sans build : on ne sait pas pourquoi (les relances ne tourneraient pas non plus).
+        Ok(None) if STOP.stopped() => return stopped(),
         Ok(None) if lo.is_empty() && derived_lo.is_empty() => {
             return SearchOutcome::NoBuild {
                 reason: NO_BUILD.into(),
@@ -826,6 +961,9 @@ fn find_best(
             Some((value, sub))
         })
         .collect();
+    if STOP.stopped() {
+        return stopped();
+    }
     let mut all = Vec::new();
     for (&(i, requested), run) in mins.iter().zip(runs) {
         let Some((value, sub)) = run else {
@@ -1324,6 +1462,10 @@ struct State {
     branch: usize,
     nodes: u64,
     pruned: u64,
+    /// Nœuds visités, pour lire `STOP` tous les 1024.
+    ticks: u32,
+    /// L'arrêt est tombé : la branche remonte sans rien explorer de plus.
+    halt: bool,
 }
 
 /// Une passe de `Problem::solve`, partagée entre les threads.
@@ -2023,7 +2165,7 @@ impl Problem {
                     let mut since = 0;
                     loop {
                         let b = next.fetch_add(1, Relaxed);
-                        if b >= count || b > pass.first.load(Relaxed) {
+                        if b >= count || b > pass.first.load(Relaxed) || STOP.stopped() {
                             break;
                         }
                         let st = self.branch(b, depth, pass, BinaryHeap::new());
@@ -2055,7 +2197,8 @@ impl Problem {
         };
         let one = run(&pass(None, usize::MAX), |y, x| y.objective > x.objective);
         // Une relance ne rend que sa valeur, que la passe 2 ne change pas.
-        let two = one.best.filter(|_| track).map(|top| {
+        // Arrêté : le meilleur de la passe 1, sans la passe 2 (qui ne ferait que le départager).
+        let two = one.best.filter(|_| track && !STOP.stopped()).map(|top| {
             PROGRESS.total.fetch_add(top.branch as u64 + 1, Relaxed);
             let floor = top.objective.min(stop + EPS) - EPS;
             run(&pass(Some(floor), top.branch), |y, x| y.branch < x.branch)
@@ -2068,10 +2211,10 @@ impl Problem {
             info.nodes += t.nodes;
             info.pruned += t.pruned;
         }
-        if track {
-            two.and_then(|t| t.best)
-        } else {
-            one.best
+        match two {
+            Some(t) if STOP.stopped() => t.best.or(one.best),
+            Some(t) => t.best,
+            None => one.best,
         }
         .map(|f| (f.objective, f.idx))
     }
@@ -2102,7 +2245,7 @@ impl Problem {
                 let mut since = 0;
                 loop {
                     let b = next.fetch_add(1, Relaxed);
-                    if b >= count {
+                    if b >= count || STOP.stopped() {
                         break;
                     }
                     let st = self.branch(b, depth, &pass, heap);
@@ -2152,8 +2295,10 @@ impl Problem {
             branch: b,
             nodes: 0,
             pruned: 0,
+            ticks: 0,
+            halt: STOP.stopped(),
         };
-        let mut open = true;
+        let mut open = !st.halt;
         for (k, &ci) in pick[..depth].iter().enumerate() {
             let c = &self.slots[k][ci];
             let ok = self.set_bound(k, &st.counts).is_some_and(|(ub_value, ub)| {
@@ -2247,6 +2392,13 @@ impl Problem {
     }
 
     fn dfs(&self, k: usize, st: &mut State, pass: &Pass) {
+        st.ticks = st.ticks.wrapping_add(1);
+        if st.ticks & 1023 == 0 && STOP.stopped() {
+            st.halt = true;
+        }
+        if st.halt {
+            return;
+        }
         if k == self.slots.len() {
             self.leaf(st, pass);
             return;
@@ -2286,6 +2438,9 @@ impl Problem {
             }
             if c.set != NO_SET {
                 st.counts[c.set as usize] -= 1;
+            }
+            if st.halt {
+                break;
             }
         }
     }
