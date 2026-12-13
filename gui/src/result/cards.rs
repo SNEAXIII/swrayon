@@ -16,9 +16,25 @@ const GAP: f32 = 8.0;
 /// Hauteur hors tout d'une carte : contenu, marges (8) et bordure.
 const OUTER: f32 = CARD_HEIGHT + 2.0 * 8.0 + 3.0;
 
-/// Comme en jeu, dans le sens des aiguilles d'une montre : 1 en haut, 4 en bas, les côtés
-/// décalés d'une demi-carte.
+/// Les runes d'un rapport en hexagone (`hexagon_with`).
 pub fn hexagon(ui: &mut egui::Ui, m: &MonsterReport, runes: &Runes) {
+    hexagon_with(ui, &m.sets_text(), |ui, slot| {
+        // Une rune absente de l'export chargé (fichier changé sur le disque depuis) : slot vide.
+        match m
+            .runes
+            .iter()
+            .find(|r| r.slot == slot)
+            .and_then(|rr| Some((rr, *runes.get(&rr.id)?)))
+        {
+            Some((rr, rune)) => card(ui, rr, rune),
+            None => empty(ui, slot),
+        }
+    });
+}
+
+/// Comme en jeu, dans le sens des aiguilles d'une montre : 1 en haut, 4 en bas, les côtés
+/// décalés d'une demi-carte ; `sets` au centre, `cell` dessine la carte d'un slot.
+pub fn hexagon_with(ui: &mut egui::Ui, sets: &str, mut cell: impl FnMut(&mut egui::Ui, u8)) {
     for (column, offset) in [([6, 5], true), ([1, 4], false), ([2, 3], true)] {
         ui.vertical(|ui| {
             if offset {
@@ -32,22 +48,12 @@ pub fn hexagon(ui: &mut egui::Ui, m: &MonsterReport, runes: &Runes) {
                         ui.vertical_centered(|ui| {
                             ui.add_space(OUTER / 2.0 - 18.0);
                             ui.weak("Sets");
-                            ui.strong(m.sets_text());
+                            ui.strong(sets);
                         });
                     });
                     ui.add_space(GAP);
                 }
-                // Une rune absente de l'export chargé (fichier changé sur le disque depuis) :
-                // slot vide.
-                match m
-                    .runes
-                    .iter()
-                    .find(|r| r.slot == slot)
-                    .and_then(|rr| Some((rr, *runes.get(&rr.id)?)))
-                {
-                    Some((rr, rune)) => card(ui, rr, rune),
-                    None => empty(ui, slot),
-                }
+                cell(ui, slot);
                 ui.add_space(GAP);
             }
         });
@@ -60,12 +66,38 @@ pub fn main_text(rune: &Rune) -> String {
     main.stat.value_text(main.value)
 }
 
-/// Une rune comme dans SWOP : en-tête, main stat, innée, subs, provenance et meule conseillée.
+/// Une rune d'un rapport : provenance et meule conseillée sous ses stats. Les runes en place
+/// s'effacent : l'œil va à ce qu'il faut déplacer.
 fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune) {
     let color = origin_color(&rr.origin);
+    let faded = rr.origin == Origin::Equipped;
+    rune_card(ui, rune, color, faded, |ui| {
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(" {} ", origin_label(&rr.origin)))
+                    .color(Color32::BLACK)
+                    .background_color(color),
+            );
+            if let Some(g) = &rr.grind {
+                small(ui, grind_icon(rune.ancient));
+                ui.colored_label(GOLD, g.trim_start_matches("grind "))
+                    .on_hover_text(g);
+            }
+        });
+    });
+}
+
+/// Une rune comme dans SWOP : en-tête, main stat, innée, subs, puis `footer`.
+pub fn rune_card(
+    ui: &mut egui::Ui,
+    rune: &Rune,
+    color: Color32,
+    faded: bool,
+    footer: impl FnOnce(&mut egui::Ui),
+) {
     ui.scope(|ui| {
-        // Les runes en place s'effacent : l'œil va à ce qu'il faut déplacer.
-        if rr.origin == Origin::Equipped {
+        if faded {
             ui.multiply_opacity(0.45);
         }
         egui::Frame::group(ui.style())
@@ -92,26 +124,14 @@ fn card(ui: &mut egui::Ui, rr: &RuneReport, rune: &Rune) {
                     for s in &rune.subs {
                         sub_line(ui, s, rune.ancient);
                     }
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(format!(" {} ", origin_label(&rr.origin)))
-                                .color(Color32::BLACK)
-                                .background_color(color),
-                        );
-                        if let Some(g) = &rr.grind {
-                            small(ui, grind_icon(rune.ancient));
-                            ui.colored_label(GOLD, g.trim_start_matches("grind "))
-                                .on_hover_text(g);
-                        }
-                    });
+                    footer(ui);
                 })
             });
     });
 }
 
 /// Slot sans rune : une carte vide, pour garder l'hexagone.
-fn empty(ui: &mut egui::Ui, slot: u8) {
+pub fn empty(ui: &mut egui::Ui, slot: u8) {
     egui::Frame::group(ui.style())
         .stroke((1.5, GREY))
         .inner_margin(8)

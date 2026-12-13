@@ -292,7 +292,7 @@ fn useful_effects(
 }
 
 /// « Fire » pour un artefact d'élément, « Attack » pour un artefact d'archétype.
-fn artifact_kind(a: &Artifact) -> String {
+pub fn artifact_kind(a: &Artifact) -> String {
     if a.slot == 1 {
         return config::element_name(a.element).to_string();
     }

@@ -1,7 +1,7 @@
 //! L'onglet Résultat : par monstre ses stats et ses 6 runes en cartes, puis les runes à
 //! déplacer et les équipes.
 
-mod cards;
+pub(crate) mod cards;
 mod moves;
 mod table;
 
