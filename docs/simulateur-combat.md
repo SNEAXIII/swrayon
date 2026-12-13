@@ -102,6 +102,7 @@ Une cible ennemie se nomme par son nom, numérotée de gauche à droite en cas d
 |---|---|---|
 | Prilea | S2, S3 | `Decrease DEF`, 2 tours, cible unique (S1 : 45 %) |
 | Teshar | S3 *Tempest*, passif | une attaque AoE en plus après une attaque à son tour ; cooldown 4, remis à zéro si un ennemi meurt |
+| Shaina | S3 *Precision*, passif (com2us 12612) | ★ codé le 2026-12-13 : DEF↓ 1 tour sur chaque ennemi touché, à chaque attaque (cible d'un skill mono-cible, tous les ennemis d'un AoE), posée à la fin du skill. Sa précision +25 % joue sur `cap_acc` ([fiche](cap-accu-crit.md)) |
 | Teon, Konamiya | S2 *Resurge* | `Increase ATB` 100 % + `Increase ATK` 1 tour, un allié |
 | Luna | S3 | `Decrease ATB` 50 % sur la cible ; `Increase ATB` 100 % sur elle-même, *si PV pleins* |
 

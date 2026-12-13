@@ -49,6 +49,21 @@ Réponses aux prompts ci-dessous, non vérifiées en jeu :
 Décision : SWARFARM reste la source de vérité des stats d'ennemis, pas de RES écrite à la main.
 À faire si besoin : refuser ou corriger `cap_crit` en Spiritual Realm.
 
+## Passif de Shaina (2026-12-13)
+
+Texte en jeu, confirmé par [sw-database](https://www.sw-database.com/shaina-fire-chakram-dancer)
+et [summonerswarskyarena.info](https://summonerswarskyarena.info/monster/shaina-fire-chakram-review/) :
+« The Accuracy will be increased by 25%. Weakens the enemy's Defense for 1 turn with every
+attack. If there's Boomerang Warrior included in the ally team, the Boomerang Warrior's Accuracy
+will also be increased by 25%. [Automatic Effect] ».
+
+| Point | Réponse d'une IA (2026-12-13) | swrayon |
+|---|---|---|
+| +25 % d'ACC | permanent tant qu'elle vit, ajouté à la fiche avant le jet de résistance | ★ retiré du minimum `cap_acc` de Shaina et de chaque Boomerang Warrior (famille 220, Sabrina) de son équipe ; le rapport affiche « ACC 39 % (14 % + 25 % passive) » |
+| Qui en profite | Shaina et les Boomerang Warriors, pas les autres Chakram Dancers (Talia) | ★ conforme |
+| DEF↓ | 1 tour, à chaque attaque de Shaina, sur tous les ennemis touchés ; résistible | ★ codé au simulateur, toujours réussi comme les autres effets |
+| RES de Punisher's Crypt B10 | cristaux ~30, Intercessor 54 en vague 3, boss 39 | ★ **SWARFARM fait foi** : cristaux 49, tours 30, Ancient Intercessor 54 (vague 2), Ancient Punisher 39. Max 54 → ACC 39, 14 sur la fiche avec Shaina |
+
 ## Pistes non retenues (pour plus tard)
 
 - `cap_res` : RES pour résister aux debuffs des ennemis, depuis leur `accuracy_bonus` SWARFARM.
