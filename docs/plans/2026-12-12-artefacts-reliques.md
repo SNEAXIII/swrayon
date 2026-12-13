@@ -568,3 +568,41 @@ dans `docs/dette-technique.md` ; les liens des fiches touchées marchent.
 - `criteria.example.toml` : exemple commenté. Aucun test ne le lit ; vérifié à la main avec une copie décommentée passée à `config::read` (test jeté, non gardé).
 - Dette : deux lignes ajoutées, « `DMG` ignore les dégâts des passifs » (avec un `// ponytail:` sur le filtre `!s.passive` de `config.rs`) et « Relique Conquest dans le DMG% additif » (la fiche renvoyait déjà à la dette ; `// ponytail:` ajouté dans `gear.rs`). Les autres `// ponytail:` de la branche avaient déjà leur ligne ; aucune ligne ne renvoie à une tâche de ce plan.
 - `ehp-degats.md` : `1140 + 3,5` remplacé par `1142 + 3,572` ; la ligne des sources garde la formule du wiki, datée.
+
+### Task 13: Limite de temps et arrêt du calcul
+
+**Files:** `src/search.rs`, `src/assign.rs`, `src/config.rs`, `src/lib.rs`, `src/main.rs`, `src/report.rs`, `gui/src/jobs.rs`, `gui/src/top_bar.rs` (ou là où le calcul se lance), `tests/assign.rs`
+
+Demande de l'utilisateur, 2026-12-13. `time_limit = 10` (minutes, `CriteriaFile::time_limit:
+Option<f64>`, absent = sans limite) et `--time-limit <min>` en CLI, qui l'emporte. Un arrêt
+global, sur le modèle de `search::PROGRESS` (`search::STOP` : drapeau + échéance), est lu dans
+les boucles chaudes de la recherche (par paquets, comme la progression) et dans le solveur.
+À l'arrêt, le calcul **rend le meilleur trouvé** : une recherche en cours rend son meilleur build
+de la passe 1 (sans passe 2), l'énumération s'arrête, le solveur pose ce qu'il a ; un monstre
+qu'on n'a pas encore cherché ressort sans build (« stopped before its search »). Le rapport
+porte un avertissement « run stopped after N min: not proven optimal » et marque chaque monstre
+touché. La GUI a un bouton **Stop** pendant le calcul, qui lève le même drapeau, et un champ
+« time limit (min) ». En CLI, Ctrl+C reste un arrêt brutal (pas de nouvelle dépendance pour
+intercepter le signal : `// ponytail:` et dette).
+
+**Done when:** un test lève le drapeau pendant un calcul et reçoit un rapport avec le meilleur
+trouvé et l'avertissement ; un test avec une échéance passée s'arrête aussitôt ; sans limite, les
+résultats ne changent pas (`cargo tr`).
+
+### Task 14: Focus de stats obligatoire
+
+**Files:** `src/config.rs`, `tests/config.rs`, `tests/fixtures/criteria.toml`, `data/criteria-*.toml`, `criteria.example.toml`, `README.md`, `CONTEXT.md`, `gui/src/monsters/`, `gui/src/` (blocage du calcul)
+
+Demande de l'utilisateur, 2026-12-13. Chaque `[[monster]]` en `optimize` doit porter `focus =
+"DMG" | "EHP" | "SPD" | "mixed"` (`MonsterEntry::focus: Option<Focus>`, `snake_case`/majuscules
+comme les noms de stats). Le focus pose des poids par défaut : `DMG` → `DMG = 3` ; `EHP` →
+`EHP = 3` ; `SPD` → `SPD = 1` ; `mixed` → `DMG = 1`, `EHP = 1`, `SPD = 1`. Un poids écrit dans
+`weights` remplace celui du focus pour sa stat, les autres poids du focus restent. Sans focus en
+`optimize` : erreur « [[monster]] X: missing focus (DMG, EHP, SPD or mixed) ». `keep` et
+`neglect` n'en ont pas besoin. Les TOML du dépôt (`data/criteria-*.toml`, fixtures, exemple)
+reçoivent un focus déduit de leurs poids actuels (`DMG` si un poids `DMG`, etc.), sans changer
+leurs résultats. GUI : le focus se choisit à l'ajout d'un monstre et se modifie dans l'onglet
+Monstres ; le calcul est bloqué, avec un message, tant qu'un monstre `optimize` n'en a pas.
+
+**Done when:** un TOML sans focus est refusé avec le message ; chaque focus donne ses poids,
+surchargés par `weights` ; les TOML du dépôt se résolvent et donnent les mêmes builds qu'avant.
