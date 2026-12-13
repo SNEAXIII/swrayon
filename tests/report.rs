@@ -302,7 +302,7 @@ fn derived_lines_before_and_after() {
 
 #[test]
 fn capped_accuracy_line() {
-    let line = |acc: f64| {
+    let line_with = |acc: f64, passive: f64| {
         let account = Account {
             monsters: vec![monster(1, 1)],
             runes: vec![rune(40, 1, 6, vec![sub(Stat::Acc, acc)], None)],
@@ -310,9 +310,11 @@ fn capped_accuracy_line() {
         };
         let mut alpha = found(1, "Alpha", vec![40]);
         alpha.criteria.derived.boss_res = Some(69.0);
+        alpha.criteria.derived.acc_passive = passive;
         let r = report::build(&account, &bestiary(), &[], &[alpha]);
         r.monsters[0].accuracy_text().unwrap()
     };
+    let line = |acc: f64| line_with(acc, 0.0);
     assert_eq!(
         line(60.0),
         "Accuracy: dungeon max RES 69 %, capped at 54 %, ACC 60 %: capped"
@@ -320,6 +322,11 @@ fn capped_accuracy_line() {
     assert_eq!(
         line(48.0),
         "Accuracy: dungeon max RES 69 %, capped at 54 %, ACC 48 %: 6 % short"
+    );
+    // La précision d'un passif (Shaina) s'ajoute à la fiche (monstre de base ACC 0).
+    assert_eq!(
+        line_with(30.0, 25.0),
+        "Accuracy: dungeon max RES 69 %, capped at 54 %, ACC 55 % (30 % + 25 % passive): capped"
     );
 }
 

@@ -163,7 +163,10 @@ pub struct DerivedReport {
 pub struct Accuracy {
     pub boss_res: f64,
     pub capped_at: f64,
+    /// Précision en combat : fiche plus `passive`.
     pub acc: f64,
+    /// Précision d'un passif de l'équipe (Shaina) ; 0 sans.
+    pub passive: f64,
 }
 
 /// Un monstre avec ses runes en place, évaluées aux critères de son build.
@@ -668,7 +671,8 @@ pub fn build(
         let accuracy = d.boss_res.map(|res| Accuracy {
             boss_res: res,
             capped_at: (res - 15.0).max(0.0),
-            acc: sheet[Sheet::Acc],
+            acc: sheet[Sheet::Acc] + d.acc_passive,
+            passive: d.acc_passive,
         });
         team_of.push(a.team);
         monsters.push(MonsterReport {
@@ -875,8 +879,14 @@ impl MonsterReport {
             } else {
                 format!("{:.0} % short", a.capped_at - a.acc)
             };
+            let passive = if a.passive > 0.0 {
+                format!(" ({:.0} % + {:.0} % passive)", a.acc - a.passive, a.passive)
+            } else {
+                String::new()
+            };
             format!(
-                "Accuracy: dungeon max RES {:.0} %, capped at {:.0} %, ACC {:.0} %: {status}",
+                "Accuracy: dungeon max RES {:.0} %, capped at {:.0} %, ACC {:.0} %{passive}: \
+                 {status}",
                 a.boss_res, a.capped_at, a.acc
             )
         })

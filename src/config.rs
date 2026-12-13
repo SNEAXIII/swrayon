@@ -571,7 +571,11 @@ pub fn resolve(
             skills,
             turns,
         };
-        apply_team_context(&mut t, r, team, copy.lead_cr, damage, &mut warnings);
+        let caps = Caps {
+            lead_cr: copy.lead_cr,
+            acc_passive: copy.acc_passive,
+        };
+        apply_team_context(&mut t, r, team, caps, damage, &mut warnings);
         let own = fixed.iter().filter(|(j, _)| *j == i).map(|(_, v)| *v);
         for speed in own.chain(copy.fixed) {
             tighten_min(&mut t.criteria, speed);
@@ -731,6 +735,8 @@ struct TeamCopy {
     target: ResolvedMonster,
     /// Lead CR reçu, pour `cap_crit`.
     lead_cr: f64,
+    /// Précision donnée par un passif de l'équipe (`passive_accuracy`), pour `cap_acc`.
+    acc_passive: f64,
     /// Vitesses de combat fixes écrites dans les speed tunes de son équipe.
     fixed: Vec<f64>,
 }
@@ -762,6 +768,7 @@ fn resolve_teams(
     let mut targets: Vec<ResolvedMonster> = Vec::new();
     let mut origin: Vec<usize> = Vec::new();
     let mut lead_cr: Vec<f64> = Vec::new();
+    let mut acc_passive: Vec<f64> = Vec::new();
     let mut fixed: Vec<Vec<f64>> = Vec::new();
     // Par équipe : ses cibles (dans l'ordre des membres) et son lead.
     let mut groups: Vec<(Vec<usize>, Option<usize>)> = Vec::with_capacity(raw.teams.len());
@@ -812,6 +819,7 @@ fn resolve_teams(
             });
             origin.push(i);
             lead_cr.push(0.0);
+            acc_passive.push(0.0);
             fixed.push(Vec::new());
         }
         let copy = |i: usize| first + members.iter().position(|&x| x == i).unwrap_or(0);
@@ -897,6 +905,7 @@ fn resolve_teams(
         .collect();
     for ((copies, lead), r) in groups.iter().zip(&raw.teams) {
         apply_fight_sets(r, copies, &mut targets);
+        passive_accuracy(copies, &targets, &mut acc_passive);
         if let Some(&l) = lead.as_ref() {
             let led = if r.content == Content::Raid {
                 &raid
@@ -911,13 +920,17 @@ fn resolve_teams(
         .into_iter()
         .zip(origin)
         .zip(lead_cr)
+        .zip(acc_passive)
         .zip(fixed)
-        .map(|(((target, raw), lead_cr), fixed)| TeamCopy {
-            raw,
-            target,
-            lead_cr,
-            fixed,
-        })
+        .map(
+            |((((target, raw), lead_cr), acc_passive), fixed)| TeamCopy {
+                raw,
+                target,
+                lead_cr,
+                acc_passive,
+                fixed,
+            },
+        )
         .collect();
     // Un monstre hors de toute équipe garde une cible sans équipe.
     for (i, t) in base.iter().enumerate() {
@@ -926,6 +939,7 @@ fn resolve_teams(
                 raw: i,
                 target: t.clone(),
                 lead_cr: 0.0,
+                acc_passive: 0.0,
                 fixed: Vec::new(),
             });
         }
@@ -972,6 +986,38 @@ fn apply_fight_sets(r: &TeamEntry, members: &[usize], targets: &mut [ResolvedMon
         let d = &mut targets[i].criteria.derived;
         d.combat_pct[1] += FIGHT_PCT * fights as f64;
         d.atk_buff |= r.atk_buff;
+    }
+}
+
+/// Précision du passif *Precision* de Shaina (Chakram Dancer Feu), vérifiée le 2026-12-13
+/// (SWARFARM, sw-database, summonerswarskyarena.info) : +25 % pour elle et pour chaque Boomerang
+/// Warrior de son équipe, tout le combat. Elle s'ajoute à la précision de la fiche avant le jet
+/// de résistance.
+pub const PRECISION_ACC: f64 = 25.0;
+
+/// Shaina, éveillée ou non : famille 219 (Chakram Dancer), élément 2 (Feu) dans le `master_id`.
+fn is_shaina(master_id: u32) -> bool {
+    master_id / 100 == 219 && master_id % 10 == 2
+}
+
+/// Famille 220 : Boomerang Warrior (Sabrina 22011).
+fn is_boomerang_warrior(master_id: u32) -> bool {
+    master_id / 100 == 220
+}
+
+/// La précision que les passifs des membres `copies` d'une équipe donnent à chacun, dans
+/// `acc` (une Shaina de plus ne cumule pas).
+// ponytail: table écrite à la main, Shaina seule ; les autres passifs de précision ne sont pas
+// lus (SWARFARM ne donne pas leur portée sous une forme exploitable).
+fn passive_accuracy(copies: &[usize], targets: &[ResolvedMonster], acc: &mut [f64]) {
+    let id = |i: usize| targets[i].monster.master_id;
+    if !copies.iter().any(|&i| is_shaina(id(i))) {
+        return;
+    }
+    for &i in copies {
+        if is_shaina(id(i)) || is_boomerang_warrior(id(i)) {
+            acc[i] = acc[i].max(PRECISION_ACC);
+        }
     }
 }
 
@@ -1025,6 +1071,14 @@ fn team_enemies(r: &TeamEntry, summary: Option<&Summary>) -> Vec<u32> {
     }
 }
 
+/// Ce que l'équipe donne à une copie pour ses caps : lead CR (`cap_crit`) et précision d'un
+/// passif (`cap_acc`).
+#[derive(Clone, Copy)]
+struct Caps {
+    lead_cr: f64,
+    acc_passive: f64,
+}
+
 /// Ce qui dépend de l'équipe d'un `[[monster]]`, une fois son bonus de vitesse connu : min/max
 /// SPD du TOML passés sur la vitesse de combat, `ticks_max`, « joue après le boss », cible des
 /// dégâts, et caps ACC/CR du donjon.
@@ -1032,10 +1086,14 @@ fn apply_team_context(
     t: &mut ResolvedMonster,
     r: &MonsterEntry,
     team: Option<(&TeamEntry, Option<&Summary>)>,
-    lead_cr: f64,
+    caps: Caps,
     damage: DamageCtx,
     warnings: &mut Vec<String>,
 ) {
+    let Caps {
+        lead_cr,
+        acc_passive,
+    } = caps;
     // Le monstre dans les avertissements : précisé par son équipe, une copie par équipe.
     let who = match team {
         Some((e, _)) => format!("{} [{}]", r.name, e.name),
@@ -1127,9 +1185,12 @@ fn apply_team_context(
                 (s.max_res, &s.elements[..])
             };
             if r.cap_acc {
+                // La précision d'un passif (Shaina) s'ajoute à la fiche : les runes en portent
+                // d'autant moins.
                 let res = f64::from(max_res);
-                cap_stat(c, Sheet::Acc, (res - 15.0).max(0.0));
+                cap_stat(c, Sheet::Acc, (res - 15.0 - acc_passive).max(0.0));
                 c.derived.boss_res = Some(res);
+                c.derived.acc_passive = acc_passive;
             }
             if r.cap_crit {
                 // Le pire ennemi : +15 seulement avec l'avantage sur tous ; le désavantage

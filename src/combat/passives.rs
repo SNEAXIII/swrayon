@@ -13,6 +13,16 @@ pub const TEMPEST: &str = "Tempest (Passive)";
 /// Sans formule, on prend celle-ci.
 const TEMPEST_MULTIPLIER: f64 = 3.7;
 
+/// Shaina S3 *Precision* (com2us 12612) : « Weakens the enemy's Defense for 1 turn with every
+/// attack » (sw-database, summonerswarskyarena.info, vérifié le 2026-12-13). Sa précision +25 %
+/// est comptée par `config::PRECISION_ACC`.
+pub const PRECISION: u32 = 12612;
+
+/// Le combattant pose-t-il DEF↓ 1 tour à chaque attaque (Shaina) ?
+pub(super) fn breaks_def_on_attack(f: &super::Fighter) -> bool {
+    f.skills.iter().any(|(s, _)| s.com2us_id == PRECISION)
+}
+
 /// Les coups d'un passif déclenché.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PassiveLog {

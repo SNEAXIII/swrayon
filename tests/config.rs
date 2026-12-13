@@ -1003,3 +1003,66 @@ fn optimize_without_weight_is_refused() {
     // Le focus n'existe plus : le champ est inconnu.
     assert!(rica("focus = \"SPD\"\nweights = { SPD = 1 }").is_err());
 }
+
+/// Shaina (Chakram Dancer Feu, 21912) donne +25 % de précision à elle-même et à la Boomerang
+/// Warrior de son équipe (Sabrina, 22011) : leur `cap_acc` en demande 25 de moins sur la fiche.
+/// Talia (Chakram Dancer Eau) n'en profite pas, ni Sabrina dans une équipe sans Shaina.
+#[test]
+fn shaina_passive_lowers_the_accuracy_cap() {
+    let monster = |unit_id, master_id| Monster {
+        unit_id,
+        master_id,
+        level: 40,
+        stars: 6,
+        element: 1,
+        base: [10000.0, 800.0, 500.0, 100.0, 15.0, 50.0, 15.0, 0.0],
+        skills: Vec::new(),
+    };
+    let account = Account {
+        monsters: vec![monster(1, 21912), monster(2, 22011), monster(3, 21911)],
+        ..Default::default()
+    };
+    let entry = |com2us_id, name: &str| Entry {
+        com2us_id,
+        name: name.into(),
+        element: "Water".into(),
+        lead: None,
+        image_filename: String::new(),
+        archetype: String::new(),
+    };
+    let bestiary = Bestiary(vec![
+        entry(21912, "Shaina"),
+        entry(22011, "Sabrina"),
+        entry(21911, "Talia"),
+    ]);
+    let mut toml = String::new();
+    for (p, name) in ["Shaina", "Sabrina", "Talia"].iter().enumerate() {
+        toml.push_str(&format!(
+            "[[monster]]\nname = \"{name}\"\npriority = {}\ncap_acc = true\n\
+             weights = {{ ATK = 1 }}\n\n",
+            p + 1
+        ));
+    }
+    toml.push_str(
+        "[[team]]\nname = \"with\"\ncontent = \"dungeon\"\n\
+         members = [\"Shaina\", \"Sabrina\", \"Talia\"]\ndungeon = \"Giant's Keep B12\"\n\n\
+         [[team]]\nname = \"without\"\ncontent = \"dungeon\"\n\
+         members = [\"Sabrina\"]\ndungeon = \"Giant's Keep B12\"\n",
+    );
+    let raw: config::CriteriaFile = toml::from_str(&toml).unwrap();
+    let dungeons = Dungeons::load("tests/fixtures/mini_donjons.json").unwrap();
+    let config = config::resolve(&raw, &account, &bestiary, None, Some(&dungeons)).unwrap();
+    let cap = |unit_id: u64, team: usize| {
+        let t = config
+            .targets
+            .iter()
+            .find(|t| t.monster.unit_id == unit_id && t.team == Some(team))
+            .unwrap();
+        (t.criteria.min[Sheet::Acc], t.criteria.derived.acc_passive)
+    };
+    // RES max 70 (Golems) : 55 sans passif, 30 avec.
+    assert_eq!(cap(1, 0), (Some(30.0), 25.0));
+    assert_eq!(cap(2, 0), (Some(30.0), 25.0));
+    assert_eq!(cap(3, 0), (Some(55.0), 0.0));
+    assert_eq!(cap(2, 1), (Some(55.0), 0.0));
+}

@@ -238,6 +238,21 @@ impl Battle<'_> {
                 Class::Silent | Class::Unhandled => {}
             }
         }
+        // Passif de Shaina : DEF↓ 1 tour sur chaque ennemi touché par une attaque.
+        // ponytail: posé à la fin du skill comme les autres effets, et toujours réussi (pas de
+        // jet ACC contre RES, comme tous les effets du simulateur ; `cap_acc` le rend sûr à 85 %).
+        if matches!(actor, Target::Ally(_))
+            && super::passives::breaks_def_on_attack(who)
+            && !skill.multiplier_formula_raw.is_empty()
+        {
+            let scope = if skill.aoe {
+                Scope::Side
+            } else {
+                Scope::Chosen
+            };
+            plan.items
+                .push((Change::Lasting(EffectKind::DefBreak, 1), scope));
+        }
         plan
     }
 

@@ -2029,3 +2029,58 @@ fn allied_skill_below_max_plays_with_the_max_level_cooldown() {
         "{text}"
     );
 }
+
+/// Shaina S3 *Precision* (passif, com2us 12612) : DEF↓ 1 tour à chaque attaque, sur la cible
+/// d'un skill mono-cible et sur tous les ennemis d'un AoE. Sans le passif, rien.
+#[test]
+fn shaina_breaks_def_with_every_attack() {
+    let precision = cached(serde_json::json!({
+        "com2us_id": 12612, "name": "Precision (Passive)", "slot": 3, "passive": true,
+        "hits": 0, "multiplier_formula": "", "multiplier_formula_raw": [],
+        "upgrades": [], "id": 1954, "cooltime": null, "aoe": false, "effects": []
+    }));
+    let shaina = |passive: bool| {
+        let mut skills = vec![
+            striking(1, None, 1.0, false),
+            striking(2, Some(4), 1.0, true),
+        ];
+        if passive {
+            skills.push(precision.clone());
+        }
+        hitter("Fire", 15.0, skills)
+    };
+    let floor = floor(vec![vec![
+        foe("Crystal", "Light", 1_000_000, 1_000),
+        foe("Crystal", "Light", 1_000_000, 1_000),
+        foe("Crystal", "Light", 1_000_000, 1_000),
+    ]]);
+    let w = wave(
+        1,
+        false,
+        Some(vec![turn(0, Some(1), 1), turn(0, Some(2), 0)]),
+    );
+    let run = |passive: bool| {
+        let run = simulate(
+            &plan(vec![w.clone()], 1),
+            &[shaina(passive)],
+            &floor,
+            &no_skills(),
+        );
+        let mine: Vec<Vec<ActiveEffect>> = run.waves[0]
+            .turns
+            .iter()
+            .filter(|t| matches!(t.actor, Target::Ally(_)))
+            .map(|t| t.applied.clone())
+            .collect();
+        mine
+    };
+    let broken = |i: usize| ActiveEffect {
+        holder: Target::Enemy(i),
+        kind: EffectKind::DefBreak,
+        turns: 1,
+    };
+    let with = run(true);
+    assert_eq!(with[0], vec![broken(1)]);
+    assert_eq!(with[1], vec![broken(0), broken(1), broken(2)]);
+    assert!(run(false).iter().all(Vec::is_empty));
+}

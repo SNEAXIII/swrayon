@@ -141,6 +141,9 @@ pub struct DerivedCriteria {
     /// RES max des ennemis du donjon avec `cap_acc` : le rapport affiche l'ACC capée. Hors
     /// recherche.
     pub boss_res: Option<f64>,
+    /// Précision donnée par un passif de l'équipe (`config::PRECISION_ACC`), déjà retirée du
+    /// minimum `cap_acc` ; le rapport l'ajoute à la fiche. Hors recherche.
+    pub acc_passive: f64,
     /// L'équipement du build évalué : ses mains sont dans la fiche (`GearEffects::apply`), ses
     /// effets sur les dégâts et la relique comptés par `values`. `config::resolve` y met
     /// l'équipement en place, une `Assignment` celui de son build ; la recherche l'ignore (elle
@@ -175,6 +178,7 @@ impl Default for DerivedCriteria {
             target_low_hp: None,
             without: [0.0; 3],
             boss_res: None,
+            acc_passive: 0.0,
             gear: GearEffects::default(),
         }
     }
