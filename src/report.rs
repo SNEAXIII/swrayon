@@ -1,7 +1,7 @@
 //! Rapport d'une répartition : une seule structure, affichée en texte et écrite dans
 //! `result.json`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
@@ -23,7 +23,8 @@ pub struct Report {
     /// Ordre des tours de chaque équipe, dans l'ordre du fichier.
     pub teams: Vec<TeamReport>,
     pub donors: Vec<Donor>,
-    /// Somme des coûts de retrait des monstres.
+    /// Coût de retrait de toutes les pièces à retirer, chacune une fois (une pièce partagée par
+    /// deux équipes en preset compte une fois, à l'inverse de la somme des monstres).
     pub removal_cost: u64,
     /// Le calcul a été arrêté (limite de temps ou bouton Stop) : « run stopped after 10 min: not
     /// proven optimal ». Posé par `compute` ; chaque monstre touché porte `MonsterReport::stopped`.
@@ -197,8 +198,6 @@ pub enum Origin {
     Free,
     /// Prise sur un autre monstre.
     TakenFrom { unit_id: u64, name: String },
-    /// Équipe en preset : l'équipement vient du pool entier, sans provenance ni coût.
-    Preset,
 }
 
 impl Origin {
@@ -208,7 +207,6 @@ impl Origin {
             Origin::Equipped => "already equipped".to_string(),
             Origin::Free => "free".to_string(),
             Origin::TakenFrom { name, .. } => format!("taken from {name}"),
-            Origin::Preset => "preset".to_string(),
         }
     }
 }
@@ -314,18 +312,13 @@ fn gear_reports(
     sheet: &Stats,
     speed: f64,
     name: &dyn Fn(u64) -> String,
-    preset: bool,
 ) -> (Vec<ArtifactReport>, Option<RelicReport>) {
     let artifacts = loadout
         .artifacts
         .iter()
         .flatten()
         .map(|art| {
-            let origin = if preset {
-                Origin::Preset
-            } else {
-                origin_of(art.owner, m.unit_id, name)
-            };
+            let origin = origin_of(art.owner, m.unit_id, name);
             let removal_cost = match origin {
                 Origin::TakenFrom { .. } => artifact_cost(art),
                 _ => 0,
@@ -526,46 +519,50 @@ pub fn build(
     let by_id: HashMap<u64, &Rune> = account.runes.iter().map(|r| (r.id, r)).collect();
     let monster = |unit_id: u64| account.monsters.iter().find(|m| m.unit_id == unit_id);
     let name = |unit_id: u64| unit_name(account, bestiary, unit_id);
-    // Une équipe en preset ne prend rien à personne : seule la couche physique a des donneurs.
-    let is_preset = |a: &Assignment| {
-        a.team
-            .is_some_and(|ti| teams.get(ti).is_some_and(|t| t.preset))
-    };
-    let group: Vec<u64> = assignments
-        .iter()
-        .filter(|a| !is_preset(a))
-        .map(|a| a.unit_id)
-        .collect();
-    // (runes, artefacts) pris à chaque donneur.
-    let mut donors: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
+    // Une rune prise à un monstre du groupe se paie quand il la perd, pas deux fois.
+    // Une équipe en preset paie comme la couche physique : prendre une rune portée par un autre
+    // monstre coûte, preset compris (vérifié en jeu le 2026-12-13).
+    // ponytail: une pièce partagée par deux équipes en preset est payée une fois, même si passer
+    // d'un preset à l'autre la fait changer de monstre ; une rune qu'un membre garde dans un
+    // build et cède dans un autre n'est comptée nulle part.
+    let group: Vec<u64> = assignments.iter().map(|a| a.unit_id).collect();
+    // (runes, artefacts) pris à chaque donneur, par id : une pièce partagée par deux équipes en
+    // preset compte une fois.
+    let mut donors: BTreeMap<u64, (BTreeSet<u64>, BTreeSet<u64>)> = BTreeMap::new();
+    // Les pièces payées (artefact ?, id) et leur coût, pour le total sans doublon.
+    let mut charged: HashMap<(bool, u64), u64> = HashMap::new();
 
     let mut monsters = Vec::with_capacity(assignments.len());
     // L'équipe (index) de chaque entrée de `monsters`.
     let mut team_of: Vec<Option<usize>> = Vec::with_capacity(assignments.len());
     for a in assignments {
-        let preset = is_preset(a);
         let m = monster(a.unit_id).expect("group monster present in the export");
         let weights = &a.criteria.weights;
         let mut worn: Vec<&Rune> = a.runes.iter().map(|id| by_id[id]).collect();
         worn.sort_by_key(|r| r.slot);
 
         // Ses runes actuelles qu'il perd, plus celles prises à un donneur.
-        let mut cost: u64 = account
+        let mut cost: u64 = 0;
+        let mut charge = |artifact: bool, id: u64, c: u64| {
+            cost += c;
+            charged.insert((artifact, id), c);
+        };
+        for r in account
             .runes
             .iter()
-            .filter(|r| !preset && r.owner == Some(m.unit_id) && !a.runes.contains(&r.id))
-            .map(removal_cost)
-            .sum();
+            .filter(|r| r.owner == Some(m.unit_id) && !a.runes.contains(&r.id))
+        {
+            charge(false, r.id, removal_cost(r));
+        }
         let runes = worn
             .iter()
             .map(|r| {
                 let origin = match r.owner {
-                    _ if preset => Origin::Preset,
                     Some(o) if o == m.unit_id => Origin::Equipped,
                     Some(o) => {
                         if !group.contains(&o) {
-                            cost += removal_cost(r);
-                            donors.entry(o).or_default().0 += 1;
+                            charge(false, r.id, removal_cost(r));
+                            donors.entry(o).or_default().0.insert(r.id);
                         }
                         Origin::TakenFrom {
                             unit_id: o,
@@ -619,22 +616,22 @@ pub fn build(
                 value: values[k as usize],
             })
             .collect();
-        let (artifacts, relic) =
-            gear_reports(m, &loadout, &a.criteria, &sheet, speed, &name, preset);
+        let (artifacts, relic) = gear_reports(m, &loadout, &a.criteria, &sheet, speed, &name);
         // Ses artefacts actuels qu'il perd, plus ceux pris à un donneur.
-        cost += account
+        for x in account
             .artifacts
             .iter()
-            .filter(|x| !preset && x.owner == Some(m.unit_id) && !x.intangible)
+            .filter(|x| x.owner == Some(m.unit_id) && !x.intangible)
             .filter(|x| !a.artifacts.contains(&x.id))
-            .map(artifact_cost)
-            .sum::<u64>();
+        {
+            charge(true, x.id, artifact_cost(x));
+        }
         for art in &artifacts {
             if let Origin::TakenFrom { unit_id: o, .. } = art.origin
                 && !group.contains(&o)
             {
-                cost += art.removal_cost;
-                donors.entry(o).or_default().1 += 1;
+                charge(true, art.id, art.removal_cost);
+                donors.entry(o).or_default().1.insert(art.id);
             }
         }
         let proposals = a
@@ -648,8 +645,7 @@ pub fn build(
                 let sheet = c.derived.gear.apply(stats::sheet_stats(m, &runes, joker));
                 let speed = assign::combat_speed(m, &runes, &c);
                 let values = c.derived.values(m, &sheet, speed);
-                let (artifacts, relic) =
-                    gear_reports(m, &loadout, &c, &sheet, speed, &name, preset);
+                let (artifacts, relic) = gear_reports(m, &loadout, &c, &sheet, speed, &name);
                 ProposalReport {
                     score: search::build_score(m, &runes, &loadout, &a.criteria),
                     dmg: (!c.derived.uses.is_empty()).then_some(values[Derived::Dmg as usize]),
@@ -701,8 +697,8 @@ pub fn build(
         .map(|(unit_id, (runes, artifacts))| Donor {
             unit_id,
             name: name(unit_id),
-            runes,
-            artifacts,
+            runes: runes.len(),
+            artifacts: artifacts.len(),
         })
         .collect();
     donors.sort_by(|a, b| {
@@ -745,7 +741,7 @@ pub fn build(
         })
         .collect();
     Report {
-        removal_cost: monsters.iter().map(|m| m.removal_cost).sum(),
+        removal_cost: charged.values().sum(),
         stopped: None,
         monsters,
         teams,

@@ -480,10 +480,11 @@ fn useful_artifact_effects_follow_the_score() {
 }
 
 /// Alpha est dans l'équipe en preset « p » (index 1) et hors équipe (physique) : ses runes
-/// viennent de Charlie, hors du groupe. Le build physique a un donneur et un coût ; celui du
-/// preset n'a ni l'un ni l'autre, et ses pièces sont « preset ». Alpha paraît deux fois.
+/// viennent de Charlie, hors du groupe. Les deux builds montrent la provenance et le coût de
+/// retrait ; le total et les donneurs comptent une fois les pièces partagées. Alpha paraît deux
+/// fois.
 #[test]
-fn preset_team_has_no_donor_and_no_cost() {
+fn preset_team_shows_origin_and_cost_counted_once() {
     let account = Account {
         monsters: vec![monster(1, 1), monster(3, 3)],
         runes: vec![
@@ -516,17 +517,23 @@ fn preset_team_has_no_donor_and_no_cost() {
     assert_eq!(phys.team, None);
     assert_eq!(pre.team.as_deref(), Some("p"));
     assert_eq!(phys.removal_cost, 90_000);
-    assert_eq!(pre.removal_cost, 0);
-    assert_eq!(pre.runes[0].origin, Origin::Preset);
-    assert_eq!(pre.artifacts[0].origin, Origin::Preset);
-    assert_eq!(pre.artifacts[0].removal_cost, 0);
-    assert_eq!(pre.runes[0].origin.text(), "preset");
-    // Un seul donneur, celui de la couche physique ; le coût total ne compte pas le preset.
+    assert_eq!(pre.removal_cost, 90_000);
+    assert!(matches!(
+        pre.runes[0].origin,
+        Origin::TakenFrom { unit_id: 3, .. }
+    ));
+    assert!(matches!(
+        pre.artifacts[0].origin,
+        Origin::TakenFrom { unit_id: 3, .. }
+    ));
+    assert_eq!(pre.artifacts[0].removal_cost, 30_000);
+    // Les mêmes pièces dans les deux builds : un donneur, une rune et un artefact, payés une fois.
     assert_eq!(r.donors.len(), 1);
+    assert_eq!((r.donors[0].runes, r.donors[0].artifacts), (1, 1));
     assert_eq!(r.removal_cost, 90_000);
     assert!(pre.title().starts_with("Alpha [p] —"), "{}", pre.title());
     let text = report::render(&r);
-    assert!(text.contains("preset"), "{text}");
+    assert!(text.contains("taken from"), "{text}");
 }
 
 #[test]

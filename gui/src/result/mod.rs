@@ -22,10 +22,10 @@ pub(crate) const GREY: Color32 = Color32::GRAY;
 /// Les runes de l'export par id.
 type Runes<'a> = HashMap<u64, &'a Rune>;
 
-/// Gris en place ou en preset, vert dans l'inventaire, orange sur un autre monstre.
+/// Gris en place, vert dans l'inventaire, orange sur un autre monstre.
 fn origin_color(o: &Origin) -> Color32 {
     match o {
-        Origin::Equipped | Origin::Preset => GREY,
+        Origin::Equipped => GREY,
         Origin::Free => GREEN,
         Origin::TakenFrom { .. } => ORANGE,
     }
@@ -35,7 +35,6 @@ fn origin_label(o: &Origin) -> String {
     match o {
         Origin::Equipped => "Already equipped".to_string(),
         Origin::Free => "Inventory".to_string(),
-        Origin::Preset => "Preset".to_string(),
         Origin::TakenFrom { name, .. } => format!("On {name}"),
     }
 }
