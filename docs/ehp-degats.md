@@ -71,7 +71,9 @@ séparés de PV et de DEF ne voient pas.
 
 **Exception, le poids `DMG`** : il devient des poids de fiche sur `ATK`, `PV`, `DEF`, `SPD` et
 `CD`, chacun selon ce qu'un roll de la stat ajoute au `DMG` du build actuel, contre la cible de
-l'équipe ; la stat la plus utile prend le poids `DMG` entier. Un skill sur l'ATK seule pondère
+l'équipe ; la stat la plus utile prend le poids `DMG` entier. Le CR de ce build est monté au
+minimum de `cap_crit` : en donjon, un coup ne crite qu'au cap, et un monstre nu, loin du cap,
+donnerait sinon un poids nul au CD. Un skill sur l'ATK seule pondère
 ATK et CD presque pareil ; un skill sur les PV max de la cible (Luna, Shamann contre un géant)
 pondère surtout `CD`, sans oublier sa part d'ATK. C'est linéaire, donc aussi rapide que des
 poids écrits ; le score ne suit plus le produit ATK × CD loin du build actuel. Le **minimum**

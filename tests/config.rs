@@ -297,6 +297,26 @@ target = {{ hp = 1000 }}
     assert!(err.contains("unknown dungeon"), "{err}");
 }
 
+/// En donjon, un coup ne crite qu'au cap. Shamann est nu (CR 15) : sans `cap_crit`, il ne crite
+/// pas et le CD ne vaut rien ; avec, le build aura le CR du cap, et le CD compte comme en tout
+/// crit.
+#[test]
+fn cap_crit_gives_cd_its_weight_on_a_bare_monster() {
+    let team = "[[team]]
+name = \"gb\"
+content = \"dungeon\"
+members = [\"Shamann\"]
+dungeon = \"Giant's Keep B12\"
+";
+    let bare = SHAMANN_DMG.replace("assume_crit = true\n", "");
+    let weights = |toml: &str| resolve_derived(toml).unwrap().targets[0].criteria.weights;
+
+    let w = weights(&format!("{bare}{team}"));
+    assert_eq!(w[Sheet::Cd], 0.0, "{w:?}");
+    let w = weights(&format!("{bare}cap_crit = true\n{team}"));
+    assert_eq!(w[Sheet::Cd], 1.0, "{w:?}");
+}
+
 #[test]
 fn caps_on_the_team_dungeon() {
     let monster = "[[monster]]

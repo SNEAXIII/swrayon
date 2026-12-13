@@ -1311,7 +1311,14 @@ fn dmg_weights(c: &mut BuildCriteria, m: &Monster, worn: &[&Rune], loadout: &gea
         c.derived
             .values(m, f, stats::combat_speed(m, f, c.spd_bonus_pct))[0]
     };
-    let sheet = c.derived.gear.apply(stats::sheet_stats(m, worn, None));
+    let mut sheet = c.derived.gear.apply(stats::sheet_stats(m, worn, None));
+    // Le build aura au moins le CR minimum (`cap_crit`) : sous lui, un monstre de donjon ne
+    // crite jamais et le CD ne vaudrait rien.
+    if let Some(cr) = c.min[Sheet::Cr] {
+        sheet[Sheet::Cr] = sheet[Sheet::Cr].max(cr);
+    }
+    // ponytail: linéarisé au build actuel, même nu : l'ATK y vaut plus, relativement au CD,
+    // que sur un build fini.
     let v0 = dmg(&sheet);
     if w == 0.0 || v0 <= 0.0 {
         return;
