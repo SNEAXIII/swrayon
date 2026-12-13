@@ -47,6 +47,7 @@ Détail et exemples commentés : [`criteria.example.toml`](criteria.example.toml
 |---|---|---|
 | `[[team]]` | `preset = true` (défaut) | les runes et artefacts de l'équipe servent aussi à d'autres équipes en preset ; un build par (monstre, équipe). `false` : exclusifs, comme hors équipe |
 | `[[team]]` | `low_hp = 30` | PV du lanceur, en %, pour un tour `low` et `hp = "low"` |
+| `[[monster]]` | `focus = "DMG"` (obligatoire en `optimize`) | `DMG`, `EHP`, `SPD` ou `mixed` : poids par défaut `DMG` 3, `EHP` 3, `SPD` 1, ou `DMG`/`EHP`/`SPD` 1 ; un poids écrit dans `weights` remplace celui du focus, stat par stat. `DMG` et `mixed` demandent un skill de dégâts |
 | `[[monster]]` | `hp = "low"` | `DMG` avec le lanceur à `low_hp` % de ses PV ; absent : PV pleins |
 | `[[monster]]` | `proposals = 3` | builds d'artefacts proposés au rapport (1 par défaut) |
 | `[[monster]]` | `artifact_weights = { "CD S3" = 2 }` | poids, en rolls d'artefact (1 = roll max), d'un effet qui n'est pas dans la fiche ni dans `DMG` |

@@ -83,3 +83,11 @@ y compris ce qui n'est pas encore codé.
 | Skills ennemis au niveau 1 | dégâts, bonus et cooldown ennemis possiblement faux | si SWARFARM donne le niveau |
 | Avantage d'élément (CR, écrasé) calculé seulement pour les alliés | les coups ennemis sont toujours critiques et jamais écrasés (pire cas) | si le pire cas devient trop pessimiste |
 | Relique Restore ignorée ; Resolute (réduction) lue seulement par le simulateur, hors `EHP` | pas d'effet de soin ; `EHP` ne voit pas Resolute | Restore si les soins sont simulés |
+
+## Focus
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Focus `DMG` ou `mixed` sans skill de dégâts géré : erreur comme un poids `DMG` écrit, sans repli sur les autres poids du focus | un monstre sans skill de dégâts doit prendre `EHP` ou `SPD`, ou un `DMG = 0` écrit | si `mixed` doit marcher sur un support |
+| Un focus se choisit et se change sans effacer les poids écrits : ils continuent de remplacer ceux du focus | changer de focus dans la GUI laisse d'anciens poids `weights` actifs | si la GUI doit proposer « remettre les poids du focus » |
+| Les fixtures et TOML de test passés à `optimize` reçoivent `focus = "SPD"` ; un monstre sans poids `SPD` écrit prend `SPD = 0` pour garder ses poids | fixtures un peu bavardes | à la prochaine réécriture des fixtures |

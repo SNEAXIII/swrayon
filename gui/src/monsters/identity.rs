@@ -1,7 +1,7 @@
 //! L'identité d'un monstre : nom, phénotype, mode des runes, caps de donjon, skill pour DMG.
 
 use eframe::egui;
-use swrayon::config::{self, HpState, MonsterEntry, Phenotype, RuneMode};
+use swrayon::config::{self, Focus, HpState, MonsterEntry, Phenotype, RuneMode};
 use swrayon::export::Monster;
 use swrayon::skills::{Skill, Skills};
 
@@ -23,6 +23,14 @@ pub fn grid(
         ui.end_row();
         ui.label("Priority:");
         ui.label(format!("{} (list order)", index + 1));
+        ui.end_row();
+        ui.label("Focus:");
+        ui.horizontal(|ui| {
+            focus_combo(ui, "focus", &mut m.focus);
+            if m.missing_focus() {
+                ui.colored_label(egui::Color32::LIGHT_RED, "required to optimize");
+            }
+        });
         ui.end_row();
         ui.label("Phenotype:");
         egui::ComboBox::from_id_salt("phenotype")
@@ -102,6 +110,25 @@ pub fn grid(
         }
         ui.end_row();
     });
+}
+
+/// Le choix du focus ; `None` : aucun, refusé pour un monstre à optimiser.
+pub fn focus_combo(ui: &mut egui::Ui, id: &str, focus: &mut Option<Focus>) {
+    let text = |f: Option<Focus>| f.map_or("none", Focus::name);
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(text(*focus))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(focus, None, text(None));
+            for f in Focus::ALL {
+                ui.selectable_value(focus, Some(f), f.name())
+                    .on_hover_text(match f {
+                        Focus::Dmg => "Default weight: DMG 3",
+                        Focus::Ehp => "Default weight: EHP 3",
+                        Focus::Spd => "Default weight: SPD 1",
+                        Focus::Mixed => "Default weights: DMG 1, EHP 1, SPD 1",
+                    });
+            }
+        });
 }
 
 /// La liste « Skill pour DMG » : les skills du monstre avec formule et montées ; passifs et

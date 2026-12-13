@@ -71,10 +71,15 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
         app.criteria.monsters.push(MonsterEntry {
             name,
             unit_id,
+            focus: app.new_focus,
             ..MonsterEntry::default()
         });
         app.selected = Some(app.criteria.monsters.len() - 1);
     }
+    ui.horizontal(|ui| {
+        ui.label("Focus of the next one:");
+        identity::focus_combo(ui, "new_focus", &mut app.new_focus);
+    });
     ui.separator();
     let icons: Vec<_> = app
         .criteria
@@ -114,6 +119,10 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
                 };
                 if ui.selectable_label(selected == Some(i), text).clicked() {
                     selected = Some(i);
+                }
+                if m.missing_focus() {
+                    ui.colored_label(egui::Color32::LIGHT_RED, "no focus")
+                        .on_hover_text("Required to optimize: pick DMG, EHP, SPD or mixed");
                 }
             });
         }

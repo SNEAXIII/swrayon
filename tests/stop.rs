@@ -143,11 +143,13 @@ fn account(per_slot: u64) -> Account {
 const TOML: &str = r#"
 [[monster]]
 name = "Alpha"
+focus = "SPD"
 priority = 1
 weights = { HP = 0.5, ATK = 1, DEF = 0.8, SPD = 1.2, CR = 0.7, CD = 0.9 }
 
 [[monster]]
 name = "Beta"
+focus = "SPD"
 priority = 2
 weights = { HP = 0.5, ATK = 1, DEF = 0.8, SPD = 1.2, CR = 0.7, CD = 0.9 }
 "#;

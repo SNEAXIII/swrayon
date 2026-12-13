@@ -72,6 +72,8 @@ pub struct App {
     /// Filtres des listes de monstres : exclusions, et ajout dans l'onglet Monstres.
     exclusion_filter: String,
     monster_filter: String,
+    /// Le focus donné au prochain monstre ajouté.
+    new_focus: Option<swrayon::config::Focus>,
     /// Index dans `criteria.monsters` du monstre en cours d'édition.
     selected: Option<usize>,
     /// L'onglet Runes : seuil, filtres et verdicts de cohérence.

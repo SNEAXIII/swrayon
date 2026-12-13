@@ -47,6 +47,11 @@ Un préréglage de rôle (nuker, swift nuker, trash, trash speed) qui fixe les m
 2, 4 et 6 et le runage d'un monstre.
 _Avoid_: profil, preset, rôle
 
+**Focus**:
+Ce qu'un monstre doit surtout donner (`DMG`, `EHP`, `SPD` ou `mixed`) : il pose les poids par
+défaut du score, que `weights` remplace stat par stat. Obligatoire pour un monstre à optimiser.
+_Avoid_: rôle, objectif
+
 **Équipe**:
 Les monstres qui combattent ensemble : ils partagent un lead et des contraintes de speed tune.
 _Avoid_: team, compo

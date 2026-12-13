@@ -42,6 +42,47 @@ pub enum RuneMode {
     Neglect,
 }
 
+/// Ce qu'un monstre doit surtout donner : pose les poids par défaut de `[[monster]]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Focus {
+    /// Dégâts : `DMG` pèse 3.
+    #[serde(rename = "DMG", alias = "dmg")]
+    Dmg,
+    /// Points de vie effectifs : `EHP` pèse 3.
+    #[serde(rename = "EHP", alias = "ehp")]
+    Ehp,
+    /// Vitesse : `SPD` pèse 1.
+    #[serde(rename = "SPD", alias = "spd")]
+    Spd,
+    /// Un peu de chacun : `DMG`, `EHP` et `SPD` pèsent 1.
+    #[serde(rename = "mixed", alias = "MIXED", alias = "Mixed")]
+    Mixed,
+}
+
+impl Focus {
+    pub const ALL: [Focus; 4] = [Focus::Dmg, Focus::Ehp, Focus::Spd, Focus::Mixed];
+
+    /// Le nom écrit dans le TOML.
+    pub fn name(self) -> &'static str {
+        match self {
+            Focus::Dmg => "DMG",
+            Focus::Ehp => "EHP",
+            Focus::Spd => "SPD",
+            Focus::Mixed => "mixed",
+        }
+    }
+
+    /// Les poids par défaut du focus, par nom de stat.
+    pub fn weights(self) -> &'static [(&'static str, f64)] {
+        match self {
+            Focus::Dmg => &[("DMG", 3.0)],
+            Focus::Ehp => &[("EHP", 3.0)],
+            Focus::Spd => &[("SPD", 1.0)],
+            Focus::Mixed => &[("DMG", 1.0), ("EHP", 1.0), ("SPD", 1.0)],
+        }
+    }
+}
+
 /// Les PV du lanceur pour les formules sur ses PV actuels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -225,7 +266,7 @@ impl CriteriaFile {
             .any(|m| {
                 m.skill.is_some()
                     || m.min.contains_key("DMG")
-                    || m.weights.get("DMG").is_some_and(|&w| w != 0.0)
+                    || m.effective_weights().get("DMG").is_some_and(|&w| w != 0.0)
             })
             // Les tours des vagues donnent les skills de `DMG`.
             || self.teams.iter().any(TeamEntry::has_turns)
@@ -303,6 +344,9 @@ pub struct MonsterEntry {
     pub rune_mode: Option<RuneMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phenotype: Option<Phenotype>,
+    /// Requis en `optimize` ; ses poids par défaut sont remplacés par `weights`, stat par stat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<Focus>,
     /// Slot du skill de `DMG` ; absent : le plus haut qui a une formule de dégâts gérée.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skill: Option<u8>,
@@ -354,6 +398,37 @@ pub struct MonsterEntry {
     /// Nombre de builds proposés au rapport, le build affecté compris ; absent : 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proposals: Option<u32>,
+}
+
+impl MonsterEntry {
+    /// Le runage : celui écrit, sinon celui du phénotype, sinon `optimize`.
+    pub fn effective_rune_mode(&self) -> RuneMode {
+        self.rune_mode
+            .or(self.phenotype.map(|p| p.preset().1))
+            .unwrap_or(RuneMode::Optimize)
+    }
+
+    /// Un monstre à optimiser sans focus : la configuration est refusée.
+    pub fn missing_focus(&self) -> bool {
+        self.focus.is_none() && self.effective_rune_mode() == RuneMode::Optimize
+    }
+
+    /// Les poids du focus, remplacés par ceux de `weights` pour les stats écrites.
+    // ponytail: `DMG` et `mixed` sans skill de dégâts échouent comme un poids `DMG` écrit,
+    // sans retomber sur `EHP`/`SPD` seuls.
+    pub fn effective_weights(&self) -> BTreeMap<String, f64> {
+        let mut w: BTreeMap<String, f64> = self
+            .focus
+            .map(|f| {
+                f.weights()
+                    .iter()
+                    .map(|&(n, v)| (n.to_string(), v))
+                    .collect()
+            })
+            .unwrap_or_default();
+        w.extend(self.weights.iter().map(|(n, &v)| (n.clone(), v)));
+        w
+    }
 }
 
 /// Une `[[team]]` du TOML.
@@ -624,10 +699,7 @@ fn resolve_monsters(
             return Err(format!("{} is declared twice in [[monster]]", r.name));
         }
         let ctx = |e: String| format!("[[monster]] {}: {e}", r.name);
-        let rune_mode = r
-            .rune_mode
-            .or(r.phenotype.map(|p| p.preset().1))
-            .unwrap_or(RuneMode::Optimize);
+        let rune_mode = r.effective_rune_mode();
         let priority = match (r.priority, rune_mode) {
             (Some(p), _) => p,
             (None, RuneMode::Optimize) => {
@@ -637,6 +709,9 @@ fn resolve_monsters(
             }
             (None, _) => i64::MAX,
         };
+        if r.missing_focus() {
+            return Err(ctx("missing focus (DMG, EHP, SPD or mixed)".into()));
+        }
         let proposals = match r.proposals {
             None => 1,
             Some(0) => return Err(ctx("proposals must be at least 1".into())),
@@ -1438,7 +1513,7 @@ fn criteria(r: &MonsterEntry) -> Result<BuildCriteria, String> {
             d.name()
         ));
     }
-    let (weights, derived_weights) = bounds(&r.weights)?;
+    let (weights, derived_weights) = bounds(&r.effective_weights())?;
     let mut named = Vec::new();
     for (name, &w) in &r.artifact_weights {
         let unknown = || {

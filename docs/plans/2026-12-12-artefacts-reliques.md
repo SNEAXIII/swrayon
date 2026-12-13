@@ -621,3 +621,19 @@ Monstres ; le calcul est bloqué, avec un message, tant qu'un monstre `optimize`
 
 **Done when:** un TOML sans focus est refusé avec le message ; chaque focus donne ses poids,
 surchargés par `weights` ; les TOML du dépôt se résolvent et donnent les mêmes builds qu'avant.
+
+**Departures:**
+- `Focus` se lit aussi en minuscules (`"dmg"`, `"ehp"`, `"spd"`) ; `mixed` s'écrit `"mixed"`.
+- `MonsterEntry::effective_weights()`, `effective_rune_mode()` et `missing_focus()` ajoutés ;
+  `CriteriaFile::needs_skills` lit les poids effectifs (un focus `DMG` ou `mixed` demande les
+  skills).
+- Focus `DMG`/`mixed` sans skill de dégâts : l'erreur d'aujourd'hui (`DMG without a supported
+  damage skill` ou skills absents), sans repli (dette).
+- Le focus s'applique aussi à un monstre `keep`/`neglect` qui en écrit un ; il n'en a pas besoin.
+- TOML du dépôt : focus déduit des poids écrits (`DMG` si un poids `DMG`, sinon `SPD`) ; un poids
+  écrit remplace celui du focus, donc les poids ne changent pas. Fixture `Pyro` et tests sans
+  poids `SPD` : `SPD = 0` écrit. Mêmes builds avant/après sur `gb12teshar`, `gb12teshar-nb12astar`
+  et `r5` (`run` et `current`) ; `agrius` : monstre absent du compte, avant comme après.
+  `data/criteria-punisher.toml` non touché (l'utilisateur l'édite).
+- GUI : champ `App::new_focus` (choix avant « Add »), liste déroulante « Focus » dans l'identité,
+  marque « no focus » dans la liste ; Compute grisé avec le message et les noms.

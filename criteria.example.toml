@@ -36,6 +36,10 @@ excluded = ["Tarq"]
 
 [[monster]]
 name = "Belladeon"            # nom SWARFARM (nom éveillé), insensible à la casse
+# Focus (obligatoire en "optimize") : ce que le monstre doit surtout donner. Il pose des poids
+# par défaut ; un poids écrit dans `weights` remplace celui du focus, stat par stat.
+#   "DMG" : DMG 3   "EHP" : EHP 3   "SPD" : SPD 1   "mixed" : DMG 1, EHP 1, SPD 1
+focus = "SPD"
 # unit_id = 123456789        # seulement si tu as plusieurs exemplaires : l'erreur liste les unit_id
 priority = 1                 # 1 se sert en premier (obligatoire en rune_mode "optimize")
 # rune_mode = "optimize"    # "optimize" (par défaut) : le meilleur build, par priorité
@@ -65,6 +69,7 @@ weights = { SPD = 3, HP = 1, DEF = 1, RES = 1 }
 
 [[monster]]
 name = "Jamire"
+focus = "SPD"
 priority = 2
 sets = [["Violent", "Will"], ["Swift", "Will"]]
 slot2 = ["SPD"]
@@ -72,6 +77,7 @@ weights = { SPD = 3, HP = 1, ATK = 1 }
 
 [[monster]]
 name = "Lushen"
+focus = "SPD"
 priority = 3
 sets = [["Fatal", "Blade"], ["Rage", "Blade"]]
 phenotype = "nuker"          # slot 2 ATK%, slot 4 CD, slot 6 ATK%

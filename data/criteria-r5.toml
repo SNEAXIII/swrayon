@@ -4,6 +4,7 @@ mode = "priority"
 
 [[monster]]
 name = "Baleygr"
+focus = "DMG"
 priority = 1
 phenotype = "nuker"
 cap_crit = true
@@ -21,6 +22,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Verdehile"
+focus = "DMG"
 priority = 2
 phenotype = "nuker"
 cap_crit = true
@@ -34,6 +36,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Raoq"
+focus = "DMG"
 priority = 3
 phenotype = "nuker"
 cap_crit = true
@@ -47,6 +50,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Talia"
+focus = "DMG"
 priority = 4
 phenotype = "nuker"
 cap_crit = true
@@ -60,6 +64,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Kahli"
+focus = "DMG"
 priority = 5
 phenotype = "nuker"
 cap_crit = true
@@ -73,6 +78,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Naomi"
+focus = "DMG"
 priority = 6
 phenotype = "nuker"
 sets = [["Rage"]]
@@ -85,6 +91,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Hwa"
+focus = "DMG"
 priority = 7
 phenotype = "nuker"
 cap_crit = true
@@ -98,6 +105,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Federica"
+focus = "DMG"
 priority = 8
 phenotype = "nuker"
 cap_crit = true
@@ -111,6 +119,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Fran"
+focus = "SPD"
 priority = 9
 cap_crit = true
 sets = [["Fight", "Fight", "Will"]]
@@ -129,6 +138,7 @@ SPD = 1.0
 
 [[monster]]
 name = "Homunculus(Attack)"
+focus = "DMG"
 priority = 10
 phenotype = "nuker"
 cap_crit = true
@@ -142,6 +152,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Sabrina"
+focus = "DMG"
 unit_id = 11006398237
 priority = 11
 phenotype = "nuker"
@@ -157,6 +168,7 @@ DMG = 3.0
 
 [[monster]]
 name = "Colleen"
+focus = "SPD"
 priority = 12
 cap_crit = true
 sets = [["Fight", "Fight", "Will"]]
@@ -179,6 +191,7 @@ SPD = 2.0
 
 [[monster]]
 name = "Janssen"
+focus = "SPD"
 priority = 13
 cap_crit = true
 sets = [["Fight", "Fight", "Fight"]]
@@ -201,6 +214,7 @@ SPD = 1.0
 
 [[monster]]
 name = "Loren"
+focus = "DMG"
 unit_id = 14326542204
 priority = 14
 cap_acc = true
@@ -224,6 +238,7 @@ SPD = 1.0
 
 [[monster]]
 name = "Icaru"
+focus = "SPD"
 unit_id = 11069788945
 priority = 15
 cap_acc = true
