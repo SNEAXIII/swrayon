@@ -37,7 +37,7 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 
 | Sujet | Choix |
 |---|---|
-| `DMG` | ★ CD du skill choisi (400–403, 410), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222 au max, 223 à zéro contre une cible pleine), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
+| `DMG` | ★ CD du skill choisi (400–403, 410), CD de première attaque sur le 1er coup de chaque cible (411), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222, 223) aux PV de `target_hp` pour tous les coups (pleins par défaut : 222 au max, 223 à zéro ; `low` : `low_hp` %), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
 | `EHP`, `EHP_D` | ★ sans les réductions d'artefact (CD reçus, dégâts reçus d'un élément) : ni élément ni crit ennemi dans l'EHP |
 | Relique, propriété unique | ★ `floor(stat / X) × b` ; pente `b / X` pour le poids `DMG`, déjà linéarisé |
 | Relique, bonus de dégâts | ★ Conquest entre dans le terme additif DMG% (`1 + élément + attaque à plusieurs + relique + autres`), comme les bonus « dégâts infligés » de swcalc ; il ne touche donc pas les dégâts en plus. Resolute entre dans les réductions additives, avec celles des artefacts. Aucune source ne le dit (swcalc ne parle pas des reliques, gacha.gg donne l'effet sans le terme ; Gemini et Grok sans source, 2026-12-12). Écart avec un multiplicateur à part : 1 à 1,5 % (élément 15–25 %, Conquest 8 %). L'additif donne toujours moins : c'est le choix prudent, cohérent avec le pire scénario de la contrainte de kill ([dette](dette-technique.md)) |

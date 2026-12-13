@@ -95,6 +95,20 @@ pub fn grid(
                 }
             });
         ui.end_row();
+        ui.label("DMG target HP:");
+        egui::ComboBox::from_id_salt("target_hp")
+            .selected_text(target_hp_text(m.target_hp))
+            .show_ui(ui, |ui| {
+                for h in [None, Some(HpState::Full), Some(HpState::Low)] {
+                    ui.selectable_value(&mut m.target_hp, h, target_hp_text(h));
+                }
+            })
+            .response
+            .on_hover_text(
+                "Optimizer only, for every hit: artifact CD against high/low HP targets and \
+                 formulas on the target's current HP. The combat simulation follows real HP.",
+            );
+        ui.end_row();
         ui.label("Proposals:");
         ui.horizontal(|ui| {
             optional_field(ui, ui.make_persistent_id("proposals"), &mut m.proposals, 40.0);
@@ -186,6 +200,14 @@ fn hp_text(h: Option<HpState>) -> &'static str {
         None => "(full)",
         Some(HpState::Full) => "full",
         Some(HpState::Low) => "low (team low_hp %)",
+    }
+}
+
+fn target_hp_text(h: Option<HpState>) -> &'static str {
+    match h {
+        None => "(full)",
+        Some(HpState::Full) => "full",
+        Some(HpState::Low) => "low (team low_hp %, default 30)",
     }
 }
 

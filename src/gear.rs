@@ -255,7 +255,7 @@ pub fn equipped(account: &Account, unit_id: u64) -> Loadout<'_> {
 pub struct DmgMods {
     /// CD par slot de skill S1 à S4 (400–403, plus 410 sur S3 et S4).
     pub skill_cd: [f64; 4],
-    /// CD du premier coup de chaque skill (411), simulateur seulement.
+    /// CD du premier coup de chaque skill (411), sur chaque cible.
     pub first_hit_cd: f64,
     /// CD sur une cible unique (224), jamais sur un skill `aoe`.
     pub single_cd: f64,

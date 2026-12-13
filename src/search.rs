@@ -1008,8 +1008,9 @@ struct Tangent {
 }
 
 /// Les effets d'artefacts que lit `DMG`, à plat : CD S1 à S4, CD cible unique, CD sur PV hauts,
-/// dégâts en plus (PV, ATK, DEF, SPD), dégâts infligés par élément.
-const DMG_FIELDS: usize = 15;
+/// dégâts en plus (PV, ATK, DEF, SPD), dégâts infligés par élément, CD sur PV bas, CD de
+/// première attaque.
+const DMG_FIELDS: usize = 17;
 
 fn dmg_fields(m: &DmgMods) -> [f64; DMG_FIELDS] {
     let mut out = [0.0; DMG_FIELDS];
@@ -1017,7 +1018,9 @@ fn dmg_fields(m: &DmgMods) -> [f64; DMG_FIELDS] {
     out[4] = m.single_cd;
     out[5] = m.high_hp_cd;
     out[6..10].copy_from_slice(&m.additional);
-    out[10..].copy_from_slice(&m.element_dmg);
+    out[10..15].copy_from_slice(&m.element_dmg);
+    out[15] = m.low_hp_cd;
+    out[16] = m.first_hit_cd;
     out
 }
 
@@ -1315,8 +1318,12 @@ impl DerivedTerm {
                 }
             }
         }
-        mask[5] = true;
+        // CD sur PV hauts ou bas : lus selon les PV des cibles (`target_low_hp`).
+        let target = self.c.target_low_hp.map_or(100.0, |p| p.clamp(0.0, 100.0));
+        mask[5] = target > 0.0;
+        mask[15] = target < 100.0;
         mask[6..10].fill(true);
+        mask[16] = true;
         let dmg = Derived::Dmg as usize;
         let up = self.goal == Some(dmg) || self.c.weights[dmg] >= 0.0;
         Some((mask, up))

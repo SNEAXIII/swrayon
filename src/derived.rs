@@ -133,6 +133,9 @@ pub struct DerivedCriteria {
     /// PV du lanceur en % de ses PV max (`hp = "low"`) ; `None` : PV pleins. Lu par les formules
     /// sur ses PV actuels.
     pub low_hp: Option<f64>,
+    /// PV des cibles en % de leurs PV max pour tous les coups (`target_hp = "low"`) ; `None` :
+    /// PV pleins. Optimiseur seulement : le simulateur suit les vrais PV.
+    pub target_low_hp: Option<f64>,
     /// Valeurs sans runes (base et artefacts), pour la conversion en rolls : voir `set_without`.
     pub without: [f64; 3],
     /// RES max des ennemis du donjon avec `cap_acc` : le rapport affiche l'ACC capée. Hors
@@ -169,6 +172,7 @@ impl Default for DerivedCriteria {
             lead_cr: 0.0,
             uses: Vec::new(),
             low_hp: None,
+            target_low_hp: None,
             without: [0.0; 3],
             boss_res: None,
             gear: GearEffects::default(),
@@ -288,9 +292,13 @@ impl DerivedCriteria {
         relic_dmg_pct: f64,
         mods: &DmgMods,
     ) -> f64 {
-        // ponytail: cibles à PV pleins, lanceur à PV pleins ou `low_hp`, jamais entre les deux.
+        // ponytail: cibles et lanceur à PV pleins ou à `low_hp` %, les mêmes pour tous les coups
+        // (les PV de la cible ne baissent pas d'un coup à l'autre).
         let attacker = element_name(m.element);
         let rate = self.low_hp.map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0));
+        let target_rate = self
+            .target_low_hp
+            .map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0));
         // ponytail: ATK lue après Hausse ATK (×1,5), hypothèse non vérifiée.
         let additional = mods.additional_per_hit(hp, atk, def, speed);
         let mut vars = Vars {
@@ -299,13 +307,16 @@ impl DerivedCriteria {
             def,
             spd: speed,
             level: f64::from(m.level),
-            target_cur_hp_rate: 1.0,
             attack_cur_hp_rate: rate,
             attack_cur_hp: hp * rate,
             attack_loss_hp: hp * (1.0 - rate),
+            target_cur_hp_rate: target_rate,
             ..Vars::default()
         };
-        let base_cd = sheet[Sheet::Cd] + self.cd_points + mods.high_hp_cd;
+        let base_cd = sheet[Sheet::Cd]
+            + self.cd_points
+            + mods.high_hp_cd * target_rate
+            + mods.low_hp_cd * (1.0 - target_rate);
         let mut total = 0.0;
         for u in &self.uses {
             let s = &u.skill;
@@ -319,20 +330,25 @@ impl DerivedCriteria {
             let mut per_cast = 0.0;
             for foe in &u.foes {
                 vars.target_hp = foe.hp;
-                vars.target_cur_hp = foe.hp;
+                vars.target_cur_hp = foe.hp * target_rate;
                 vars.target_def = foe.def;
                 vars.target_spd = foe.spd;
-                per_cast += damage::hit(&HitInput {
-                    formula: s.formula.eval(&vars),
-                    skillups: s.bonus,
-                    hits: s.hits,
-                    crit: self.crit(attacker, sheet[Sheet::Cr], &foe.element),
-                    crit_dmg: cd / 100.0,
-                    dmg_pct: (mods.dmg_vs(Some(&foe.element)) + relic_dmg_pct) / 100.0,
-                    target_def: foe.def,
-                    variance: 1.0,
-                    additional,
-                });
+                let hit = |hits: u32, cd: f64| {
+                    damage::hit(&HitInput {
+                        formula: s.formula.eval(&vars),
+                        skillups: s.bonus,
+                        hits,
+                        crit: self.crit(attacker, sheet[Sheet::Cr], &foe.element),
+                        crit_dmg: cd / 100.0,
+                        dmg_pct: (mods.dmg_vs(Some(&foe.element)) + relic_dmg_pct) / 100.0,
+                        target_def: foe.def,
+                        variance: 1.0,
+                        additional,
+                    })
+                };
+                // Le CD de première attaque (411) sur le seul 1er coup, sur chaque cible comme le
+                // simulateur.
+                per_cast += hit(s.hits.saturating_sub(1), cd) + hit(1, cd + mods.first_hit_cd);
             }
             total += f64::from(u.casts) * per_cast;
         }

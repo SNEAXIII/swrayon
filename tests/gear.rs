@@ -326,14 +326,32 @@ fn derived_damage_counts_gear() {
     sheet[Sheet::Cd] = 150.0;
     // ATK de combat 2 500 + 900 × 25 % = 2 725 ; Conquest : floor(2 725 / 1 000) × 1 = +2 %.
     // Formule 7,2 × 2 725 + 0,15 × 238 620 = 55 413.
-    // CD 150 + 25 + 18 (402 et 410 sur S3) + 10 (224, cible unique) + 5 (222, PV pleins) = 208 ;
-    // (1 + 0,2 + 2,08) × (1 + 0,09 (Feu) + 0,02) × 1000 / 9 028,976, plus 6 % de l'ATK (163,5).
-    let expected = 55_413.0 * 3.28 * 1.11 * 1000.0 / 9_028.976 + 163.5;
-    let dmg = c.values(&m, &sheet, 120.0)[Derived::Dmg as usize];
+    // CD 150 + 25 + 18 (402 et 410 sur S3) + 10 (224, cible unique) + 5 (222, PV pleins) + 4
+    // (411, le seul coup est le premier) = 212 ; (1 + 0,2 + 2,12) × (1 + 0,09 (Feu) + 0,02) ×
+    // 1000 / 9 028,976, plus 6 % de l'ATK (163,5).
+    let dmg_of = |c: &DerivedCriteria| c.values(&m, &sheet, 120.0)[Derived::Dmg as usize];
+    let expected = 55_413.0 * 3.32 * 1.11 * 1000.0 / 9_028.976 + 163.5;
+    let dmg = dmg_of(&c);
     assert!((dmg - expected).abs() < 1e-6, "{dmg} != {expected}");
     // Sans équipement, rien ne change : 55 413 × 2,95 × 1000 / 9 028,976.
-    let plain = base.values(&m, &sheet, 120.0)[Derived::Dmg as usize];
+    let plain = dmg_of(&base);
     assert!((plain - 18_104.860_396_129_08).abs() < 1e-6, "{plain}");
+
+    // Trois coups : le CD 411 ne touche que le 1er, les dégâts en plus comptent à chaque coup.
+    let mut three = c.clone();
+    three.uses[0].skill.hits = 3;
+    let hit = |cd: f64| 55_413.0 * (1.2 + cd) * 1.11 * 1000.0 / 9_028.976;
+    let expected = 2.0 * hit(2.08) + hit(2.12) + 3.0 * 163.5;
+    let dmg = dmg_of(&three);
+    assert!((dmg - expected).abs() < 1e-6, "{dmg} != {expected}");
+
+    // Cibles à 30 % de PV : 222 vaut 5 × 0,3, 223 vaut 8 × 0,7 ; la formule lit les PV max.
+    let mut low = c.clone();
+    low.target_low_hp = Some(30.0);
+    let cd = 2.12 - 0.05 + 0.05 * 0.3 + 0.08 * 0.7;
+    let expected = 55_413.0 * (1.2 + cd) * 1.11 * 1000.0 / 9_028.976 + 163.5;
+    let dmg = dmg_of(&low);
+    assert!((dmg - expected).abs() < 1e-6, "{dmg} != {expected}");
 }
 
 /// Teshar sur le vrai export : 3 854 d'ATK de fiche (1 098 de base, runes, +200 des deux artefacts

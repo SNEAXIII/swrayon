@@ -353,6 +353,11 @@ pub struct MonsterEntry {
     /// PV du lanceur pour `DMG` : `"low"` le met à `low_hp` % (formules sur ses PV actuels).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hp: Option<HpState>,
+    /// PV des cibles pour `DMG` (optimiseur seulement) : `"low"` les met à `low_hp` % de leurs PV
+    /// max pour tous les coups (CD d'artefact sur PV hauts ou bas, formules sur leurs PV
+    /// actuels) ; absent : PV pleins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_hp: Option<HpState>,
     /// ACC min = RES max des ennemis du donjon de l'équipe − 15, poids ACC à 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cap_acc: bool,
@@ -728,6 +733,7 @@ fn resolve_monsters(
         let d = &mut criteria.derived;
         picked.push(damage_skill(r, &monster, d, skills).map_err(ctx)?);
         d.low_hp = (r.hp == Some(HpState::Low)).then_some(DEFAULT_LOW_HP);
+        d.target_low_hp = (r.target_hp == Some(HpState::Low)).then_some(DEFAULT_LOW_HP);
         d.combat_pct = [
             TOWER_PCT + GUILD_PCT,
             TOWER_PCT + ELEMENT_ATK_PCT + GUILD_PCT,
@@ -1115,8 +1121,10 @@ fn apply_team_context(
         tighten_max(c, f64::from(b.spd) - 1.0);
     }
     let d = &mut c.derived;
-    if let (Some(low), Some((e, _))) = (d.low_hp, team) {
-        d.low_hp = Some(e.low_hp.map_or(low, |p| p.clamp(0.0, 100.0)));
+    if let Some((e, _)) = team {
+        let team_low = |low: f64| e.low_hp.map_or(low, |p| p.clamp(0.0, 100.0));
+        d.low_hp = d.low_hp.map(team_low);
+        d.target_low_hp = d.target_low_hp.map(team_low);
     }
     if let Some((_, skill)) = damage.picked {
         // Sans tour de dégâts : le skill contre le boss, ou la cible écrite (neutre).

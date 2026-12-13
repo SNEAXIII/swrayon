@@ -317,6 +317,27 @@ dungeon = \"Giant's Keep B12\"
     assert_eq!(w[Sheet::Cd], 1.0, "{w:?}");
 }
 
+/// `target_hp = "low"` : cibles à 30 % de PV, ou au `low_hp` de l'équipe ; absent, PV pleins.
+#[test]
+fn target_hp_low_follows_the_team_low_hp() {
+    let team = "[[team]]
+name = \"gb\"
+content = \"dungeon\"
+members = [\"Shamann\"]
+dungeon = \"Giant's Keep B12\"
+";
+    let target = |toml: &str| {
+        resolve_derived(toml).unwrap().targets[0]
+            .criteria
+            .derived
+            .target_low_hp
+    };
+    assert_eq!(target(&format!("{SHAMANN_DMG}{team}")), None);
+    let low = format!("{SHAMANN_DMG}target_hp = \"low\"\n");
+    assert_eq!(target(&format!("{low}{team}")), Some(30.0));
+    assert_eq!(target(&format!("{low}{team}low_hp = 40\n")), Some(40.0));
+}
+
 #[test]
 fn caps_on_the_team_dungeon() {
     let monster = "[[monster]]
