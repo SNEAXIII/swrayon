@@ -10,6 +10,7 @@ use swrayon::stats::{self, Sheet};
 const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--export <file>] [--debug] [--time-limit <minutes>] \
                      | swrayon current <criteria.toml> [--export <file>] [--debug]                      | swrayon coherence [--export <file>] [--sell <percent>] [--fast <count>] \
                      | swrayon combat <criteria.toml> [--team <name>] [--build] [--export <file>] \
+                     | swrayon builds <criteria.toml> <monster> [--top <n>] [--max <n>] [--export <file>] \
                      (--build reruns the optimizer and rewrites result.json; without it, the runes \
                      in place are used)";
 const BESTIARY: &str = "data/bestiary.json";
@@ -29,6 +30,7 @@ fn main() {
         Some("current" | "actuel") => run(&args[1..], true),
         Some("coherence") => coherence(&args[1..]),
         Some("combat") => combat(&args[1..]),
+        Some("builds") => builds(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     if let Err(e) = result {
@@ -267,6 +269,110 @@ fn run(args: &[String], current: bool) -> Result<(), String> {
 
 /// Lance `work` en affichant la progression sur stderr, au plus une fois par seconde, sur une
 /// seule ligne (`\r`) effacée à la fin.
+/// `builds` : les builds possibles d'un monstre, seul, par score décroissant, sur ses critères du
+/// TOML (sets, main stats, min/max, caps de son équipe), sans speed tunes, cut ni contrainte de
+/// kill, sur tout le pool. Les `--top` premiers en détail, puis combien il y en a (au plus
+/// `--max`) et leur répartition par vitesse de combat.
+fn builds(args: &[String]) -> Result<(), String> {
+    let (mut criteria, mut name, mut export) = (None, None, None);
+    let (mut top, mut max) = (20usize, 100_000usize);
+    let mut it = args.iter();
+    let number = |v: Option<&String>| -> Result<usize, String> {
+        v.and_then(|v| v.parse().ok())
+            .ok_or_else(|| USAGE.to_string())
+    };
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--top" => top = number(it.next())?,
+            "--max" => max = number(it.next())?,
+            "--export" => export = Some(it.next().ok_or(USAGE)?.into()),
+            _ if criteria.is_none() && !arg.starts_with("--") => criteria = Some(arg),
+            _ if name.is_none() && !arg.starts_with("--") => name = Some(arg),
+            _ => return Err(USAGE.to_string()),
+        }
+    }
+    let (criteria, name) = (criteria.ok_or(USAGE)?, name.ok_or(USAGE)?);
+    let export = match export {
+        Some(e) => e,
+        None => swrayon::default_export()?,
+    };
+    let account = swrayon::export::load(&export)?;
+    let bestiary = swrayon::bestiary::Bestiary::load(BESTIARY)?;
+    let skills = swrayon::skills::Skills::load(SKILLS)?;
+    let dungeons = swrayon::dungeons::Dungeons::bundled();
+    let raw = swrayon::config::read(criteria)?;
+    let config =
+        swrayon::config::resolve(&raw, &account, &bestiary, Some(&skills), Some(&dungeons))
+            .map_err(|e| format!("{criteria} : {e}"))?;
+    // La première cible de ce nom (celle de sa première équipe).
+    let t = config
+        .targets
+        .iter()
+        .find(|t| t.name.eq_ignore_ascii_case(name.trim()))
+        .ok_or_else(|| format!("No [[monster]] named {name} in {criteria}"))?;
+    let (m, c) = (&t.monster, &t.criteria);
+    let pool = swrayon::assign::pool(&account, &config);
+    let (artifacts, relics) = swrayon::assign::gear_pool(&account, &config);
+    let gear = swrayon::search::GearPool {
+        artifacts: &artifacts,
+        relics: &relics,
+    };
+    let by_id: std::collections::HashMap<u64, &swrayon::export::Rune> =
+        account.runes.iter().map(|r| (r.id, r)).collect();
+
+    println!(
+        "{}: builds alone, best score first (no speed tune, cut or kill; pool of {} runes)",
+        t.name,
+        pool.len()
+    );
+    let start = Instant::now();
+    let mut count = 0usize;
+    let mut speeds: std::collections::BTreeMap<u32, usize> = Default::default();
+    for build in swrayon::search::Builds::new(m, &pool, &gear, c).take(max) {
+        count += 1;
+        let runes: Vec<&swrayon::export::Rune> = build.runes.iter().map(|id| by_id[id]).collect();
+        let speed = swrayon::assign::combat_speed(m, &runes, c);
+        *speeds.entry(speed as u32).or_default() += 1;
+        if count > top {
+            continue;
+        }
+        let loadout = gear.loadout(&build);
+        let score = swrayon::search::build_score(m, &runes, &loadout, c);
+        let sheet = stats::sheet_with_gear(m, &runes, &loadout);
+        let joker = stats::intangible_set(&runes);
+        let sets: Vec<&str> = stats::active_sets(&runes, joker)
+            .into_iter()
+            .map(|s| stats::set_name(s).unwrap_or("?"))
+            .collect();
+        let line: Vec<String> = Sheet::ALL
+            .into_iter()
+            .map(|f| format!("{} {:.0}", f.name(), sheet[f]))
+            .collect();
+        let sets = if sets.is_empty() {
+            "no set".to_string()
+        } else {
+            sets.join(", ")
+        };
+        println!(
+            "{count:>3}. score {score:.1} · speed {speed:.0} · {sets} · {}",
+            line.join(" ")
+        );
+        println!("     runes {:?}", build.runes);
+    }
+    let capped = if count == max {
+        format!(" (stopped at --max {max})")
+    } else {
+        String::new()
+    };
+    println!(
+        "{count} builds{capped} in {:.1} s",
+        start.elapsed().as_secs_f64()
+    );
+    let spread: Vec<String> = speeds.iter().map(|(s, n)| format!("{s}: {n}")).collect();
+    println!("By combat speed: {}", spread.join(", "));
+    Ok(())
+}
+
 fn with_progress<T>(start: Instant, work: impl FnOnce() -> T) -> T {
     let (done, wait) = mpsc::channel::<()>();
     let ticker = std::thread::spawn(move || {
