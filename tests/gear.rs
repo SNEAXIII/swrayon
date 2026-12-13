@@ -18,6 +18,9 @@ fn equipped_element_artifact() {
     let a = account.artifacts.iter().find(|a| a.id == 5001).unwrap();
     assert_eq!((a.slot, a.element, a.archetype), (1, 2, 0));
     assert_eq!((a.rank, a.level, a.owner), (5, 15, Some(1001)));
+    // Rare d'origine, monté à +15 : le jeu affiche « Rare », pas le rang actuel.
+    assert_eq!(a.natural_rank, 3);
+    assert_eq!(gear::rank_name(a.natural_rank), "Rare");
     assert!(!a.intangible);
     assert_eq!(a.main, Some((export::Stat::Hp, 1500.0)));
     assert_eq!(a.effects, [(209, 2.0), (224, 14.0)]);
@@ -133,6 +136,7 @@ fn artifact(id: u64, slot: u8, main: (Stat, f64), effects: &[(u16, f64)]) -> Art
         archetype: if slot == 2 { 1 } else { 0 },
         intangible: false,
         rank: 5,
+        natural_rank: 5,
         level: 15,
         main: Some(main),
         effects: effects.to_vec(),

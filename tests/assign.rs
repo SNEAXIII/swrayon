@@ -920,6 +920,7 @@ fn hp_artifact(id: u64, element: u8, value: f64, owner: Option<u64>) -> Artifact
         archetype: 0,
         intangible: false,
         rank: 5,
+        natural_rank: 5,
         level: 15,
         main: Some((Stat::Hp, value)),
         effects: Vec::new(),

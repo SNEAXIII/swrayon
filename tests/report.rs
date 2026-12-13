@@ -349,6 +349,7 @@ fn artifact(id: u64, rank: u8, owner: Option<u64>) -> Artifact {
         archetype: 0,
         intangible: false,
         rank,
+        natural_rank: rank,
         level: 15,
         main: Some((Stat::Atk, 100.0)),
         effects: vec![(402, 6.0)],
@@ -412,7 +413,7 @@ fn artifact_taken_from_a_donor_and_relic() {
 
     let text = report::render(&r);
     for line in [
-        "   Artifact 1 (Fire) ATK 100 · taken from Charlie (removal 30 000)\n",
+        "   Artifact 1 (Fire, Legend) ATK 100 · taken from Charlie (removal 30 000)\n",
         "   Relic Valiant (SPD) +10: ATK% 20 · bonus ATK +20% · engraved\n",
         "Donors: Charlie (1 artifact)\n",
         "Total removal cost: 32 000\n",

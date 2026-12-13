@@ -106,6 +106,8 @@ pub struct ArtifactReport {
     /// Son élément ou son archétype : « Fire », « Attack ».
     pub kind: String,
     pub rank: u8,
+    /// Rareté d'origine, celle que le jeu affiche (`Artifact::natural_rank`).
+    pub natural_rank: u8,
     pub level: u8,
     /// « HP 1500 », vide sans main.
     pub main: String,
@@ -225,6 +227,8 @@ fn is_zero(n: &usize) -> bool {
 }
 
 /// Mana pour retirer un artefact, selon son rang (0 pour un rang inconnu).
+// ponytail: rang actuel (`rank`, 5 pour tout artefact à +15), pas la rareté d'origine
+// (`natural_rank`) ; on ne sait pas laquelle des deux fixe le coût en jeu.
 fn artifact_cost(a: &Artifact) -> u64 {
     gear::removal_cost(a.rank).map_or(0, u64::from)
 }
@@ -328,6 +332,7 @@ fn gear_reports(
                 slot: art.slot,
                 kind: artifact_kind(art),
                 rank: art.rank,
+                natural_rank: art.natural_rank,
                 level: art.level,
                 main: art.main.map_or(String::new(), |(s, v)| {
                     format!("{} {}", s.name(), number(v))
@@ -377,7 +382,7 @@ fn relic_report(m: &Monster, r: &Relic, bonus: &RelicBonus) -> RelicReport {
 }
 
 impl ArtifactReport {
-    /// « Artifact 1 (Fire) HP 1500 · CD S3 +6% · taken from Bravo (removal 30 000) ».
+    /// « Artifact 1 (Fire, Legend) HP 1500 · CD S3 +6% · taken from Bravo (removal 30 000) ».
     pub fn text(&self) -> String {
         let main = if self.main.is_empty() {
             String::new()
@@ -395,9 +400,10 @@ impl ArtifactReport {
             String::new()
         };
         format!(
-            "Artifact {} ({}){main}{effects} · {}{cost}",
+            "Artifact {} ({}, {}){main}{effects} · {}{cost}",
             self.slot,
             self.kind,
+            gear::rank_name(self.natural_rank),
             self.origin.text()
         )
     }
@@ -426,13 +432,16 @@ impl RelicReport {
 }
 
 impl ProposalReport {
-    /// « score 85.3 · DMG 18000 · EHP 30000 · Fire HP 1500, Attack ATK 100 ».
+    /// « score 85.3 · DMG 18000 · EHP 30000 · Fire Legend HP 1500, Attack Hero ATK 100 ».
     pub fn text(&self) -> String {
         let dmg = self.dmg.map_or(String::new(), |v| format!(" · DMG {v:.0}"));
         let artifacts: Vec<String> = self
             .artifacts
             .iter()
-            .map(|a| format!("{} {} ({})", a.kind, a.main, a.origin.text()))
+            .map(|a| {
+                let rank = gear::rank_name(a.natural_rank);
+                format!("{} {rank} {} ({})", a.kind, a.main, a.origin.text())
+            })
             .collect();
         let artifacts = if artifacts.is_empty() {
             "no artifact".to_string()

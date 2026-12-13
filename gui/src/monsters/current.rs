@@ -7,7 +7,7 @@ use swrayon::report;
 use swrayon::stats::{self, Sheet};
 
 use crate::result::GREY;
-use crate::result::cards::{empty, hexagon_with, rune_card};
+use crate::result::cards::{artifact_rarity, empty, hexagon_with, rune_card};
 
 pub fn show(ui: &mut egui::Ui, account: &Account, m: &Monster, speed_bonus: f64) {
     let mut worn: Vec<&Rune> = account
@@ -51,11 +51,15 @@ pub fn show(ui: &mut egui::Ui, account: &Account, m: &Monster, speed_bonus: f64)
                         let main = a
                             .main
                             .map_or(String::new(), |(s, v)| format!(" {} {v}", s.name()));
-                        ui.label(format!(
-                            "Artifact {} ({}){main}",
-                            a.slot,
-                            report::artifact_kind(a)
-                        ));
+                        ui.horizontal(|ui| {
+                            ui.label(format!(
+                                "Artifact {} ({})",
+                                a.slot,
+                                report::artifact_kind(a)
+                            ));
+                            artifact_rarity(ui, a.natural_rank);
+                            ui.label(main.trim_start());
+                        });
                     }
                     if let Some(r) = loadout.relic {
                         let main = r

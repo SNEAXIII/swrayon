@@ -28,7 +28,12 @@ const RARITY: [(&str, Color32); 5] = [
 ];
 
 pub(crate) fn rarity(rune: &Rune) -> (&'static str, Color32) {
-    RARITY[usize::from(rune.rarity.clamp(1, 5)) - 1]
+    rank_rarity(rune.rarity)
+}
+
+/// Nom et couleur d'un rang 1 à 5 (rune ou artefact), ramené dans 1 à 5.
+pub(crate) fn rank_rarity(rank: u8) -> (&'static str, Color32) {
+    RARITY[usize::from(rank.clamp(1, 5)) - 1]
 }
 
 fn color(v: Verdict) -> Color32 {

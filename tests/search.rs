@@ -731,6 +731,7 @@ fn artifact(id: u64, slot: u8, kind: u8, main: Stat, effects: Vec<(u16, f64)>) -
         archetype: if slot == 2 { kind } else { 0 },
         intangible: false,
         rank: 5,
+        natural_rank: 5,
         level: 15,
         main: Some((main, value)),
         effects,

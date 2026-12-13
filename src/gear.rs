@@ -20,7 +20,10 @@ pub struct Artifact {
     pub archetype: u8,
     /// Intangible : jamais proposé (décision du 2026-12-12).
     pub intangible: bool,
+    /// Rang actuel (`rank`) : 5 dès +12, comme une rune montée.
     pub rank: u8,
+    /// Rareté d'origine (`natural_rank`), celle que le jeu affiche : 1 Normal à 5 Legend.
+    pub natural_rank: u8,
     pub level: u8,
     /// Main stat en valeur fixe : `Hp`, `Atk` ou `Def`.
     pub main: Option<(Stat, f64)>,
@@ -213,6 +216,18 @@ pub fn element_effect(element: u8, received: bool) -> Option<u16> {
         _ => return None,
     };
     Some(if received { 305 } else { 300 } + rank)
+}
+
+/// Nom d'une rareté d'artefact (`natural_rank`, 1 à 5), comme en jeu ; « ? » hors de 1 à 5.
+pub fn rank_name(rank: u8) -> &'static str {
+    match rank {
+        1 => "Normal",
+        2 => "Magic",
+        3 => "Rare",
+        4 => "Hero",
+        5 => "Legend",
+        _ => "?",
+    }
 }
 
 /// Coût en mana de retrait d'un artefact, selon son rang (1 à 5).
@@ -488,6 +503,8 @@ pub(crate) struct RawArtifact {
     #[serde(default)]
     rank: u8,
     #[serde(default)]
+    natural_rank: u8,
+    #[serde(default)]
     level: u8,
     #[serde(default)]
     pri_effect: Vec<f64>,
@@ -523,6 +540,7 @@ impl RawArtifact {
             archetype,
             intangible,
             rank: self.rank,
+            natural_rank: self.natural_rank,
             level: self.level,
             main,
             effects,

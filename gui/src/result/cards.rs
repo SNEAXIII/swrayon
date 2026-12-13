@@ -7,7 +7,7 @@ use swrayon::stats;
 
 use super::{GREY, ORANGE, Runes, origin_color, origin_label};
 use crate::runes::cards::{grind_icon, rune_icon, small, sub_line};
-use crate::runes::{GOLD, rarity};
+use crate::runes::{GOLD, rank_rarity, rarity};
 
 const CARD_WIDTH: f32 = 210.0;
 /// Hauteur fixe d'une carte, pour aligner l'hexagone.
@@ -173,7 +173,8 @@ pub fn gear(ui: &mut egui::Ui, m: &MonsterReport) {
     }
 }
 
-/// « Artifact 1 (Fire) HP 1500 · CD S3 +6% » puis la provenance (ou « preset »).
+/// « Artifact 1 (Fire) Legend HP 1500 · CD S3 +6% », la rareté dans sa couleur, puis la
+/// provenance.
 fn artifact_line(ui: &mut egui::Ui, a: &ArtifactReport) {
     let color = origin_color(&a.origin);
     ui.horizontal(|ui| {
@@ -182,10 +183,9 @@ fn artifact_line(ui: &mut egui::Ui, a: &ArtifactReport) {
         } else {
             format!(" · {}", a.effects.join(", "))
         };
-        ui.label(format!(
-            "Artifact {} ({}) {}{effects}",
-            a.slot, a.kind, a.main
-        ));
+        ui.label(format!("Artifact {} ({})", a.slot, a.kind));
+        artifact_rarity(ui, a.natural_rank);
+        ui.label(format!("{}{effects}", a.main));
         ui.label(
             RichText::new(format!(" {} ", origin_label(&a.origin)))
                 .color(Color32::BLACK)
@@ -195,6 +195,12 @@ fn artifact_line(ui: &mut egui::Ui, a: &ArtifactReport) {
             ui.weak(format!("removal {}", swrayon::report::mana(a.removal_cost)));
         }
     });
+}
+
+/// La rareté d'un artefact (« Legend »), dans la couleur du jeu.
+pub fn artifact_rarity(ui: &mut egui::Ui, rank: u8) {
+    let (_, color) = rank_rarity(rank);
+    ui.colored_label(color, swrayon::gear::rank_name(rank));
 }
 
 /// « Relic Valiant (SPD) +15: ATK% 20 · bonus ATK +12% · engraved ».
