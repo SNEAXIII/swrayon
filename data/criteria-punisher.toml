@@ -4,8 +4,42 @@ mode = "priority"
 time_limit = 5.0
 
 [[monster]]
-name = "Julie"
+name = "Talia"
 priority = 1
+phenotype = "nuker"
+cap_crit = true
+sets = [["Fatal", "Will"], ["Rage", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Shaina"
+priority = 2
+phenotype = "nuker"
+target_hp = "low"
+cap_acc = true
+cap_crit = true
+sets = [["Fatal", "Will"], ["Rage", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Sabrina"
+unit_id = 11006398237
+priority = 3
+phenotype = "nuker"
+cap_acc = true
+cap_crit = true
+sets = [["Fatal", "Will"], ["Rage", "Will"]]
+
+[monster.weights]
+DMG = 3.0
+
+[[monster]]
+name = "Julie"
+priority = 4
 phenotype = "nuker"
 target_hp = "full"
 cap_crit = true
@@ -20,46 +54,12 @@ DMG = 3.0
 SPD = 1.0
 
 [[monster]]
-name = "Talia"
-priority = 2
-phenotype = "nuker"
-cap_crit = true
-sets = [["Fatal", "Will"], ["Rage", "Will"]]
-
-[monster.weights]
-DMG = 3.0
-
-[[monster]]
-name = "Shaina"
-priority = 3
-phenotype = "nuker"
-target_hp = "low"
-cap_acc = true
-cap_crit = true
-sets = [["Fatal", "Will"], ["Rage", "Will"]]
-
-[monster.weights]
-DMG = 3.0
-
-[[monster]]
-name = "Sabrina"
-unit_id = 11006398237
-priority = 4
-phenotype = "nuker"
-cap_acc = true
-cap_crit = true
-sets = [["Fatal", "Will"], ["Rage", "Will"]]
-
-[monster.weights]
-DMG = 3.0
-
-[[monster]]
 name = "Icaru"
 unit_id = 11069788945
 priority = 5
 rune_mode = "optimize"
 from_runes = ["DEF"]
-sets = [["Will", "Guard"]]
+sets = [["Will"]]
 slot2 = ["DEF%"]
 slot4 = ["DEF%"]
 slot6 = ["DEF%"]
