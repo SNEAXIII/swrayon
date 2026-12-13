@@ -200,8 +200,7 @@ fn excluded_monster_keeps_its_runes() {
 
 #[test]
 fn duplicate_name_without_unit_id_is_an_error() {
-    let toml =
-        "mode = \"priority\"\n[[monster]]\nname = \"Belladeon\"\nfocus = \"SPD\"\npriority = 1\n";
+    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Belladeon\"\nweights = { SPD = 1 }\npriority = 1\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
     assert!(err.contains("set unit_id"), "{err}");
     assert!(err.contains("unit_id 5: Light, level 40, 6★"), "{err}");
@@ -214,7 +213,7 @@ fn duplicate_name_without_unit_id_is_an_error() {
 
 #[test]
 fn team_member_must_be_declared() {
-    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 1\n\
+    let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\nweights = { SPD = 1 }\npriority = 1\n\
                 [[team]]\nname = \"e\"\ncontent = \"arena\"\nmembers = [\"Rica\", \"Pyro\"]\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
     assert!(err.contains("Pyro is not declared in [[monster]]"), "{err}");
@@ -228,13 +227,11 @@ mode = "priority"
 excluded = ["Veromos"]
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 slot2 = ["SPD"]
 weights = { SPD = 1 }
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 2
 weights = { SPD = 1 }
 [[team]]
@@ -273,9 +270,8 @@ fn fixed_speed_is_a_combat_speed_minimum() {
 excluded = [\"Veromos\"]
                    [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 1
-weights = { HP = 1, SPD = 0 }
+weights = { HP = 1 }
 ";
     let team = "[[team]]
 name = \"e\"
@@ -337,7 +333,7 @@ boosts = [\"Rica -> all\", \"Pyro -> Rica\"]
 #[test]
 fn ticks_max_zero_is_an_error() {
     let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\
-        \nfocus = \"SPD\"\npriority = 1\nticks_max = 0\n";
+        \nweights = { SPD = 1 }\npriority = 1\nticks_max = 0\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
     assert!(err.contains("ticks_max must be at least 1"), "{err}");
 }
@@ -365,16 +361,14 @@ fn balance_case(mode: &str) -> (Account, Config) {
 mode = "{mode}"
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 min = {{ HP = 18500 }}
 weights = {{ HP = 1, SPD = 1 }}
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 2
 sets = [["Will", "Will", "Will"]]
-weights = {{ HP = 1, SPD = 0 }}
+weights = {{ HP = 1 }}
 "#
     );
     let config = config::parse(&toml, &account, &bestiary()).unwrap();
@@ -537,12 +531,11 @@ fn current_runes_without_search() {
     let toml = "mode = \"priority\"
 [[monster]]
 name = \"Veromos\"
-focus = \"SPD\"
 priority = 1
 weights = { SPD = 1 }
 [[monster]]
 name = \"Rica\"
-focus = \"SPD\"
+weights = { SPD = 1 }
 priority = 2
 ";
     let account = account();
@@ -575,7 +568,7 @@ priority = 2
 #[test]
 fn intangible_is_not_a_requested_set() {
     let toml = "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\
-        \nfocus = \"SPD\"\npriority = 1\nsets = [[\"Intangible\"]]\n";
+        \nweights = { SPD = 1 }\npriority = 1\nsets = [[\"Intangible\"]]\n";
     let err = config::parse(toml, &account(), &bestiary()).unwrap_err();
     assert!(err.contains("Intangible is not requested"), "{err}");
 }
@@ -589,12 +582,10 @@ fn priority_backtracks_to_leave_the_second_a_build() {
 excluded = ["Veromos"]
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 weights = { SPD = 1 }
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 2
 weights = { HP = 1 }
 speed_tune = ["Pyro >= 270"]
@@ -635,17 +626,14 @@ fn look_ahead_rejects_a_head_build_without_issue() {
 excluded = ["Veromos"]
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 weights = { SPD = 1 }
 [[monster]]
 name = "Lushen"
-focus = "SPD"
 priority = 2
 weights = { HP = 1 }
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 3
 weights = { HP = 1 }
 speed_tune = ["Pyro >= 270"]
@@ -689,12 +677,10 @@ fn priority_avoids_a_cut() {
 excluded = ["Veromos"]
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 1
 weights = { SPD = 1 }
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 2
 weights = { HP = 1 }
 [[team]]
@@ -752,7 +738,6 @@ rune_mode = "keep"
 weights = { HP = 1 }
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 weights = { SPD = 1 }
 [[team]]
@@ -797,12 +782,10 @@ fn fallback_keeps_the_speed_tune_chain_through_unplaced_members() {
 excluded = ["Veromos"]
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 weights = { HP = 1 }
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 2
 weights = { HP = 1 }
 [[team]]
@@ -876,7 +859,7 @@ fn phenotype_sets_main_stats_and_runage() {
     let toml = r#"
 [[monster]]
 name = "Rica"
-focus = "SPD"
+weights = { SPD = 1 }
 priority = 1
 phenotype = "nuker"
 slot4 = ["CR"]
@@ -885,7 +868,7 @@ name = "Pyro"
 phenotype = "trash_speed"
 [[monster]]
 name = "Lushen"
-focus = "SPD"
+weights = { SPD = 1 }
 phenotype = "trash"
 rune_mode = "optimize"
 priority = 3
@@ -914,14 +897,14 @@ priority = 3
     assert!(lushen.criteria.slot2.is_empty());
 
     let err = config::parse(
-        "[[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\nphenotype = \"swift_nuker\"\n",
+        "[[monster]]\nname = \"Rica\"\nweights = { SPD = 1 }\nphenotype = \"swift_nuker\"\n",
         &account(),
         &bestiary(),
     )
     .unwrap_err();
     assert!(err.contains("missing priority"), "{err}");
     let config = config::parse(
-        "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 1\n",
+        "mode = \"priority\"\n[[monster]]\nname = \"Rica\"\nweights = { SPD = 1 }\npriority = 1\n",
         &account(),
         &bestiary(),
     )
@@ -969,8 +952,7 @@ fn search_picks_artifacts_and_relic_from_the_pool() {
         bonus: 2.0,
         engraved: vec![3],
     }];
-    let toml = "excluded = [\"Veromos\"]\n[[monster]]\nname = \"Pyro\"\
-        \nfocus = \"SPD\"\npriority = 1\n\
+    let toml = "excluded = [\"Veromos\"]\n[[monster]]\nname = \"Pyro\"\npriority = 1\n\
                 weights = { HP = 1 }";
     let config = config::parse(toml, &account, &bestiary()).unwrap();
     let result = assign::optimize(&account, &config, None);
@@ -1004,12 +986,10 @@ fn two_monsters_never_share_an_artifact() {
     let toml = "excluded = [\"Veromos\"]
 [[monster]]
 name = \"Rica\"
-focus = \"SPD\"
 priority = 1
 weights = { HP = 1 }
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 2
 weights = { HP = 1 }
 ";
@@ -1033,12 +1013,10 @@ fn first_monster_gives_up_its_best_artifact_for_the_second() {
     let toml = "excluded = [\"Veromos\"]
 [[monster]]
 name = \"Rica\"
-focus = \"SPD\"
 priority = 1
 weights = { HP = 1 }
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 2
 weights = { HP = 1 }
 min = { HP = 26400 }
@@ -1096,7 +1074,6 @@ fn proposals_give_different_artifact_pairs() {
     let toml = "excluded = [\"Veromos\"]
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 1
 weights = { HP = 1 }
 proposals = 3
@@ -1137,14 +1114,12 @@ fn proposals_keep_the_speed_tunes_against_final_speeds() {
     let toml = "excluded = [\"Veromos\"]
 [[monster]]
 name = \"Rica\"
-focus = \"SPD\"
 priority = 1
 weights = { SPD = 1 }
 min = { HP = 26400 }
 proposals = 2
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 2
 weights = { SPD = 1 }
 [[team]]
@@ -1182,13 +1157,11 @@ fn of_team(result: &[Assignment], unit_id: u64, team: Option<usize>) -> &Assignm
 const PRESET_TEAMS: &str = "excluded = [\"Veromos\"]
 [[monster]]
 name = \"Rica\"
-focus = \"SPD\"
 priority = 1
 slot2 = [\"SPD\"]
 weights = { SPD = 1, HP = 1 }
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 2
 weights = { SPD = 1, HP = 1 }
 [[team]]
@@ -1258,19 +1231,16 @@ fn physical_layer_stays_exclusive_and_presets_ignore_it() {
     let toml = "excluded = [\"Veromos\"]
 [[monster]]
 name = \"Rica\"
-focus = \"SPD\"
 priority = 1
 slot2 = [\"SPD\"]
 weights = { SPD = 1 }
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 2
 slot2 = [\"SPD\"]
 weights = { SPD = 1 }
 [[monster]]
 name = \"Lushen\"
-focus = \"SPD\"
 priority = 3
 slot2 = [\"SPD\"]
 weights = { SPD = 1 }
@@ -1409,7 +1379,7 @@ fn kill_takes_the_next_build_that_clears_the_floor() {
     let account = kill_account();
     let skills = body_slam();
     let raw = kill_toml(
-        "[[monster]]\nname = \"Pyro\"\nfocus = \"SPD\"\npriority = 1\nweights = { SPD = 1 }",
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }",
         "\"Pyro\"",
     );
     let free = dummy_floor(1);
@@ -1443,7 +1413,7 @@ fn kill_fallback_reports_the_missing_damage() {
     let account = kill_account();
     let skills = body_slam();
     let raw = kill_toml(
-        "[[monster]]\nname = \"Pyro\"\nfocus = \"SPD\"\npriority = 1\nweights = { SPD = 1 }",
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }",
         "\"Pyro\"",
     );
     let hp = 10_000_000;
@@ -1481,8 +1451,8 @@ fn kill_makes_a_member_give_up_its_best_artifact() {
     ];
     let skills = body_slam();
     let raw = kill_toml(
-        "[[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 1\nweights = { HP = 1 }\n\
-         [[monster]]\nname = \"Pyro\"\nfocus = \"SPD\"\npriority = 2\nweights = { HP = 1 }",
+        "[[monster]]\nname = \"Rica\"\npriority = 1\nweights = { HP = 1 }\n\
+         [[monster]]\nname = \"Pyro\"\npriority = 2\nweights = { HP = 1 }",
         "\"Pyro\", \"Rica\"",
     );
     let free = dummy_floor(1);
@@ -1519,8 +1489,8 @@ fn kill_bound_rejects_a_head_build_without_searching_the_others() {
     let account = kill_account();
     let skills = body_slam();
     let raw = kill_toml(
-        "[[monster]]\nname = \"Pyro\"\nfocus = \"SPD\"\npriority = 1\nweights = { SPD = 1 }\n\
-         [[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 2\nweights = { HP = 1 }",
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }\n\
+         [[monster]]\nname = \"Rica\"\npriority = 2\nweights = { HP = 1 }",
         "\"Pyro\", \"Rica\"",
     );
     let free = dummy_floor(1);
@@ -1691,8 +1661,8 @@ fn kill_with_a_last_non_dealer_matches_brute_force() {
     let mut account = kill_account();
     account.monsters[1].skills = vec![(777, 1)];
     let raw = kill_toml(
-        "[[monster]]\nname = \"Pyro\"\nfocus = \"SPD\"\npriority = 1\nweights = { SPD = 1 }\n\
-         [[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 2\nweights = { HP = 1 }",
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }\n\
+         [[monster]]\nname = \"Rica\"\npriority = 2\nweights = { HP = 1 }",
         "\"Pyro\", \"Rica\"",
     );
     let probe = Bench::new(account.clone(), raw.clone(), 1);
@@ -1738,9 +1708,9 @@ fn kill_backtracks_through_a_non_dealer_between_two_dealers() {
     let mut account = kill_account();
     account.monsters[2].skills = vec![(777, 1)];
     let raw = kill_toml_turns(
-        "[[monster]]\nname = \"Pyro\"\nfocus = \"SPD\"\npriority = 1\nweights = { SPD = 1 }\n\
-         [[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 2\nweights = { HP = 1 }\n\
-         [[monster]]\nname = \"Lushen\"\nfocus = \"SPD\"\npriority = 3\nweights = { SPD = 1 }",
+        "[[monster]]\nname = \"Pyro\"\npriority = 1\nweights = { SPD = 1 }\n\
+         [[monster]]\nname = \"Rica\"\npriority = 2\nweights = { HP = 1 }\n\
+         [[monster]]\nname = \"Lushen\"\npriority = 3\nweights = { SPD = 1 }",
         "\"Pyro\", \"Rica\", \"Lushen\"",
         r#""Pyro S1 -> Dummy", "Lushen S1 -> Dummy""#,
     );
@@ -1792,7 +1762,7 @@ fn kill_backtracks_through_a_non_dealer_between_two_dealers() {
 fn kill_stops_checking_a_sequence_no_build_can_play() {
     let account = kill_account();
     let raw = kill_toml_turns(
-        "[[monster]]\nname = \"Rica\"\nfocus = \"SPD\"\npriority = 1\nweights = { HP = 1 }",
+        "[[monster]]\nname = \"Rica\"\npriority = 1\nweights = { HP = 1 }",
         "\"Rica\"",
         r#""Rica S1 -> Dummy""#,
     );

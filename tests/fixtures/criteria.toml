@@ -4,22 +4,19 @@ excluded = ["Veromos"]
 # Lushen vient en premier dans le fichier mais passe en dernier.
 [[monster]]
 name = "Lushen"
-focus = "SPD"
 priority = 3
 weights = { SPD = 1 }
 
 [[monster]]
 name = "Rica"
-focus = "SPD"
 priority = 1
 slot2 = ["SPD"]
 weights = { SPD = 1 }
 
 [[monster]]
 name = "Pyro"
-focus = "SPD"
 priority = 2
-weights = { HP = 1, SPD = 0 }
+weights = { HP = 1 }
 
 [[team]]
 name = "arena"

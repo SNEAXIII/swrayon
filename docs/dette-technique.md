@@ -84,12 +84,10 @@ y compris ce qui n'est pas encore codé.
 | Avantage d'élément (CR, écrasé) calculé seulement pour les alliés | les coups ennemis sont toujours critiques et jamais écrasés (pire cas) | si le pire cas devient trop pessimiste |
 | Relique Restore ignorée ; Resolute (réduction) lue seulement par le simulateur, hors `EHP` | pas d'effet de soin ; `EHP` ne voit pas Resolute | Restore si les soins sont simulés |
 
-## Focus
+## Poids
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
-| Focus `DMG` ou `mixed` sans skill de dégâts géré : erreur comme un poids `DMG` écrit, sans repli sur les autres poids du focus | un monstre sans skill de dégâts doit prendre `EHP` ou `SPD`, ou un `DMG = 0` écrit | si `mixed` doit marcher sur un support |
-| Un focus se choisit et se change sans effacer les poids écrits : ils continuent de remplacer ceux du focus | changer de focus dans la GUI laisse d'anciens poids `weights` actifs | si la GUI doit proposer « remettre les poids du focus » |
+| Poids obligatoire en `optimize` : seul `weights` compte, pas `artifact_weights` | un monstre noté sur ses seuls effets d'artefact est refusé « no weight » | si un tel monstre sert |
 | Onglet Monstres, « Current build » : vitesse de combat avec le seul bonus du compte, stats de fiche sans tours ni lead (`gui/src/monsters/current.rs`) | la vitesse affichée peut différer de celle de l'équipe (lead SPD) et du « Before » du rapport | si on veut le build actuel tel que l'équipe le voit : passer par la config résolue |
-| Les fixtures et TOML de test passés à `optimize` reçoivent `focus = "SPD"` ; un monstre sans poids `SPD` écrit prend `SPD = 0` pour garder ses poids | fixtures un peu bavardes | à la prochaine réécriture des fixtures |
 | `DMG` de l'optimiseur : PV des cibles fixés pour tous les coups (`target_hp`, pleins ou `low_hp` %), sans baisse d'un coup à l'autre | CD 222/223 et formules sur les PV actuels un peu faux sur les skills à plusieurs coups ; le simulateur suit les vrais PV | si un écart optimiseur/simulateur gêne le choix des artefacts |

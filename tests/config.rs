@@ -209,7 +209,6 @@ fn resolve_derived(toml: &str) -> Result<Config, String> {
 
 const SHAMANN_DMG: &str = "[[monster]]
 name = \"Shamann\"
-focus = \"DMG\"
 priority = 1
 assume_crit = true
 weights = { DMG = 1 }
@@ -342,7 +341,6 @@ dungeon = \"Giant's Keep B12\"
 fn caps_on_the_team_dungeon() {
     let monster = "[[monster]]
 name = \"Shamann\"
-focus = \"SPD\"
 priority = 1
 cap_acc = true
 cap_crit = true
@@ -465,7 +463,6 @@ fn refuses_max_dmg_and_dmg_without_usable_skill() {
 
     let gourd = "[[monster]]
 name = \"Gourd\"
-focus = \"DMG\"
 priority = 1
 weights = { DMG = 1 }
 ";
@@ -486,7 +483,6 @@ weights = { DMG = 1 }
 fn new_fields_round_trip() {
     let text = "[[monster]]
 name = \"Shamann\"
-focus = \"DMG\"
 priority = 1
 cap_acc = true
                 skill = 2
@@ -594,12 +590,12 @@ fn raid_leads_apply_to_every_raid_team() {
         let text = format!(
             "[[monster]]
 name = \"Shamann\"
-focus = \"SPD\"
+weights = {{ SPD = 1 }}
 priority = 1
 cap_crit = true
 [[monster]]
 name = \"Gourd\"
-focus = \"SPD\"
+weights = {{ SPD = 1 }}
 priority = 2
 cap_crit = true
 [[team]]
@@ -664,12 +660,10 @@ fn required_fight_sets_boost_the_team_atk() {
         format!(
             "[[monster]]
 name = \"Shamann\"
-focus = \"SPD\"
 priority = 1
 weights = {{ ATK = 1 }}
 [[monster]]
 name = \"Gourd\"
-focus = \"SPD\"
 priority = 2
 sets = {gourd_sets}
 weights = {{ SPD = 1 }}
@@ -729,7 +723,7 @@ fn exact_sheet_speed_does_not_cross() {
     let text = "speed_bonus = 15.5
 [[monster]]
 name = \"Shamann\"
-focus = \"SPD\"
+weights = { SPD = 1 }
 priority = 1
 min = { SPD = 121 }
 max = { SPD = 121 }
@@ -747,7 +741,7 @@ max = { SPD = 121 }
 fn from_runes_adds_the_base_to_sheet_bounds() {
     let toml = "[[monster]]
 name = \"Shamann\"
-focus = \"SPD\"
+weights = { SPD = 1 }
 priority = 1
 from_runes = [\"SPD\", \"HP\"]
 min = { SPD = 160, CR = 70, DMG = 1000 }
@@ -767,14 +761,12 @@ max = { HP = 5000 }
 
 const WHIRLER_TEAM: &str = "[[monster]]
 name = \"Whirler\"
-focus = \"DMG\"
 priority = 1
 assume_crit = true
 weights = { DMG = 1 }
 
 [[monster]]
 name = \"Shamann\"
-focus = \"DMG\"
 priority = 2
 skill = 1
 weights = { DMG = 1 }
@@ -845,8 +837,8 @@ fn a_member_without_damage_turns_keeps_its_skill() {
 #[test]
 fn low_hp_comes_from_the_monster_and_its_team() {
     let low = WHIRLER_TEAM.replace(
-        "name = \"Whirler\"\nfocus = \"DMG\"\npriority = 1\n",
-        "name = \"Whirler\"\nfocus = \"DMG\"\npriority = 1\nhp = \"low\"\n",
+        "name = \"Whirler\"\npriority = 1\n",
+        "name = \"Whirler\"\npriority = 1\nhp = \"low\"\n",
     );
     let config = resolve_derived(&low).unwrap();
     assert_eq!(config.targets[0].criteria.derived.low_hp, Some(30.0));
@@ -858,7 +850,6 @@ fn low_hp_comes_from_the_monster_and_its_team() {
     // Hors équipe : 30 aussi ; la formule S2 (2 − PV %) vaut 1,7 fois sa valeur à PV pleins.
     let alone = "[[monster]]
 name = \"Whirler\"
-focus = \"SPD\"
 priority = 1
 skill = 2
 hp = \"low\"
@@ -886,7 +877,7 @@ fn artifact_weights_by_effect_name() {
     let toml = |name: &str| {
         format!(
             "[[monster]]\nname = \"Rica\"\
-        \nfocus = \"SPD\"\npriority = 1\n[monster.artifact_weights]\n\"{name}\" = 2"
+        \nweights = {{ SPD = 1 }}\npriority = 1\n[monster.artifact_weights]\n\"{name}\" = 2"
         )
     };
     let config = config::parse(&toml("Life Drain"), &account(), &bestiary()).unwrap();
@@ -900,17 +891,14 @@ fn artifact_weights_by_effect_name() {
 
 const TWO_TEAMS: &str = "[[monster]]
 name = \"Rica\"
-focus = \"SPD\"
 priority = 1
 weights = { SPD = 1 }
 [[monster]]
 name = \"Pyro\"
-focus = \"SPD\"
 priority = 2
 weights = { SPD = 1 }
 [[monster]]
 name = \"Lushen\"
-focus = \"SPD\"
 priority = 3
 weights = { SPD = 1 }
 [[team]]
@@ -992,72 +980,26 @@ fn time_limit_round_trips_and_is_omitted_when_absent() {
     assert!(!text.contains("time_limit"), "{text}");
 }
 
-/// Les poids résolus (HP, ATK, DEF, SPD, CR, CD, RES, ACC) d'un `[[monster]]` de Rica sans skill.
-fn focus_weights(body: &str) -> Result<[f64; 8], String> {
+/// Résout un `[[monster]]` de Rica, sans skill, avec `body` en plus.
+fn rica(body: &str) -> Result<config::Config, String> {
     let toml = format!("[[monster]]\nname = \"Rica\"\npriority = 1\n{body}\n");
-    let config = config::parse(&toml, &account(), &bestiary())?;
-    let c = &config.targets[0].criteria;
-    Ok(Sheet::ALL.map(|f| c.weights[f]))
+    config::parse(&toml, &account(), &bestiary())
 }
 
 #[test]
-fn optimize_without_focus_is_refused() {
-    let err = focus_weights("").unwrap_err();
-    assert_eq!(
-        err,
-        "[[monster]] Rica: missing focus (DMG, EHP, SPD or mixed)"
-    );
+fn optimize_without_weight_is_refused() {
+    let msg = "[[monster]] Rica: no weight (write at least one in `weights`)";
+    assert_eq!(rica("").unwrap_err(), msg);
+    assert_eq!(rica("weights = { SPD = 0 }").unwrap_err(), msg);
+    assert!(rica("weights = { SPD = 1 }").is_ok());
     // `keep` et `neglect` n'en ont pas besoin, ni un phénotype `trash`.
     for body in [
         "rune_mode = \"keep\"",
         "rune_mode = \"neglect\"",
         "phenotype = \"trash\"",
     ] {
-        assert!(focus_weights(body).is_ok(), "{body}");
+        assert!(rica(body).is_ok(), "{body}");
     }
-}
-
-#[test]
-fn each_focus_gives_its_weights() {
-    let spd = Sheet::Spd as usize;
-    let w = focus_weights("focus = \"SPD\"").unwrap();
-    assert_eq!(w[spd], 1.0);
-    assert_eq!(w.iter().sum::<f64>(), 1.0);
-    // EHP : une stat dérivée, elle garde son poids à part.
-    let w = focus_weights("focus = \"EHP\"").unwrap();
-    assert_eq!(w[spd], 0.0);
-    let ehp = config::parse(
-        "[[monster]]\nname = \"Rica\"\npriority = 1\nfocus = \"EHP\"\n",
-        &account(),
-        &bestiary(),
-    )
-    .unwrap();
-    assert_eq!(
-        ehp.targets[0].criteria.derived.weights[Derived::Ehp as usize],
-        3.0
-    );
-    // mixed : DMG 1 (linéarisé en ATK), EHP 1 et SPD 1 ; sans skill de dégâts, c'est refusé.
-    assert!(focus_weights("focus = \"mixed\"").is_err());
-    let text = SHAMANN_DMG
-        .replace("focus = \"DMG\"", "focus = \"mixed\"")
-        .replace("weights = { DMG = 1 }\n", "");
-    let config = resolve_derived(&text).unwrap();
-    let c = &config.targets[0].criteria;
-    assert_eq!(c.weights[Sheet::Spd], 1.0);
-    assert!(c.weights[Sheet::Atk] > 0.0);
-    assert_eq!(c.derived.weights[Derived::Ehp as usize], 1.0);
-}
-
-#[test]
-fn explicit_weights_override_the_focus_per_stat() {
-    let spd = Sheet::Spd as usize;
-    let w = focus_weights("focus = \"SPD\"\nweights = { SPD = 4 }").unwrap();
-    assert_eq!(w[spd], 4.0);
-    let w = focus_weights("focus = \"SPD\"\nweights = { SPD = 0, HP = 2 }").unwrap();
-    assert_eq!((w[spd], w[Sheet::Hp as usize]), (0.0, 2.0));
-    // Un autre poids ne retire pas ceux du focus.
-    let w = focus_weights("focus = \"SPD\"\nweights = { HP = 2 }").unwrap();
-    assert_eq!((w[spd], w[Sheet::Hp as usize]), (1.0, 2.0));
-    // Les noms de focus s'écrivent aussi en minuscules.
-    assert!(focus_weights("focus = \"spd\"").is_ok());
+    // Le focus n'existe plus : le champ est inconnu.
+    assert!(rica("focus = \"SPD\"\nweights = { SPD = 1 }").is_err());
 }

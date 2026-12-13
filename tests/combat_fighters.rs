@@ -14,11 +14,11 @@ fn load() -> (Account, Bestiary, Skills, CriteriaFile) {
     let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
     let toml = "[[monster]]
 name = \"Rica\"
-focus = \"SPD\"
+weights = { SPD = 1 }
 priority = 1
 [[monster]]
 name = \"Lushen\"
-focus = \"SPD\"
+weights = { SPD = 1 }
 priority = 2
 [[team]]
 name = \"arena\"

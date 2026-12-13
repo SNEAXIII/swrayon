@@ -4,7 +4,6 @@ mode = "priority"
 
 [[monster]]
 name = "Teshar"
-focus = "DMG"
 priority = 1
 phenotype = "nuker"
 cap_crit = true
@@ -19,7 +18,6 @@ SPD = 1.0
 
 [[monster]]
 name = "Astar"
-focus = "DMG"
 priority = 2
 phenotype = "nuker"
 cap_crit = true
@@ -33,7 +31,6 @@ DMG = 3.0
 
 [[monster]]
 name = "Luna"
-focus = "DMG"
 priority = 3
 phenotype = "nuker"
 cap_crit = true
@@ -48,7 +45,6 @@ SPD = 1.0
 
 [[monster]]
 name = "Abigail"
-focus = "DMG"
 priority = 4
 phenotype = "swift_nuker"
 cap_acc = true
@@ -64,7 +60,6 @@ SPD = 1.0
 
 [[monster]]
 name = "Homunculus(Attack)"
-focus = "DMG"
 priority = 5
 phenotype = "nuker"
 cap_crit = true
@@ -78,7 +73,6 @@ DMG = 3.0
 
 [[monster]]
 name = "Raoq"
-focus = "DMG"
 priority = 6
 phenotype = "nuker"
 cap_crit = true
@@ -92,7 +86,6 @@ DMG = 3.0
 
 [[monster]]
 name = "Prilea"
-focus = "DMG"
 priority = 7
 phenotype = "nuker"
 cap_crit = true
@@ -107,7 +100,6 @@ SPD = 1.0
 
 [[monster]]
 name = "Shamann"
-focus = "DMG"
 priority = 8
 phenotype = "nuker"
 cap_crit = true

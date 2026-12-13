@@ -32,7 +32,6 @@ impl App {
             started: Instant::now(),
             exclusion_filter: String::new(),
             monster_filter: String::new(),
-            new_focus: None,
             selected: None,
             runes: Default::default(),
             combat: Default::default(),

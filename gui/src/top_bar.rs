@@ -135,22 +135,19 @@ impl App {
 
     fn actions_row(&mut self, ui: &mut egui::Ui) {
         let busy = self.job.is_some();
-        // Un monstre à optimiser sans focus : le calcul serait refusé.
-        let unfocused: Vec<String> = self
+        // Un monstre à optimiser sans poids : le calcul serait refusé.
+        let unweighted: Vec<String> = self
             .criteria
             .monsters
             .iter()
-            .filter(|m| m.missing_focus())
+            .filter(|m| m.missing_weights())
             .map(|m| m.name.clone())
             .collect();
         ui.horizontal(|ui| {
             let compute =
-                ui.add_enabled(!busy && unfocused.is_empty(), egui::Button::new("Compute"));
-            if !unfocused.is_empty() {
-                let why = format!(
-                    "Missing focus (DMG, EHP, SPD or mixed): {}",
-                    unfocused.join(", ")
-                );
+                ui.add_enabled(!busy && unweighted.is_empty(), egui::Button::new("Compute"));
+            if !unweighted.is_empty() {
+                let why = format!("No weight: {}", unweighted.join(", "));
                 compute.clone().on_disabled_hover_text(&why);
                 ui.colored_label(egui::Color32::LIGHT_RED, why);
             }

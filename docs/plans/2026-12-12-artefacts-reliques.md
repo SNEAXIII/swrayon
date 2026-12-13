@@ -637,6 +637,9 @@ surchargés par `weights` ; les TOML du dépôt se résolvent et donnent les mê
   `data/criteria-punisher.toml` non touché (l'utilisateur l'édite).
 - GUI : champ `App::new_focus` (choix avant « Add »), liste déroulante « Focus » dans l'identité,
   marque « no focus » dans la liste ; Compute grisé avec le message et les noms.
+- **Retiré le 2026-12-13** (demande de l'utilisateur) : plus de `focus`, seuls les `weights`
+  écrits comptent. Reste obligatoire : au moins un poids non nul en `optimize` (« no weight ») ;
+  les `focus` des TOML sont devenus des poids écrits (Talia de `punisher` : `DMG = 3`).
 
 ---
 
