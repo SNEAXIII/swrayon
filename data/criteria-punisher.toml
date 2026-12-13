@@ -20,11 +20,9 @@ DMG = 3.0
 SPD = 1.0
 
 [[monster]]
-name = "Shaina"
+name = "Talia"
 priority = 2
 phenotype = "nuker"
-target_hp = "low"
-cap_acc = true
 cap_crit = true
 sets = [["Fatal", "Will"], ["Rage", "Will"]]
 
@@ -32,9 +30,11 @@ sets = [["Fatal", "Will"], ["Rage", "Will"]]
 DMG = 3.0
 
 [[monster]]
-name = "Talia"
+name = "Shaina"
 priority = 3
 phenotype = "nuker"
+target_hp = "low"
+cap_acc = true
 cap_crit = true
 sets = [["Fatal", "Will"], ["Rage", "Will"]]
 
