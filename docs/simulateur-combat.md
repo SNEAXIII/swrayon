@@ -46,6 +46,9 @@ l'export et les buffs des skills joués.
 | Coup par coup | ★ chaque coup d'un skill allié évalue la formule avec **les PV du moment** de la cible et du lanceur, et s'arrondit seul : un coup sur cible morte est perdu. Un coup ennemi garde tous ses coups ensemble |
 | PV du lanceur | ★ sélecteur par tour, ` low` (PV à `low_hp` % de l'équipe, 30 par défaut) ou ` full`, pour les coups de ce tour seulement ; ses PV simulés ne changent pas. Sans suffixe : ses PV réels |
 | `no_kill` | ★ suffixe ` no_kill` d'un tour (combinable avec ` low` / ` full`) : si son skill tue sa cible (en AoE : un ennemi de la vague), la vague échoue (« Prilea killed Golem 1 too early ») |
+| Attaques groupées | ★ **codé le 2026-12-13** (`combat/coop.rs`) : un skill avec l'effet `Ally Attack` fait jouer leur S1 à des alliés sur la même cible, après ses coups et ses effets (le DEF↓ posé leur profite), chacun avec ses stats, ses artefacts (effets de S1) et ses passifs (DEF↓ de Shaina). La note dit qui : « 1 Boomerang Warrior », « 1 Chakram Dancer » (famille = `master_id / 100`), « Up to 3 based on defense » (Team Up d'Icaru, n'importe quel allié). Suffixe ` with Talia, Shaina` pour les choisir et simuler le pire cas ; sans lui, le premier allié possible dans l'ordre des membres, un seul. Pas de chaîne : l'attaque d'un allié n'en déclenche pas d'autre |
+| Talia S3 | ★ « Increase Damage » lu selon sa note : +50 % sur ses coups contre une cible à 50 % de PV ou moins (PV lus avant chaque coup), +50 % aux alliés qui attaquent avec elle |
+| Sabrina S3 *Female Warrior* | ★ +20 % de dégâts sur un ennemi sans effet bénéfique, pour elle et les Chakram Dancers alliés tant qu'elle vit ; −20 % de dégâts qu'elle reçoit d'un ennemi qui a un effet bénéfique (ATK↑) |
 | Niveau des skills | ★ chaque skill allié se joue au **niveau max**, dégâts et cooldown. Un skill sous le max dans l'export est signalé : badge « S3 lv 3/4 — simulated at max » dans la frise, ligne d'alerte dans `swrayon combat`, `skills_not_max` au rapport. Les ennemis gardent leur niveau |
 | Contrainte de kill | ★ l'optimiseur simule ce moteur au pire scénario sur les équipes dont tous les membres ont un build, et rejette celles qui ne nettoient pas l'étage ([piste faite](piste-simu-optimiseur.md)) |
 | Vitesse | ★ pas d'option à part : le simulateur réutilise le moteur de ticks du speed tune (`turns.rs`), **vague par vague**, face aux vrais ennemis de la vague. Toute l'équipe doit avoir joué, boosts compris, avant le premier tour ennemi ; sinon le cut s'affiche en rouge sur la frise, à son tour. L'optimiseur garde sa référence à l'échelle du donjon (169 / 164 / 90 en GB12), plus stricte |
@@ -83,7 +86,8 @@ one_shot = false
 turns = ["..."]
 ```
 
-Suffixes d'un tour : `Teshar S2 -> Kuhn low no_kill`. Voir le [README](../README.md).
+Suffixes d'un tour : `Teshar S2 -> Kuhn low no_kill`, `Sabrina S1 -> Kuhn with Shaina low`. Voir le
+[README](../README.md).
 
 Une cible ennemie se nomme par son nom, numérotée de gauche à droite en cas de doublon (`Golem 2`).
 

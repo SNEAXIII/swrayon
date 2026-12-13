@@ -54,6 +54,7 @@ Détail et exemples commentés : [`criteria.example.toml`](criteria.example.toml
 | `[[monster]]` | `artifact_weights = { "CD S3" = 2 }` | poids, en rolls d'artefact (1 = roll max), d'un effet qui n'est pas dans la fiche ni dans `DMG` |
 | tour de `[[team.wave]]` | `… low`, `… full` | PV du lanceur à `low_hp` % ou pleins, pour les coups de ce tour |
 | tour de `[[team.wave]]` | `… no_kill` | le skill ne doit pas tuer sa cible : sinon la vague échoue |
+| tour de `[[team.wave]]` | `… with Talia, Shaina` | les alliés qui attaquent avec le lanceur (attaque groupée : jumelles, Team Up d'Icaru…), pour simuler le pire cas ; sans lui, le premier allié possible. Avant ` low` / ` no_kill` |
 
 Une équipe dont tous les membres ont un build est simulée au pire scénario : elle doit nettoyer
 l'étage, sinon le rapport dit « Floor not cleared ».

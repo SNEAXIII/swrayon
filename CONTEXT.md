@@ -164,6 +164,12 @@ La règle qui rejette un build d'équipe si, simulée au pire scénario, elle ne
 la fin de sa séquence ou perd un allié. Le rapport dit « Floor not cleared » avec ce qui manque.
 _Avoid_: check damage (le verdict du simulateur, sans effet sur la recherche)
 
+**Attaque groupée**:
+Un skill qui fait attaquer des alliés avec le lanceur (« Ally Attack » de SWARFARM) : chacun joue
+son S1 sur la même cible, avec ses stats, ses artefacts et ses passifs. Le suffixe ` with` d'un
+tour choisit lesquels.
+_Avoid_: coop, team up (le nom du skill d'Icaru)
+
 **no_kill**:
 Le suffixe d'un tour de séquence dont le skill ne doit pas tuer sa cible (par exemple pour garder
 le passif de Teshar) : s'il la tue, la vague échoue.

@@ -129,6 +129,10 @@ enemies = [169, 90]
 # Suffixes d'un tour : ` low` / ` full` (PV du lanceur à `low_hp` % ou pleins, pour les coups de ce tour),
 # ` no_kill` (le skill ne doit pas tuer sa cible : sinon la vague échoue). Ils se combinent :
 # turns = ["Belladeon S3 -> Kuhn low", "Jamire S2 -> Kuhn no_kill", "Lushen S2 -> Jamire full no_kill"]
+# ` with A, B` (avant les autres suffixes) : les alliés qui attaquent avec le lanceur quand son skill a une
+# attaque groupée (Chakram Dancer + Boomerang Warrior, Team Up d'Icaru jusqu'à 3). Sans lui, le premier allié
+# possible dans l'ordre des membres :
+# turns = ["Sabrina S1 -> Medium Crystal 1 with Shaina", "Icaru S2 -> Ancient Punisher with Julie, Talia low"]
 # Si tous les membres ont un build, l'équipe est simulée au pire scénario : elle doit nettoyer l'étage.
 # [[team.wave]]
 # wave = 4
