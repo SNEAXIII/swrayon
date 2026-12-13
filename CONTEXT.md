@@ -54,7 +54,8 @@ _Avoid_: team, compo
 **Preset**:
 Le deck enregistré d'une équipe pour un contenu, avec son propre équipement : ses runes et
 artefacts peuvent servir aussi dans d'autres presets. Dans le TOML, `preset = true` (défaut) : un
-build par (monstre, équipe), sans donneur ni coût de retrait ; `false` : exclusif, comme hors équipe.
+build par (monstre, équipe), avec la provenance et le coût de retrait (prendre une rune portée par
+un autre monstre coûte, preset compris) ; `false` : exclusif, comme hors équipe.
 _Avoid_: deck, sauvegarde
 
 **Contenu**:

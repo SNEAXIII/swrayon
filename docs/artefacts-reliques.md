@@ -24,10 +24,10 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | Slots | ★ slot 1 = artefact de l'élément du monstre ; slot 2 = artefact de son archétype SWARFARM, ajouté au cache `bestiary`. Les artefacts **intangibles** (`unit_style` 98 = intangible d'archétype, 6 sur le compte, vérifié en jeu le 2026-12-12 ; intangible d'élément, aucun sur le compte) sont **ignorés pour l'instant** ([dette](dette-technique.md)) ; plus tard : à tous, un seul par monstre. Artefacts réservés aux monstres 6★ |
 | Score | ★ un effet compte s'il se traduit en stat déjà utilisée : main fixe → fiche (minimums de fiche compris) ; CD du skill choisi, dégâts en plus, dégâts infligés à l'élément de la cible → `DMG`. Les autres effets (vol de vie, soin, précision…) ne comptent qu'avec un **poids nommé** dans le TOML, en rolls d'artefact (1 = roll max SWARFARM) |
 | Recherche | ★ les 2 artefacts entrent dans la même recherche que les runes, comme deux slots de plus. Avant la recherche, on ne garde par monstre que les artefacts non dominés sur les effets qui comptent pour lui. Sans SPD ni CR, ils ne touchent pas au speed tune |
-| Coût de retrait | ★ par rang, **vérifié en jeu** le 2026-12-12 : commun 300, magique 2 000, rare 5 000, héros 15 000, légendaire 30 000 mana. Les 830 artefacts du compte sont légendaires : 30 000 chacun hors preset |
+| Coût de retrait | ★ par rang, **vérifié en jeu** le 2026-12-12 : commun 300, magique 2 000, rare 5 000, héros 15 000, légendaire 30 000 mana. Les 830 artefacts du compte sont légendaires : 30 000 chacun, preset compris |
 | Presets | ★ une rune ou un artefact ne sert qu'une fois **dans une équipe**, mais plusieurs équipes peuvent le partager ([ADR 0002](adr/0002-runes-exclusives-par-equipe.md)). Option d'équipe `preset = true` par défaut ; `false` pour un contenu sans preset |
 | Hors équipe | ★ les monstres d'aucune équipe gardent la règle actuelle : équipement physique, une rune sur un seul monstre, donneurs et coût de retrait |
-| Équipe en preset | ★ ni donneurs ni coût de retrait : le rapport affiche « preset » au lieu de la provenance |
+| Équipe en preset | ★ le rapport montre la provenance (« taken from Bravo ») et le coût de retrait comme hors équipe : prendre une rune portée par un autre monstre coûte, preset compris (vérifié en jeu le 2026-12-13). Une pièce partagée par deux équipes compte une fois dans le total et les donneurs (2026-12-13, remplace « ni donneurs ni coût ») |
 | Monstre dans deux équipes | ★ un build par équipe (Teshar en GB12 et en Necro peut différer) |
 | Priorité | ★ les équipes en preset s'optimisent chacune seule, en parallèle ; la priorité départage les monstres d'une même équipe, et les monstres hors équipe entre eux |
 | RTA | ★ pas de contenu `rta` pour l'instant : noté en [dette technique](dette-technique.md) |
@@ -282,8 +282,10 @@ mêmes runes et artefacts peuvent servir dans plusieurs presets à la fois, et u
 siens même si le monstre change ensuite d'équipement : « vous pourrez continuer à utiliser en
 combat les runes et artéfacts enregistrés dans le preset ». De 3 à 25 slots selon le contenu.
 
-Enregistrer et utiliser un preset ne coûte pas de mana ; un preset reprend la relique gravée sur
-le monstre au moment présent (news Steam, vue dans un résumé de recherche, non datée). Artefacts
+Mettre sur un monstre une rune portée par un autre coûte son retrait, preset compris
+(**vérifié en jeu** le 2026-12-13) ; la news Steam disait le contraire (« enregistrer et utiliser
+un preset ne coûte pas de mana », vue dans un résumé de recherche, non datée). Un preset reprend
+la relique gravée sur le monstre au moment présent (même source). Artefacts
 et reliques ne servent pas dans la Dimension Arena (note du 2026-11-04).
 
 Contenus (note du 2026-04-08, avant la sortie) : Cairos (Temple du chaos, donjons), Rift,

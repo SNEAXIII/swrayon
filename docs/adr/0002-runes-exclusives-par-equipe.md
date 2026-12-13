@@ -9,3 +9,7 @@ gardent l'équipement physique, avec donneurs et coût de retrait.
 
 **Conséquence** : la priorité ne départage plus les équipes entre elles ; une équipe en preset
 n'a ni donneurs ni coût de retrait.
+
+**Révision du 2026-12-13** : le rapport montre de nouveau, pour une équipe en preset, les runes
+prises aux autres monstres et leur coût de retrait : prendre une rune portée par un autre monstre
+coûte, preset compris (vérifié en jeu) ; une pièce partagée par deux équipes compte une fois dans le total.
