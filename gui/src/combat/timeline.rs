@@ -151,9 +151,16 @@ fn turn(
             for h in &t.hits {
                 hit(ui, names, h, None);
             }
+            for c in &t.together {
+                let prefix = format!("with {} ({}):", c.ally_name, c.skill);
+                for h in &c.hits {
+                    hit(ui, names, h, Some(&prefix));
+                }
+            }
             if let Some(p) = &t.passive {
+                let prefix = format!("passive {}:", p.skill);
                 for h in &p.hits {
-                    hit(ui, names, h, Some(&p.skill));
+                    hit(ui, names, h, Some(&prefix));
                 }
             }
             badges(ui, names, t);
@@ -164,10 +171,12 @@ fn turn(
         });
 }
 
-fn hit(ui: &mut egui::Ui, names: &Names, h: &HitLog, passive: Option<&str>) {
+/// Une ligne de dégâts ; `prefix` : « passive Tempest: », « with Sabrina (Returning
+/// Boomerang): ».
+fn hit(ui: &mut egui::Ui, names: &Names, h: &HitLog, prefix: Option<&str>) {
     ui.horizontal_wrapped(|ui| {
-        if let Some(p) = passive {
-            ui.weak(format!("passive {p}:"));
+        if let Some(p) = prefix {
+            ui.weak(p);
         }
         ui.label(format!("{} takes", names.name(h.target)));
         ui.strong(h.damage.to_string());

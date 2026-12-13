@@ -58,6 +58,7 @@ fn turn(actor: usize, slot: Option<u8>, enemy: usize) -> PlannedTurn {
         target: Target::Enemy(enemy),
         hp: None,
         no_kill: false,
+        with: None,
     }
 }
 
@@ -508,6 +509,7 @@ fn an_aoe_skill_aimed_at_an_ally_hits_nobody() {
         target: Target::Ally(1),
         hp: None,
         no_kill: false,
+        with: None,
     };
     let p = plan(vec![wave(1, false, Some(vec![ally_target]))], 2);
     let run = simulate(&p, &allies, &floor, &no_skills());
@@ -2083,4 +2085,251 @@ fn shaina_breaks_def_with_every_attack() {
     assert_eq!(with[0], vec![broken(1)]);
     assert_eq!(with[1], vec![broken(0), broken(1), broken(2)]);
     assert!(run(false).iter().all(Vec::is_empty));
+}
+
+// --- Attaques groupées ---------------------------------------------------------------------
+
+/// Un effet `name` de quantité `q` et de note `note`.
+fn effect_q(name: &str, q: f64, note: &str) -> swrayon::skills::SkillEffect {
+    serde_json::from_value(
+        serde_json::json!({"name": name, "chance": 100.0, "quantity": q,
+        "single_target": true, "aoe": false, "self_effect": true, "all": false,
+        "on_death": false, "note": note}),
+    )
+    .unwrap()
+}
+
+/// Un skill de dégâts `mult` × ATK avec ces effets.
+fn coop_skill(slot: i8, mult: f64, effects: Vec<swrayon::skills::SkillEffect>) -> Skill {
+    let mut s = striking(slot, if slot == 1 { None } else { Some(3) }, mult, false);
+    s.com2us_id = 50_000 + slot as u32;
+    s.effects = effects;
+    s
+}
+
+/// Un membre de l'équipe à `master_id` (famille = master_id / 100), CR 100.
+fn member(name: &str, position: usize, master_id: u32, skills: Vec<Skill>) -> Fighter {
+    Fighter {
+        name: name.into(),
+        position,
+        master_id,
+        speed: 300 - position as u32 * 10,
+        ..hitter("Water", 100.0, skills)
+    }
+}
+
+/// Sabrina S3 *Female Warrior*, passif (com2us 12711).
+fn female_warrior() -> Skill {
+    let mut s = skill(3, None);
+    s.com2us_id = 12711;
+    s.name = "Female Warrior (Passive)".into();
+    s.passive = true;
+    s
+}
+
+/// Talia, Shaina (Chakram Dancers), Sabrina (Boomerang Warrior, avec ou sans son passif),
+/// Icaru (Team Up, jusqu'à 3 alliés) et Julie.
+fn twins(sabrina_passive: bool) -> Vec<Fighter> {
+    let with_boomerang = || effect_q("Ally Attack", 1.0, "1 Boomerang Warrior only");
+    let talia_s3 = coop_skill(
+        3,
+        3.8,
+        vec![
+            effect_q("Ally Attack", 1.0, "1 Boomerang Warrior"),
+            effect_q("Increase Damage", 50.0, "To the enemy with half or less HP"),
+            effect_q("Increase Damage", 50.0, "Ally Attacker Application"),
+        ],
+    );
+    let mut sabrina = vec![coop_skill(
+        1,
+        3.4,
+        vec![effect_q("Ally Attack", 1.0, "1 Chakram Dancer only")],
+    )];
+    if sabrina_passive {
+        sabrina.push(female_warrior());
+    }
+    vec![
+        member(
+            "Talia",
+            0,
+            21911,
+            vec![coop_skill(1, 2.0, vec![with_boomerang()]), talia_s3],
+        ),
+        member(
+            "Shaina",
+            1,
+            21912,
+            vec![coop_skill(1, 2.0, vec![with_boomerang()])],
+        ),
+        member("Sabrina", 2, 22011, sabrina),
+        member(
+            "Icaru",
+            3,
+            11031,
+            vec![
+                coop_skill(1, 4.5, vec![]),
+                coop_skill(
+                    2,
+                    4.5,
+                    vec![effect_q("Ally Attack", 3.0, "Up to 3 based on defense")],
+                ),
+            ],
+        ),
+        member("Julie", 4, 13911, vec![coop_skill(1, 1.9, vec![])]),
+    ]
+}
+
+/// Un tour de `actor` au slot `slot` sur l'ennemi 0, avec `with`.
+fn coop_turn(actor: usize, slot: u8, with: Option<Vec<usize>>) -> PlannedTurn {
+    PlannedTurn {
+        with,
+        ..turn(actor, Some(slot), 0)
+    }
+}
+
+/// Le premier tour de `sequence` (son lanceur joue d'abord), ou l'échec de la vague. Deux
+/// ennemis de `hp` PV.
+fn play_coop(
+    team: &[Fighter],
+    sequence: Vec<PlannedTurn>,
+    hp: u32,
+) -> Result<swrayon::combat::TurnLog, Failure> {
+    let mut team = team.to_vec();
+    team[sequence[0].actor].speed = 1_000;
+    let floor = floor(vec![vec![
+        foe("Crystal", "Light", hp, 1_000),
+        foe("Crystal", "Light", hp, 1_000),
+    ]]);
+    let p = plan(vec![wave(1, false, Some(sequence))], team.len());
+    let run = simulate(&p, &team, &floor, &no_skills());
+    if let Some(f) = run.failure()
+        && !matches!(f, Failure::Missing { .. })
+    {
+        return Err(f.clone());
+    }
+    Ok(run.waves[0]
+        .turns
+        .iter()
+        .find(|t| matches!(t.actor, Target::Ally(_)))
+        .cloned()
+        .expect("an allied turn"))
+}
+
+const BIG: u32 = 10_000_000;
+const TALIA: usize = 0;
+const SHAINA: usize = 1;
+const SABRINA: usize = 2;
+const ICARU: usize = 3;
+const JULIE: usize = 4;
+
+/// Sans `with`, le premier allié possible : Sabrina pour un Chakram Dancer, Talia (avant
+/// Shaina) pour Sabrina ; il joue son S1 sur la cible. Julie n'a pas d'attaque groupée.
+#[test]
+fn the_first_possible_ally_attacks_together_by_default() {
+    let team = twins(false);
+    let t = play_coop(&team, vec![coop_turn(SHAINA, 1, None)], BIG).unwrap();
+    assert_eq!(t.together.len(), 1);
+    assert_eq!(t.together[0].ally_name, "Sabrina");
+    assert_eq!(t.together[0].hits[0].target, Target::Enemy(0));
+    assert!(t.together[0].hits[0].damage > 0);
+
+    let t = play_coop(&team, vec![coop_turn(SABRINA, 1, None)], BIG).unwrap();
+    assert_eq!(t.together.len(), 1);
+    assert_eq!(t.together[0].ally_name, "Talia");
+
+    let t = play_coop(&team, vec![coop_turn(JULIE, 1, None)], BIG).unwrap();
+    assert!(t.together.is_empty());
+}
+
+/// ` with` choisit l'allié (Shaina plutôt que Talia), et refuse un allié hors de la famille ou
+/// en trop ; le Team Up d'Icaru en accepte jusqu'à 3, de n'importe quelle famille.
+#[test]
+fn with_picks_the_allies_and_checks_them() {
+    let team = twins(false);
+    let t = play_coop(&team, vec![coop_turn(SABRINA, 1, Some(vec![SHAINA]))], BIG).unwrap();
+    assert_eq!(t.together[0].ally_name, "Shaina");
+    for with in [vec![JULIE], vec![TALIA, SHAINA]] {
+        let failed = play_coop(&team, vec![coop_turn(SABRINA, 1, Some(with.clone()))], BIG);
+        assert!(
+            matches!(failed, Err(Failure::Invalid(_))),
+            "{with:?}: {failed:?}"
+        );
+    }
+
+    let three = Some(vec![JULIE, SHAINA, SABRINA]);
+    let t = play_coop(&team, vec![coop_turn(ICARU, 2, three)], BIG).unwrap();
+    let names: Vec<&str> = t.together.iter().map(|c| c.ally_name.as_str()).collect();
+    assert_eq!(names, ["Julie", "Shaina", "Sabrina"]);
+    let four = Some(vec![JULIE, SHAINA, SABRINA, TALIA]);
+    let failed = play_coop(&team, vec![coop_turn(ICARU, 2, four)], BIG);
+    assert!(matches!(failed, Err(Failure::Invalid(_))));
+    // Sans with : un seul allié, le premier.
+    let t = play_coop(&team, vec![coop_turn(ICARU, 2, None)], BIG).unwrap();
+    assert_eq!(t.together.len(), 1);
+    assert_eq!(t.together[0].ally_name, "Talia");
+}
+
+fn ratio(a: u32, b: u32) -> f64 {
+    f64::from(a) / f64::from(b)
+}
+
+/// Talia S3 : +50 % pour l'allié qui attaque avec elle, et +50 % sur ses coups contre une cible
+/// à 50 % de PV ou moins (PV lus avant chaque coup).
+#[test]
+fn talia_s3_boosts_her_partner_and_hits_harder_at_low_hp() {
+    let mut team = twins(false);
+    team[TALIA].skills[1].0.hits = 2;
+    let s1 = play_coop(&team, vec![coop_turn(TALIA, 1, None)], BIG).unwrap();
+    let s3 = play_coop(&team, vec![coop_turn(TALIA, 3, None)], BIG).unwrap();
+    assert_eq!(s3.together[0].ally_name, "Sabrina");
+    let partner = ratio(s3.together[0].hits[0].damage, s1.together[0].hits[0].damage);
+    assert!((partner - 1.5).abs() < 1e-3, "partner ×{partner}");
+
+    // Cible pleine : deux coups égaux. Cible à 2d − 1 PV : le 2e coup part sous 50 %.
+    let per_hit = &s3.hits[0].hits;
+    assert_eq!(per_hit[0], per_hit[1]);
+    let d = per_hit[0];
+    let low = play_coop(&team, vec![coop_turn(TALIA, 3, None)], 2 * d - 1).unwrap();
+    let second = ratio(low.hits[0].hits[1], d);
+    assert!((second - 1.5).abs() < 1e-3, "second hit ×{second}");
+}
+
+/// *Female Warrior* : avec Sabrina dans l'équipe, Sabrina et les Chakram Dancers font +20 % sur
+/// un ennemi sans effet bénéfique ; Julie (autre famille) rien.
+#[test]
+fn sabrina_passive_adds_20_percent_to_her_and_the_chakram_dancers() {
+    let plain = twins(false);
+    let warrior = twins(true);
+    for (actor, expected) in [(SHAINA, 1.2), (JULIE, 1.0)] {
+        let a = play_coop(&plain, vec![coop_turn(actor, 1, None)], BIG).unwrap();
+        let b = play_coop(&warrior, vec![coop_turn(actor, 1, None)], BIG).unwrap();
+        let r = ratio(b.hits[0].damage, a.hits[0].damage);
+        assert!((r - expected).abs() < 1e-3, "actor {actor}: ×{r}");
+    }
+    // Sabrina, qui attaque avec Shaina, en profite aussi.
+    let a = play_coop(&plain, vec![coop_turn(SHAINA, 1, None)], BIG).unwrap();
+    let b = play_coop(&warrior, vec![coop_turn(SHAINA, 1, None)], BIG).unwrap();
+    let r = ratio(b.together[0].hits[0].damage, a.together[0].hits[0].damage);
+    assert!((r - 1.2).abs() < 1e-3, "Sabrina ×{r}");
+}
+
+/// Shaina qui attaque avec Sabrina pose son DEF↓ (passif) : ses passifs jouent aussi en
+/// attaque groupée.
+#[test]
+fn a_partner_plays_its_passives() {
+    let mut team = twins(false);
+    let precision = cached(serde_json::json!({
+        "com2us_id": 12612, "name": "Precision (Passive)", "slot": 3, "passive": true,
+        "hits": 0, "multiplier_formula": "", "multiplier_formula_raw": [],
+        "upgrades": [], "id": 1954, "cooltime": null, "aoe": false, "effects": []
+    }));
+    team[SHAINA].skills.push((precision, 1));
+    let t = play_coop(&team, vec![coop_turn(SABRINA, 1, Some(vec![SHAINA]))], BIG).unwrap();
+    assert!(
+        t.applied
+            .iter()
+            .any(|e| e.kind == EffectKind::DefBreak && e.holder == Target::Enemy(0)),
+        "{:?}",
+        t.applied
+    );
 }

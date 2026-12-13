@@ -309,3 +309,41 @@ fn the_no_kill_suffix_is_read_and_written() {
         combat::parse_turn_entry("Prilea S1 -> Kuhn no_kill no_kill", members, enemies).is_err()
     );
 }
+
+/// ` with A, B` choisit les alliés d'une attaque groupée ; il se place avant les suffixes de PV
+/// et ` no_kill`, et refuse le lanceur, un doublon ou un nom hors de l'équipe.
+#[test]
+fn the_with_suffix_is_read_and_written() {
+    let entry = parse(TOML);
+    let floor = floor();
+    let members = &entry.members;
+    let enemies = &floor.waves[1];
+    let turn = combat::parse_turn_entry(
+        "Teon S2 -> Kuhn with Luna, Prilea low no_kill",
+        members,
+        enemies,
+    )
+    .unwrap();
+    assert_eq!(turn.with, Some(vec![3, 0]));
+    assert_eq!(turn.target, Target::Enemy(1));
+    assert!(turn.no_kill);
+    let out = combat::format_turn(&turn, members, enemies);
+    assert_eq!(out, "Teon S2 -> Kuhn with Luna, Prilea low no_kill");
+    assert_eq!(
+        combat::parse_turn_entry(&out, members, enemies).unwrap(),
+        turn
+    );
+    // Sans with : None, et rien d'écrit.
+    let plain = combat::parse_turn_entry("Teon S2 -> Kuhn", members, enemies).unwrap();
+    assert_eq!(plain.with, None);
+    for bad in [
+        "Teon S2 -> Kuhn with Teon",
+        "Teon S2 -> Kuhn with Luna, Luna",
+        "Teon S2 -> Kuhn with Nobody",
+    ] {
+        assert!(
+            combat::parse_turn_entry(bad, members, enemies).is_err(),
+            "{bad}"
+        );
+    }
+}

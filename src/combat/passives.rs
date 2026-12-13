@@ -1,7 +1,7 @@
 //! Table des passifs, écrite à la main et indexée par nom de skill : SWARFARM ne donne pas leur
 //! déclencheur sous une forme exploitable. Un passif n'est jamais choisi comme skill actif.
 
-use super::engine::{Battle, HitLog};
+use super::engine::{Battle, Boost, HitLog};
 use super::plan::Target;
 use crate::skills::Skill;
 
@@ -77,7 +77,7 @@ impl Battle<'_> {
             ]];
         }
         let before = self.warnings.len();
-        let hits = self.strike(actor, &skill, Target::Enemy(0), false);
+        let hits = self.strike(actor, &skill, Target::Enemy(0), false, Boost::default());
         warnings.extend(self.warnings.drain(before..));
         if hits.is_empty() {
             return None;

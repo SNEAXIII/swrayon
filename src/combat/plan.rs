@@ -42,7 +42,7 @@ pub enum PriorityTarget {
     },
 }
 
-/// Un tour d'une séquence : `Prilea S3 -> Kuhn`.
+/// Un tour d'une séquence : `Prilea S3 -> Kuhn`, `Sabrina S1 -> Kuhn with Talia low`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedTurn {
     /// Indice du membre qui joue.
@@ -56,6 +56,10 @@ pub struct PlannedTurn {
     /// Suffixe ` no_kill` : le skill ne doit tuer ni sa cible, ni (AoE) aucun ennemi de la vague,
     /// sinon la vague échoue (`Failure::Overkill`).
     pub no_kill: bool,
+    /// ` with Talia, Shaina` : les alliés (indices des membres) qui attaquent avec le lanceur
+    /// quand son skill a une attaque groupée (`coop.rs`), pour simuler le pire cas. `None` : le
+    /// premier allié possible dans l'ordre des membres.
+    pub with: Option<Vec<usize>>,
 }
 
 /// Le plan d'une vague de l'étage.
@@ -188,6 +192,10 @@ fn parse_turn(members: &[String], wave: &[Enemy], text: &str) -> Result<PlannedT
     let actor =
         member_index(members, name).ok_or_else(|| format!("\"{name}\" is not in the team"))?;
     let (right, hp, no_kill) = split_suffixes(right);
+    let (right, with) = match right.split_once(" with ") {
+        Some((target, allies)) => (target, Some(parse_with(members, actor, allies)?)),
+        None => (right, None),
+    };
     let target = turn_target(members, wave, right)?;
     Ok(PlannedTurn {
         actor,
@@ -195,7 +203,25 @@ fn parse_turn(members: &[String], wave: &[Enemy], text: &str) -> Result<PlannedT
         target,
         hp,
         no_kill,
+        with,
     })
+}
+
+/// `Talia, Shaina` : des membres de l'équipe, autres que le lanceur, sans doublon.
+fn parse_with(members: &[String], actor: usize, text: &str) -> Result<Vec<usize>, String> {
+    let mut with = Vec::new();
+    for name in text.split(',').map(str::trim) {
+        let i = member_index(members, name)
+            .ok_or_else(|| format!("\"{name}\" (after with) is not in the team"))?;
+        if i == actor {
+            return Err(format!("{name} cannot attack together with itself"));
+        }
+        if with.contains(&i) {
+            return Err(format!("{name} is written twice after with"));
+        }
+        with.push(i);
+    }
+    Ok(with)
 }
 
 fn parse_priority(members: &[String], text: &str) -> Result<Priority, String> {
@@ -292,9 +318,13 @@ pub fn format_turn(turn: &PlannedTurn, members: &[String], wave_enemies: &[Enemy
         None => "",
     };
     let no_kill = if turn.no_kill { " no_kill" } else { "" };
+    let with = turn.with.as_ref().map_or(String::new(), |w| {
+        let names: Vec<&str> = w.iter().map(|&i| member_name(members, i)).collect();
+        format!(" with {}", names.join(", "))
+    });
     match turn.slot {
-        Some(slot) => format!("{actor} S{slot} -> {target}{hp}{no_kill}"),
-        None => format!("{actor} -> {target}{hp}{no_kill}"),
+        Some(slot) => format!("{actor} S{slot} -> {target}{with}{hp}{no_kill}"),
+        None => format!("{actor} -> {target}{with}{hp}{no_kill}"),
     }
 }
 

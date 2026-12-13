@@ -79,6 +79,12 @@ enum Change {
 /// Les effets d'un skill, lus avant les dégâts (ignore DEF les concerne) et posés après.
 pub(super) struct EffectPlan {
     pub(super) ignore_def: bool,
+    /// `Increase Damage` « To the enemy with half or less HP » : +% sur les coups du skill
+    /// contre une cible à 50 % de PV ou moins (Talia S3).
+    pub(super) low_hp_pct: f64,
+    /// `Increase Damage` « Ally Attacker Application » : +% aux alliés qui attaquent avec le
+    /// lanceur pendant ce skill (Talia S3).
+    pub(super) coop_pct: f64,
     items: Vec<(Change, Scope)>,
     warnings: Vec<String>,
 }
@@ -87,6 +93,8 @@ enum Class {
     Lasting(EffectKind),
     Atb,
     IgnoreDef,
+    /// `Increase Damage` : sa note dit à qui (`EffectPlan::low_hp_pct`, `coop_pct`).
+    DamageUp,
     Silent,
     Unhandled,
 }
@@ -98,6 +106,9 @@ fn classify(name: &str) -> Class {
         "Brand" => Class::Lasting(EffectKind::Brand),
         "Ignore DEF" => Class::IgnoreDef,
         "Increase ATB" => Class::Atb,
+        "Increase Damage" => Class::DamageUp,
+        // Joué par `coop.rs`, après le skill.
+        "Ally Attack" => Class::Silent,
         // Les baisses de barre ne sont pas jouées : ignorées sans bruit.
         "Decrease ATB" => Class::Silent,
         // Hors V1 : soins, boucliers, contrôles, purges, résurrections.
@@ -192,6 +203,8 @@ impl Battle<'_> {
         let full_hp = who.hp >= who.max_hp;
         let mut plan = EffectPlan {
             ignore_def: false,
+            low_hp_pct: 0.0,
+            coop_pct: 0.0,
             items: Vec::new(),
             warnings: Vec::new(),
         };
@@ -205,6 +218,17 @@ impl Battle<'_> {
                 continue;
             }
             let note = e.note.as_deref().unwrap_or("");
+            if matches!(class, Class::DamageUp) {
+                let pct = e.quantity.unwrap_or(0.0);
+                match note.trim() {
+                    "To the enemy with half or less HP" => plan.low_hp_pct += pct,
+                    "Ally Attacker Application" => plan.coop_pct += pct,
+                    other => plan.warnings.push(format!(
+                        "unknown condition \"{other}\" on Increase Damage: effect not applied"
+                    )),
+                }
+                continue;
+            }
             match note_holds(note, full_hp, advantage) {
                 Note::Applies => {}
                 Note::Skipped => continue,
@@ -235,7 +259,7 @@ impl Battle<'_> {
                         plan.items.push((Change::Atb(percent), scope(e)));
                     }
                 }
-                Class::Silent | Class::Unhandled => {}
+                Class::Silent | Class::Unhandled | Class::DamageUp => {}
             }
         }
         // Passif de Shaina : DEF↓ 1 tour sur chaque ennemi touché par une attaque.

@@ -159,6 +159,7 @@ pub fn assemble(
             mods,
             relic: combat.relic,
         },
+        master_id: m.master_id,
     }
 }
 

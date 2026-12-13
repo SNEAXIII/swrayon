@@ -91,6 +91,17 @@ fn turn(
     for h in &t.hits {
         let _ = writeln!(out, "         {}", hit(h, name));
     }
+    for c in &t.together {
+        for h in &c.hits {
+            let _ = writeln!(
+                out,
+                "         with {} ({}): {}",
+                c.ally_name,
+                c.skill,
+                hit(h, name)
+            );
+        }
+    }
     if let Some(p) = &t.passive {
         for h in &p.hits {
             let _ = writeln!(out, "         passive {}: {}", p.skill, hit(h, name));

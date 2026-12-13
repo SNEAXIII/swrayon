@@ -8,6 +8,7 @@
 
 use std::fmt;
 
+use super::coop::{self, CoopLog};
 use super::damage::{Attack, Shot};
 use super::effects::{ActiveEffect, AtbChange, EffectKind, Held};
 use super::passives::{self, PassiveLog};
@@ -29,6 +30,17 @@ const MAX_TICKS: u32 = 2_000;
 pub struct FighterGear {
     pub mods: DmgMods,
     pub relic: RelicBonus,
+}
+
+/// Les dégâts en plus d'un skill allié, en % (additionnés entre eux et avec *Female Warrior*).
+// ponytail: ces « Increase Damage » s'additionnent et multiplient les dégâts finaux ; aucune
+// source ne dit s'ils entrent dans le terme additif des dégâts infligés.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Boost {
+    /// Sur tous les coups (Talia S3 pour l'allié qui attaque avec elle).
+    pub(super) pct: f64,
+    /// Sur les coups contre une cible à 50 % de PV ou moins (Talia S3).
+    pub(super) low_hp_pct: f64,
 }
 
 /// Un combattant, allié ou ennemi, avec ses stats de combat.
@@ -54,6 +66,9 @@ pub struct Fighter {
     pub skills: Vec<(Skill, u8)>,
     /// L'équipement du build ; vide pour un ennemi.
     pub gear: FighterGear,
+    /// `master_id` du monstre (0 pour un ennemi ou inconnu) : sa famille est `master_id / 100`
+    /// (attaques groupées, `coop.rs`).
+    pub master_id: u32,
 }
 
 impl Fighter {
@@ -95,6 +110,7 @@ impl Fighter {
                 .map(|s| (s.clone(), 1))
                 .collect(),
             gear: FighterGear::default(),
+            master_id: 0,
         }
     }
 
@@ -141,6 +157,8 @@ pub struct TurnLog {
     pub hits: Vec<HitLog>,
     /// Les coups du passif déclenché après l'attaque, s'il y en a un.
     pub passive: Option<PassiveLog>,
+    /// Les alliés qui ont attaqué avec le lanceur (`coop.rs`), dans l'ordre.
+    pub together: Vec<CoopLog>,
     /// Les effets durables posés pendant ce tour (durée au moment de la pose).
     pub applied: Vec<ActiveEffect>,
     /// Les changements de barre d'attaque donnés pendant ce tour (appliqués au tick suivant).
@@ -278,12 +296,17 @@ impl Unit {
         }
     }
 
-    fn alive(&self) -> bool {
+    pub(super) fn alive(&self) -> bool {
         self.f.hp > 0
     }
 
     fn has(&self, kind: EffectKind) -> bool {
         self.effects.iter().any(|e| e.kind == kind)
+    }
+
+    /// Porte un effet bénéfique (ATK↑).
+    pub(super) fn has_buff(&self) -> bool {
+        self.effects.iter().any(|e| !e.kind.harmful())
     }
 
     /// DEF de combat : la fiche, moins DEF↓ s'il est posé.
@@ -521,7 +544,7 @@ pub(super) struct Battle<'a> {
     /// Mode suggestion : pas de séquence, les tours alliés joués s'accumulent ici.
     suggest: Option<Vec<PlannedTurn>>,
     /// PV du lanceur pour les coups du tour en cours (sélecteur `low` / `full`).
-    hp_override: Option<u32>,
+    pub(super) hp_override: Option<u32>,
     /// `simulate_bound` : la séquence d'une vague `one_shot` se joue dans son ordre.
     pub(super) bound: bool,
     /// `simulate_bound` : le déroulé ne borne plus le vrai.
@@ -617,6 +640,7 @@ impl Battle<'_> {
                         target,
                         hp: None,
                         no_kill: false,
+                        with: None,
                     });
                 }
                 if self.objective_dead() {
@@ -675,6 +699,7 @@ impl Battle<'_> {
             target: Target::Enemy(target),
             hp: None,
             no_kill: false,
+            with: None,
         }
     }
 
@@ -700,6 +725,7 @@ impl Battle<'_> {
             target: None,
             hits: Vec::new(),
             passive: None,
+            together: Vec::new(),
             applied: Vec::new(),
             atb: Vec::new(),
             active: Vec::new(),
@@ -821,6 +847,10 @@ impl Battle<'_> {
             if ally.has(EffectKind::Brand) {
                 s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
             }
+            let guard = self.female_warrior_guard(i, foe);
+            if guard < 1.0 {
+                s.damage = (f64::from(s.damage) * guard).floor() as u32;
+            }
             let ally = &mut self.allies[i];
             ally.f.hp = ally.f.hp.saturating_sub(s.damage);
             hits.push(HitLog {
@@ -882,10 +912,50 @@ impl Battle<'_> {
         let alive_before: Vec<bool> = self.foes.iter().map(Unit::alive).collect();
         self.no_kill = turn.no_kill;
         let plan = self.plan_effects(Target::Ally(actor), target, &skill);
+        let mut warnings = Vec::new();
+        let together_with = match coop::played_ally_attack(&skill) {
+            Some(rule) => {
+                match self.coop_allies(actor, &skill, rule, turn.with.as_deref(), &mut warnings) {
+                    Ok(allies) => allies,
+                    Err(f) => {
+                        self.hp_override = None;
+                        return Err(f);
+                    }
+                }
+            }
+            None => {
+                if turn.with.is_some() {
+                    warnings.push(format!(
+                        "{}: no attack together, with is ignored",
+                        skill.name
+                    ));
+                }
+                Vec::new()
+            }
+        };
+        let boost = Boost {
+            pct: 0.0,
+            low_hp_pct: plan.low_hp_pct,
+        };
+        let coop_pct = plan.coop_pct;
         // ponytail: les effets (DEF↓ surtout) se posent à la fin du skill, après tous ses coups :
         // aucun coup du skill n'en profite. Dans le jeu, le debuff peut tomber sur un coup
         // précoce et les suivants du même skill en profitent ; on garde le pire cas.
-        let hits = self.strike(actor, &skill, target, plan.ignore_def);
+        let hits = self.strike(actor, &skill, target, plan.ignore_def, boost);
+        let (mut applied, mut atb, mut more) =
+            self.apply_effects(Target::Ally(actor), target, plan);
+        warnings.append(&mut more);
+        // Les alliés attaquent après le skill et ses effets (le DEF↓ posé leur profite).
+        // ponytail: sur une cible morte, ils ne frappent rien (le jeu en choisit peut-être une
+        // autre).
+        let together = self.attack_together(
+            &together_with,
+            target,
+            coop_pct,
+            &mut applied,
+            &mut atb,
+            &mut warnings,
+        );
         self.no_kill = false;
         if turn.no_kill {
             let killed = |i: usize| alive_before[i] && !self.foes[i].alive();
@@ -905,7 +975,6 @@ impl Battle<'_> {
                 });
             }
         }
-        let (applied, atb, mut warnings) = self.apply_effects(Target::Ally(actor), target, plan);
         let passive = if hits.is_empty() {
             None
         } else {
@@ -930,6 +999,7 @@ impl Battle<'_> {
             target: Some(target),
             hits,
             passive,
+            together,
             applied,
             atb,
             active: Vec::new(),
@@ -949,6 +1019,7 @@ impl Battle<'_> {
         skill: &Skill,
         target: Target,
         ignore_def: bool,
+        boost: Boost,
     ) -> Vec<HitLog> {
         // Un skill visant un allié (soin, bouclier, même en AoE) ne frappe personne.
         if matches!(target, Target::Ally(_)) {
@@ -1004,6 +1075,7 @@ impl Battle<'_> {
         // ponytail: les coups restants sur une cible morte sont perdus ; le jeu les reporte
         // peut-être sur un autre ennemi.
         for i in targets {
+            let female_warrior = self.female_warrior_pct(actor, i);
             let foe = &mut self.foes[i];
             let def = if ignore_def {
                 IGNORE_DEF
@@ -1026,6 +1098,12 @@ impl Battle<'_> {
                     first: k == 0,
                 };
                 let mut s = attack.strike(&striker, &foe.f, def, &shot);
+                // PV de la cible avant le coup : « à 50 % ou moins ».
+                let low = u64::from(foe.f.hp) * 2 <= u64::from(foe.f.max_hp);
+                let pct = boost.pct + female_warrior + if low { boost.low_hp_pct } else { 0.0 };
+                if pct > 0.0 {
+                    s.damage = (f64::from(s.damage) * (1.0 + pct / 100.0)).floor() as u32;
+                }
                 if brand {
                     s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
                 }

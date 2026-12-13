@@ -1,6 +1,7 @@
 //! Simulateur de combat : tours, dégâts et effets d'une équipe contre un étage
 //! (règles : `docs/simulateur-combat.md`).
 
+pub mod coop;
 pub mod damage;
 pub mod effects;
 pub mod engine;
@@ -14,6 +15,7 @@ pub use engine::{
     simulate, simulate_bound, suggest_sequence,
 };
 
+pub use coop::CoopLog;
 pub use effects::{ActiveEffect, AtbChange, EffectKind};
 pub use fighters::{Member, assemble, fighter, fighters, team_members};
 pub use passives::{PassiveLog, is_passive};
