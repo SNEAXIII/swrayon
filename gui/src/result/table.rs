@@ -7,7 +7,7 @@ use super::{GREEN, RED};
 
 /// stat | avant | après | écart, ou stat | valeur sans état avant.
 pub fn stats_table(ui: &mut egui::Ui, m: &MonsterReport) {
-    egui::Grid::new(("stats", m.unit_id))
+    egui::Grid::new(("stats", m.unit_id, &m.team))
         .striped(true)
         .show(ui, |ui| match &m.before {
             Some(b) => {

@@ -1,7 +1,7 @@
 //! L'identité d'un monstre : nom, phénotype, mode des runes, caps de donjon, skill pour DMG.
 
 use eframe::egui;
-use swrayon::config::{self, MonsterEntry, Phenotype, RuneMode};
+use swrayon::config::{self, HpState, MonsterEntry, Phenotype, RuneMode};
 use swrayon::export::Monster;
 use swrayon::skills::{Skill, Skills};
 
@@ -78,6 +78,35 @@ pub fn grid(
             "DMG always crits (× (1 + CD)); unchecked: average damage × (1 + CR × CD), CR capped at 100 %",
         );
         ui.end_row();
+        ui.label("DMG caster HP:");
+        egui::ComboBox::from_id_salt("hp")
+            .selected_text(hp_text(m.hp))
+            .show_ui(ui, |ui| {
+                for h in [None, Some(HpState::Full), Some(HpState::Low)] {
+                    ui.selectable_value(&mut m.hp, h, hp_text(h));
+                }
+            });
+        ui.end_row();
+        ui.label("DMG target HP:");
+        egui::ComboBox::from_id_salt("target_hp")
+            .selected_text(target_hp_text(m.target_hp))
+            .show_ui(ui, |ui| {
+                for h in [None, Some(HpState::Full), Some(HpState::Low)] {
+                    ui.selectable_value(&mut m.target_hp, h, target_hp_text(h));
+                }
+            })
+            .response
+            .on_hover_text(
+                "Optimizer only, for every hit: artifact CD against high/low HP targets and \
+                 formulas on the target's current HP. The combat simulation follows real HP.",
+            );
+        ui.end_row();
+        ui.label("Proposals:");
+        ui.horizontal(|ui| {
+            optional_field(ui, ui.make_persistent_id("proposals"), &mut m.proposals, 40.0);
+            ui.weak("builds with different artifacts in the report (empty: 1)");
+        });
+        ui.end_row();
         ui.label("DMG skill:");
         match (monster, skills) {
             (Some(mon), Some(s)) => skill_choice(ui, m, mon, s),
@@ -100,6 +129,7 @@ fn skill_choice(ui: &mut egui::Ui, m: &mut MonsterEntry, mon: &Monster, skills: 
             default.map_or("none".into(), |s| format!("S{s}"))
         ),
     };
+    // Les skills comptent au niveau max, quel que soit leur niveau dans l'export.
     let level = |s: &Skill| {
         mon.skills
             .iter()
@@ -119,11 +149,16 @@ fn skill_choice(ui: &mut egui::Ui, m: &mut MonsterEntry, mon: &Monster, skills: 
                 } else {
                     s.formula().err()
                 };
+                let below = if level(s) < s.max_level() {
+                    format!(", export lv {}/{}", level(s), s.max_level())
+                } else {
+                    String::new()
+                };
                 let label = format!(
-                    "S{slot} {} — {} (skill-ups +{:.0} %)",
+                    "S{slot} {} — {} (skill-ups +{:.0} % at max{below})",
                     s.name,
                     s.multiplier_formula,
-                    s.damage_bonus(level(s)) * 100.0
+                    s.damage_bonus(s.max_level()) * 100.0
                 );
                 ui.add_enabled_ui(refused.is_none(), |ui| {
                     ui.selectable_value(&mut m.skill, Some(slot), label)
@@ -131,6 +166,22 @@ fn skill_choice(ui: &mut egui::Ui, m: &mut MonsterEntry, mon: &Monster, skills: 
                 });
             }
         });
+}
+
+fn hp_text(h: Option<HpState>) -> &'static str {
+    match h {
+        None => "(full)",
+        Some(HpState::Full) => "full",
+        Some(HpState::Low) => "low (team low_hp %)",
+    }
+}
+
+fn target_hp_text(h: Option<HpState>) -> &'static str {
+    match h {
+        None => "(full)",
+        Some(HpState::Full) => "full",
+        Some(HpState::Low) => "low (team low_hp %, default 30)",
+    }
 }
 
 fn rune_mode_text(r: Option<RuneMode>) -> &'static str {

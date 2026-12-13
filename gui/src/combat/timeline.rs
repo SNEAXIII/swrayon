@@ -126,6 +126,22 @@ fn turn(
                     _ => "no attack".to_string(),
                 };
                 ui.label(skill);
+                // Un skill sous son niveau max dans l'export est joué au max.
+                if let (Target::Ally(i), Some(slot)) = (t.actor, t.slot)
+                    && let Some(&(_, level, max)) = sim
+                        .allies
+                        .get(i)
+                        .map(|a| a.skills_not_max())
+                        .unwrap_or_default()
+                        .iter()
+                        .find(|(s, _, _)| *s == slot)
+                {
+                    badge(
+                        ui,
+                        format!("S{slot} lv {level}/{max} — simulated at max"),
+                        ORANGE,
+                    );
+                }
                 if let Some(target) = t.target {
                     ui.label("→");
                     portrait(ui, app, names, target, 20.0);
@@ -155,6 +171,10 @@ fn hit(ui: &mut egui::Ui, names: &Names, h: &HitLog, passive: Option<&str>) {
         }
         ui.label(format!("{} takes", names.name(h.target)));
         ui.strong(h.damage.to_string());
+        if h.hits.len() > 1 {
+            let each: Vec<String> = h.hits.iter().map(u32::to_string).collect();
+            ui.weak(format!("({})", each.join(" + ")));
+        }
         if h.crit {
             ui.label(RichText::new("crit").color(ORANGE));
         }

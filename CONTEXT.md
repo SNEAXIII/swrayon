@@ -34,7 +34,7 @@ _Avoid_: dégâts additionnels, fixed damage
 
 **Critères**:
 Ce qu'un monstre exige et préfère : minimums durs, sets imposés, stats principales imposées,
-poids du score.
+poids du score. Un monstre à optimiser a au moins un poids non nul.
 _Avoid_: focus, profil, config
 
 **Priorité**:
@@ -53,7 +53,8 @@ _Avoid_: team, compo
 
 **Preset**:
 Le deck enregistré d'une équipe pour un contenu, avec son propre équipement : ses runes et
-artefacts peuvent servir aussi dans d'autres presets.
+artefacts peuvent servir aussi dans d'autres presets. Dans le TOML, `preset = true` (défaut) : un
+build par (monstre, équipe), sans donneur ni coût de retrait ; `false` : exclusif, comme hors équipe.
 _Avoid_: deck, sauvegarde
 
 **Contenu**:
@@ -150,3 +151,19 @@ _Avoid_: tank (rôle de jeu, pas forcément le même)
 L'état du lanceur choisi avant un skill dans une séquence de vague : 30 % de ses PV par défaut,
 contre « PV pleins ». Les PV de la cible viennent de la simulation, jamais du sélecteur.
 _Avoid_: low HP, PV restants
+
+**Proposition**:
+Un autre build d'artefacts qu'un monstre peut prendre à la place de celui qui lui est affecté,
+quand celui-ci pèse sur d'autres : le rapport en liste `proposals` (1 par défaut), chacune avec ce
+qu'elle libère. Elle n'est pas simulée.
+_Avoid_: alternative, suggestion (réservé aux gemmes)
+
+**Contrainte de kill**:
+La règle qui rejette un build d'équipe si, simulée au pire scénario, elle ne nettoie pas l'étage à
+la fin de sa séquence ou perd un allié. Le rapport dit « Floor not cleared » avec ce qui manque.
+_Avoid_: check damage (le verdict du simulateur, sans effet sur la recherche)
+
+**no_kill**:
+Le suffixe d'un tour de séquence dont le skill ne doit pas tuer sa cible (par exemple pour garder
+le passif de Teshar) : s'il la tue, la vague échoue.
+_Avoid_: overkill (le nom de l'échec)

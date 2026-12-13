@@ -2,8 +2,11 @@
 
 [← README](../README.md) · [Simulateur de combat](simulateur-combat.md)
 
-> Statut : **reportée** le 2026-12-09. En V1, le simulateur vérifie un build sans relancer
-> l'optimiseur.
+> Statut : **faite** le 2026-12-13, sous une autre forme : la **contrainte de kill**. Une équipe
+> dont tous les membres ont un build est simulée au pire scénario pendant la recherche, et un
+> build qui ne nettoie pas l'étage est rejeté. Voir [artefacts et reliques](artefacts-reliques.md)
+> et la [dette technique](dette-technique.md) pour ce qui reste approché. Ce qui suit est l'idée
+> d'origine, reportée le 2026-12-09.
 
 ## L'idée
 

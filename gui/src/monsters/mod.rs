@@ -1,5 +1,6 @@
 //! L'onglet Monstres : la liste dans l'ordre de priorité, et l'éditeur du monstre choisi.
 
+mod current;
 mod identity;
 mod runes;
 mod stats;
@@ -20,13 +21,15 @@ pub fn ui(ui: &mut egui::Ui, app: &mut App) {
     match app.selected.filter(|&i| i < len) {
         Some(i) => {
             egui::ScrollArea::vertical().show(ui, |ui| {
+                let speed_bonus = app.criteria.speed_bonus;
                 let entry = &mut app.criteria.monsters[i];
                 let monster = match (&app.account, &app.bestiary) {
                     (Some(a), Some(b)) => export_monster(entry, a, b),
                     _ => None,
                 };
                 let skills = app.skills.as_ref();
-                ui.push_id(i, |ui| editor(ui, i, entry, monster, skills));
+                let account = app.account.as_ref().map(|a| (a, speed_bonus));
+                ui.push_id(i, |ui| editor(ui, i, entry, monster, skills, account));
             });
         }
         None => {
@@ -41,9 +44,15 @@ fn editor(
     m: &mut MonsterEntry,
     monster: Option<&Monster>,
     skills: Option<&Skills>,
+    account: Option<(&Account, f64)>,
 ) {
     identity::grid(ui, index, m, monster, skills);
     ui.separator();
+    // Ses runes et ses stats actuelles, avec le bonus de vitesse du compte.
+    if let (Some((a, speed_bonus)), Some(monster)) = (account, monster) {
+        current::show(ui, a, monster, speed_bonus);
+        ui.separator();
+    }
     runes::sets(ui, m);
     ui.separator();
     runes::main_stats(ui, m);
@@ -114,6 +123,10 @@ fn list(ui: &mut egui::Ui, app: &mut App) {
                 };
                 if ui.selectable_label(selected == Some(i), text).clicked() {
                     selected = Some(i);
+                }
+                if m.missing_weights() {
+                    ui.colored_label(egui::Color32::LIGHT_RED, "no weight")
+                        .on_hover_text("Required to optimize: write at least one weight");
                 }
             });
         }

@@ -8,18 +8,28 @@
 
 use std::fmt;
 
-use super::damage::Attack;
+use super::damage::{Attack, Shot};
 use super::effects::{ActiveEffect, AtbChange, EffectKind, Held};
 use super::passives::{self, PassiveLog};
 use super::plan::{CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan};
 use super::{ATK_UP, DEF_BREAK, ENEMY_BASE_CD, IGNORE_DEF, MARK};
+use crate::config::HpState;
 use crate::dungeons::{Enemy, Floor};
-use crate::skills::{Skill, Skills};
+use crate::gear::{DmgMods, RelicBonus};
+use crate::skills::{Skill, Skills, Var};
 
 /// Barre pleine, comme dans `turns.rs`, en centièmes de pourcent.
 const FULL: u64 = 10_000;
 /// Garde-fou par vague : un allié à vitesse nulle ou mort ne jouerait jamais.
 const MAX_TICKS: u32 = 2_000;
+
+/// Ce que l'équipement d'un allié change au combat : effets des artefacts et bonus de la relique
+/// (Conquest dans les dégâts infligés, Resolute dans les dégâts reçus).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FighterGear {
+    pub mods: DmgMods,
+    pub relic: RelicBonus,
+}
 
 /// Un combattant, allié ou ennemi, avec ses stats de combat.
 #[derive(Debug, Clone, Default)]
@@ -39,11 +49,30 @@ pub struct Fighter {
     pub crit_rate: f64,
     /// Dégâts critiques en % (tours compris).
     pub crit_dmg: f64,
-    /// Les skills et leur niveau.
+    /// Les skills et leur niveau dans l'export. Un allié les joue tous **au niveau max** (dégâts
+    /// et cooldown) ; `skills_not_max` liste ceux qui n'y sont pas. Un ennemi garde son niveau.
     pub skills: Vec<(Skill, u8)>,
+    /// L'équipement du build ; vide pour un ennemi.
+    pub gear: FighterGear,
 }
 
 impl Fighter {
+    /// Les skills dont le niveau est sous le max, joués au max quand même (allié) : (slot, niveau,
+    /// niveau max). Les skills sans slot (SWARFARM donne -1 à quelques-uns) sont ignorés.
+    pub fn skills_not_max(&self) -> Vec<(u8, u8, u8)> {
+        self.skills
+            .iter()
+            .filter_map(|(s, level)| {
+                Some((
+                    u8::try_from(s.slot).ok().filter(|&n| n > 0)?,
+                    *level,
+                    s.max_level(),
+                ))
+            })
+            .filter(|&(_, level, max)| level < max)
+            .collect()
+    }
+
     /// Un ennemi de l'étage : ses skills viennent du cache `skills` (un id absent est ignoré),
     /// au niveau 1 (SWARFARM ne donne pas les niveaux de skill des monstres de donjon) ; il
     /// critique toujours (CR 100), avec CD = [`ENEMY_BASE_CD`] + son bonus.
@@ -65,6 +94,7 @@ impl Fighter {
                 .filter_map(|&id| skills.get(id))
                 .map(|s| (s.clone(), 1))
                 .collect(),
+            gear: FighterGear::default(),
         }
     }
 
@@ -77,12 +107,15 @@ impl Fighter {
     }
 }
 
-/// Un skill sur une cible : tous ses coups ensemble, un seul `HitLog` par cible et par tour.
+/// Un skill sur une cible : un seul `HitLog` par cible et par tour, avec le détail par coup.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HitLog {
     pub target: Target,
     pub target_name: String,
     pub damage: u32,
+    /// Les dégâts de chaque coup portés, dans l'ordre (leur somme est `damage`) ; moins que les
+    /// coups du skill si la cible meurt entre deux.
+    pub hits: Vec<u32>,
     pub crit: bool,
     /// CR atteint contre cette cible, élément compris.
     pub crit_rate: f64,
@@ -146,6 +179,8 @@ pub enum Failure {
     Stalled,
     /// Un allié tombe à 0 PV sous les coups des ennemis (vague `one_shot = false`).
     AllyDied { ally: String },
+    /// Un tour ` no_kill` a tué sa cible (ou, en AoE, un ennemi de la vague).
+    Overkill { actor: String, target: String },
 }
 
 impl fmt::Display for Failure {
@@ -175,6 +210,9 @@ impl fmt::Display for Failure {
             Failure::Invalid(message) => f.write_str(message),
             Failure::Stalled => f.write_str("nobody can play"),
             Failure::AllyDied { ally } => write!(f, "{ally} died"),
+            Failure::Overkill { actor, target } => {
+                write!(f, "{actor} killed {target} too early")
+            }
         }
     }
 }
@@ -261,7 +299,7 @@ impl Unit {
     /// Le combattant tel qu'il frappe : ATK↑ compris. Sans ses skills, inutiles pour le calcul.
     fn striker(&self) -> Fighter {
         let atk = if self.has(EffectKind::AtkUp) {
-            f64::from(self.f.atk) * (1.0 + ATK_UP)
+            f64::from(self.f.atk) * (1.0 + self.f.gear.mods.atk_buff_value(ATK_UP))
         } else {
             f64::from(self.f.atk)
         };
@@ -305,7 +343,46 @@ pub fn resolve_enemy<'a>(
 /// les skills des alliés sont déjà dans les [`Fighter`]. Les PV et les cooldowns passent d'une
 /// vague à l'autre ; les barres repartent de 0.
 pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &Skills) -> Run {
-    run_waves(plan, allies, floor, skills, None).0
+    run_waves(plan, allies, floor, skills, None, false).0
+}
+
+/// Une borne haute de [`simulate`] pour le solveur, avec des combattants au moins aussi forts
+/// que les vrais. Dans une vague `one_shot` à séquence, les tours alliés se jouent dans l'ordre
+/// de la séquence, sans ticks ni tours ennemis (un autre ordre réel, ou un cut, échoue de toute
+/// façon). La CD 222 et la 223 comptent en entier (la cible meurt plus tôt ici : ses PV % ne
+/// bornent rien). Un tour ` no_kill` ne fait jamais tomber ses cibles sous 1 PV : un vrai
+/// build qui passe ne les tue pas non plus.
+///
+/// `None` si le déroulé ne borne pas le vrai :
+/// - un skill à cible unique vise un ennemi déjà mort (le vrai, plus faible, l'aurait touché,
+///   et son passif se serait déclenché) ;
+/// - un allié a un passif remis à zéro par un kill (Tempest) et un ennemi meurt au tour d'un
+///   autre membre (en vrai, ce kill pourrait tomber au tour du porteur, et lui rendre son
+///   passif) ;
+/// - une condition de priorité (`if def_break`) est lue sur un ennemi déjà mort : en vrai, vivant,
+///   il aurait pu porter un autre état et faire choisir un autre skill ;
+/// - un skill (ou un passif) joué lit les PV actuels de la cible (`TargetCurHp`,
+///   `TargetCurHpRate`) : ils sont plus bas ici qu'en vrai.
+///
+/// Le déroulé s'arrête après la première vague calculée : la suivante ne serait pas bornée (une
+/// vague nettoyée plus vite laisse d'autres cooldowns).
+pub fn simulate_bound(
+    plan: &CombatPlan,
+    allies: &[Fighter],
+    floor: &Floor,
+    skills: &Skills,
+) -> Option<Run> {
+    let (run, _, void) = run_waves(plan, allies, floor, skills, None, true);
+    (!void).then_some(run)
+}
+
+/// La formule du skill lit-elle les PV actuels de la cible ?
+fn reads_target_hp(skill: &Skill) -> bool {
+    skill.formula().is_ok_and(|f| {
+        f.vars()
+            .iter()
+            .any(|v| matches!(v, Var::TargetCurHp | Var::TargetCurHpRate))
+    })
 }
 
 /// Nombre maximal de tours alliés d'une suggestion.
@@ -327,7 +404,7 @@ pub fn suggest_sequence(
     skills: &Skills,
     wave: usize,
 ) -> Vec<PlannedTurn> {
-    run_waves(plan, allies, floor, skills, Some(wave)).1
+    run_waves(plan, allies, floor, skills, Some(wave), false).1
 }
 
 /// La boucle commune de [`simulate`] et [`suggest_sequence`] : avec `suggest`, la vague
@@ -338,7 +415,9 @@ fn run_waves(
     floor: &Floor,
     skills: &Skills,
     suggest: Option<usize>,
-) -> (Run, Vec<PlannedTurn>) {
+    bound: bool,
+) -> (Run, Vec<PlannedTurn>, bool) {
+    let mut void = false;
     let mut suggested = Vec::new();
     let mut team: Vec<Unit> = allies.iter().cloned().map(Unit::new).collect();
     let mut run = Run::default();
@@ -381,8 +460,13 @@ fn run_waves(
             turns: Vec::new(),
             warnings: Vec::new(),
             suggest: (suggest == Some(wave.wave)).then(Vec::new),
+            hp_override: None,
+            bound,
+            void: false,
+            no_kill: false,
         };
         let status = battle.play();
+        void |= battle.void;
         let planned = battle.suggest.take();
         let mut warnings = std::mem::take(&mut battle.warnings);
         let turns = battle.turns;
@@ -408,12 +492,19 @@ fn run_waves(
             turns,
             warnings,
         });
-        // Une vague ratée avant la vague visée : pas de suggestion (l'état serait faux).
-        if failed {
+        // Une vague ratée avant la vague visée : pas de suggestion (l'état serait faux). La borne
+        // s'arrête après la première vague calculée : elle ne borne rien au-delà.
+        if failed
+            || (bound
+                && run
+                    .waves
+                    .last()
+                    .is_some_and(|w| w.status != WaveStatus::NotComputed))
+        {
             break;
         }
     }
-    (run, suggested)
+    (run, suggested, void)
 }
 
 /// Une vague en cours.
@@ -429,6 +520,14 @@ pub(super) struct Battle<'a> {
     pub(super) warnings: Vec<String>,
     /// Mode suggestion : pas de séquence, les tours alliés joués s'accumulent ici.
     suggest: Option<Vec<PlannedTurn>>,
+    /// PV du lanceur pour les coups du tour en cours (sélecteur `low` / `full`).
+    hp_override: Option<u32>,
+    /// `simulate_bound` : la séquence d'une vague `one_shot` se joue dans son ordre.
+    pub(super) bound: bool,
+    /// `simulate_bound` : le déroulé ne borne plus le vrai.
+    void: bool,
+    /// Le tour en cours est ` no_kill`.
+    no_kill: bool,
 }
 
 impl Battle<'_> {
@@ -468,6 +567,10 @@ impl Battle<'_> {
         if sequence.is_empty() && !suggest {
             return fail(self.missing());
         }
+        if self.bound && self.wave.one_shot && !suggest {
+            return self.play_bound(&sequence);
+        }
+
         let n = self.allies.len();
         let mut last: Option<usize> = None;
         while self.tick < MAX_TICKS {
@@ -512,6 +615,8 @@ impl Battle<'_> {
                         actor,
                         slot: None,
                         target,
+                        hp: None,
+                        no_kill: false,
                     });
                 }
                 if self.objective_dead() {
@@ -537,6 +642,21 @@ impl Battle<'_> {
         fail(Failure::Stalled)
     }
 
+    /// `simulate_bound` : la séquence dans son ordre.
+    fn play_bound(&mut self, sequence: &[PlannedTurn]) -> WaveStatus {
+        for turn in sequence {
+            self.tick += 1;
+            if let Err(f) = self.ally_turn(turn.actor, turn) {
+                return WaveStatus::Failed(f);
+            }
+            self.next += 1;
+            if self.objective_dead() {
+                return WaveStatus::Cleared;
+            }
+        }
+        WaveStatus::Failed(self.missing())
+    }
+
     /// Le tour proposé en mode suggestion : le premier ennemi vivant de l'objectif, sinon le
     /// premier ennemi vivant.
     fn suggested_turn(&self, actor: usize) -> PlannedTurn {
@@ -553,6 +673,8 @@ impl Battle<'_> {
             actor,
             slot: None,
             target: Target::Enemy(target),
+            hp: None,
+            no_kill: false,
         }
     }
 
@@ -684,6 +806,8 @@ impl Battle<'_> {
                 return Vec::new();
             }
         };
+        // ponytail: les coups d'un ennemi ne sont pas découpés (tous ensemble, réductions
+        // additives sans plancher par coup) ; voir la dette du simulateur.
         let striker = self.foes[foe].striker();
         let mut hits = Vec::new();
         for &i in targets {
@@ -703,6 +827,7 @@ impl Battle<'_> {
                 target: Target::Ally(i),
                 target_name: ally.f.name.clone(),
                 damage: s.damage,
+                hits: vec![s.damage],
                 crit: true,
                 crit_rate: s.crit_rate,
                 glancing: false,
@@ -723,28 +848,63 @@ impl Battle<'_> {
             });
         }
         let (slot, target) = self.choose(actor, turn)?;
+        let low = self.plan.low_hp;
         let unit = &mut self.allies[actor];
         unit.turns += 1;
-        let (skill, level) = unit
+        // Le sélecteur de PV : « low » met le lanceur à `low_hp` % de ses PV max, « full » à 100 %,
+        // pour les coups de ce tour seulement (skill et passif) : ses PV simulés ne changent pas.
+        self.hp_override = match turn.hp {
+            Some(HpState::Low) => {
+                let hp = (f64::from(unit.f.max_hp) * low / 100.0).round() as u32;
+                Some(hp.clamp(1, unit.f.max_hp.max(1)))
+            }
+            Some(HpState::Full) => Some(unit.f.max_hp),
+            None => None,
+        };
+        let skill = unit
             .f
             .skills
             .iter()
             .find(|(s, _)| !passives::is_passive(s) && i16::from(s.slot) == i16::from(slot))
-            .map(|(s, l)| (s.clone(), *l))
+            .map(|(s, _)| s.clone())
             .ok_or_else(|| Failure::NoSkill {
                 actor: unit.f.name.clone(),
                 slot,
             })?;
-        if let Some(cd) = passives::cooldown(&skill, level) {
+        // ponytail: un allié joue ses skills au niveau max, quel que soit son niveau dans
+        // l'export (choix de l'utilisateur) : un skill pas au max est simulé trop fort ;
+        // `Fighter::skills_not_max` le signale.
+        if let Some(cd) = passives::cooldown(&skill, skill.max_level()) {
             unit.ready[usize::from(slot)] = unit.turns + u32::from(cd);
         }
         let actor_name = unit.f.name.clone();
         let foes_alive = self.foes.iter().filter(|u| u.alive()).count();
+        let alive_before: Vec<bool> = self.foes.iter().map(Unit::alive).collect();
+        self.no_kill = turn.no_kill;
         let plan = self.plan_effects(Target::Ally(actor), target, &skill);
         // ponytail: les effets (DEF↓ surtout) se posent à la fin du skill, après tous ses coups :
         // aucun coup du skill n'en profite. Dans le jeu, le debuff peut tomber sur un coup
         // précoce et les suivants du même skill en profitent ; on garde le pire cas.
         let hits = self.strike(actor, &skill, target, plan.ignore_def);
+        self.no_kill = false;
+        if turn.no_kill {
+            let killed = |i: usize| alive_before[i] && !self.foes[i].alive();
+            let victim = match target {
+                _ if skill.aoe => (0..self.foes.len()).find(|&i| killed(i)),
+                Target::Enemy(i) => Some(i).filter(|&i| killed(i)),
+                Target::Ally(_) => None,
+            };
+            if let Some(i) = victim {
+                self.hp_override = None;
+                return Err(Failure::Overkill {
+                    actor: actor_name,
+                    target: super::enemy_labels(self.foes.iter().map(|u| u.f.name.as_str()))
+                        .get(i)
+                        .cloned()
+                        .unwrap_or_else(|| self.foes[i].f.name.clone()),
+                });
+            }
+        }
         let (applied, atb, mut warnings) = self.apply_effects(Target::Ally(actor), target, plan);
         let passive = if hits.is_empty() {
             None
@@ -753,7 +913,13 @@ impl Battle<'_> {
         };
         // Un passif déclenché qui tue fait aussi repartir le compteur : voir `passives.rs`.
         let killed = self.foes.iter().filter(|u| u.alive()).count() < foes_alive;
+        // Borne : un kill au tour d'un autre que le porteur d'un passif remis à zéro par un kill
+        // pourrait, en vrai, tomber au tour du porteur.
+        if self.bound && killed && !passives::resets_on_kill(&self.allies[actor].f) {
+            self.void |= self.allies.iter().any(|u| passives::resets_on_kill(&u.f));
+        }
         self.reset_passive_on_kill(actor, killed);
+        self.hp_override = None;
         self.end_turn(Target::Ally(actor));
         let log = self.snapshot(TurnLog {
             tick: self.tick,
@@ -789,7 +955,12 @@ impl Battle<'_> {
             return Vec::new();
         }
         let attack = match Attack::new(skill) {
-            Ok(Some(a)) => a,
+            Ok(Some(a)) => {
+                if self.bound && self.wave.one_shot && reads_target_hp(skill) {
+                    self.void = true;
+                }
+                a
+            }
             Ok(None) => return Vec::new(),
             Err(e) => {
                 let who = &self.allies[actor].f.name;
@@ -806,6 +977,7 @@ impl Battle<'_> {
             match target {
                 Target::Enemy(i) if self.foes[i].alive() => vec![i],
                 Target::Enemy(i) => {
+                    self.void |= self.bound && self.wave.one_shot;
                     let name = &self.foes[i].f.name;
                     self.warnings.push(format!(
                         "{name} is already dead: {} hits nothing",
@@ -817,20 +989,55 @@ impl Battle<'_> {
             }
         };
         let mut hits = Vec::new();
-        let striker = self.allies[actor].striker();
+        let mut striker = self.allies[actor].striker();
+        if let Some(hp) = self.hp_override {
+            striker.hp = hp;
+        }
+        // Borne : les CD 222 et 223 comptent en entier, quels que soient les PV de la cible.
+        let bound = self.bound && self.wave.one_shot;
+        if bound {
+            let mods = &mut striker.gear.mods;
+            striker.crit_dmg += mods.high_hp_cd + mods.low_hp_cd;
+            mods.high_hp_cd = 0.0;
+            mods.low_hp_cd = 0.0;
+        }
+        // ponytail: les coups restants sur une cible morte sont perdus ; le jeu les reporte
+        // peut-être sur un autre ennemi.
         for i in targets {
-            let foe = &self.foes[i];
+            let foe = &mut self.foes[i];
             let def = if ignore_def {
                 IGNORE_DEF
             } else {
                 foe.defense()
             };
-            let mut s = attack.strike(&striker, &foe.f, def);
-            if foe.has(EffectKind::Brand) {
-                s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
+            let brand = foe.has(EffectKind::Brand);
+            let mut per_hit: Vec<u32> = Vec::new();
+            let mut first_strike = None;
+            // Chaque coup relit les PV de la cible, que le précédent a baissés.
+            for k in 0..attack.hits() {
+                if foe.f.hp == 0 {
+                    break;
+                }
+                // ponytail: la CD de première attaque (411) compte sur le 1er coup de chaque cible,
+                // aussi pour une AoE (voir la ligne de dette du simulateur).
+                let shot = Shot {
+                    slot: skill.slot,
+                    aoe: skill.aoe,
+                    first: k == 0,
+                };
+                let mut s = attack.strike(&striker, &foe.f, def, &shot);
+                if brand {
+                    s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
+                }
+                // Borne : un tour ` no_kill` laisse sa cible à 1 PV au moins.
+                if bound && self.no_kill {
+                    s.damage = s.damage.min(foe.f.hp.saturating_sub(1));
+                }
+                foe.f.hp = foe.f.hp.saturating_sub(s.damage);
+                per_hit.push(s.damage);
+                first_strike.get_or_insert(s);
             }
-            let foe = &mut self.foes[i];
-            foe.f.hp = foe.f.hp.saturating_sub(s.damage);
+            let Some(s) = first_strike else { continue };
             let alert = (!s.crit).then(|| {
                 format!(
                     "no crit: crit rate {} < 100 against {}",
@@ -840,7 +1047,8 @@ impl Battle<'_> {
             hits.push(HitLog {
                 target: Target::Enemy(i),
                 target_name: foe.f.name.clone(),
-                damage: s.damage,
+                damage: per_hit.iter().sum(),
+                hits: per_hit,
                 crit: s.crit,
                 crit_rate: s.crit_rate,
                 glancing: s.glancing,
@@ -875,7 +1083,7 @@ impl Battle<'_> {
     /// la première entrée de la liste de priorités dont le skill est prêt, dont la condition
     /// tient et dont la cible existe dans la vague ; sans liste, S1. La cible d'une priorité
     /// l'emporte sur celle de la séquence ; sans elle, c'est celle du tour.
-    fn choose(&self, actor: usize, turn: &PlannedTurn) -> Result<(u8, Target), Failure> {
+    fn choose(&mut self, actor: usize, turn: &PlannedTurn) -> Result<(u8, Target), Failure> {
         let unit = &self.allies[actor];
         if !self.target_exists(turn.target) {
             return Err(Failure::Invalid(format!(
@@ -908,6 +1116,15 @@ impl Battle<'_> {
             };
             if !self.target_exists(target) {
                 continue;
+            }
+            // Borne : une condition lue sur un ennemi mort ici, vivant peut-être en vrai, peut
+            // choisir un autre skill (les effets d'AoE ne tombent que sur les vivants).
+            if self.bound
+                && self.wave.one_shot
+                && p.condition.is_some()
+                && matches!(target, Target::Enemy(i) if !self.foes[i].alive())
+            {
+                self.void = true;
             }
             let holds = match p.condition {
                 None => true,

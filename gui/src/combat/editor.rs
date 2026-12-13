@@ -8,7 +8,7 @@ use eframe::egui;
 use swrayon::combat::{
     self, Condition, PlannedTurn, Priority, PriorityTarget, Target, enemy_labels,
 };
-use swrayon::config::{self, CriteriaFile, MonsterEntry, TeamEntry, WaveEntry};
+use swrayon::config::{self, CriteriaFile, HpState, MonsterEntry, TeamEntry, WaveEntry};
 use swrayon::dungeons::{Enemy, Floor};
 
 use super::Sim;
@@ -160,11 +160,17 @@ fn member_skills(app: &App, entry: &TeamEntry) -> Vec<MemberSkills> {
     ) else {
         return out;
     };
-    let Some(team) = resolved.teams.iter().find(|t| t.name == entry.name) else {
+    let Some((ti, team)) = resolved
+        .teams
+        .iter()
+        .enumerate()
+        .find(|(_, t)| t.name == entry.name)
+    else {
         return out;
     };
     for (i, id) in team.members.iter().enumerate().take(out.len()) {
-        let Some(t) = resolved.targets.iter().find(|t| t.monster.unit_id == *id) else {
+        let found = |t: &&config::ResolvedMonster| t.team == Some(ti) && t.monster.unit_id == *id;
+        let Some(t) = resolved.targets.iter().find(found) else {
             continue;
         };
         let mut list: MemberSkills = t
@@ -796,5 +802,21 @@ fn turn_row(
         };
         changed = true;
     }
+    // PV du lanceur : ceux de la simulation, pleins, ou à `low_hp` % (suffixe ` full`/` low`).
+    let shown = match new.hp {
+        None => "Simulated HP",
+        Some(HpState::Full) => "Full HP",
+        Some(HpState::Low) => "Low HP",
+    };
+    let options = ["Simulated HP", "Full HP", "Low HP"].map(String::from);
+    if let Some(k) = pick(ui, "hp", shown, options) {
+        new.hp = [None, Some(HpState::Full), Some(HpState::Low)][k];
+        changed = true;
+    }
+    // Le skill ne doit pas tuer sa cible (suffixe ` no_kill`).
+    changed |= ui
+        .checkbox(&mut new.no_kill, "no kill")
+        .on_hover_text("The wave fails if this skill kills its target")
+        .changed();
     changed.then_some(new)
 }

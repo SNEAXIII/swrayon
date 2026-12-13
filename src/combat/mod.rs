@@ -10,12 +10,12 @@ pub mod plan;
 pub mod render;
 
 pub use engine::{
-    Failure, Fighter, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy, simulate,
-    suggest_sequence,
+    Failure, Fighter, FighterGear, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy,
+    simulate, simulate_bound, suggest_sequence,
 };
 
 pub use effects::{ActiveEffect, AtbChange, EffectKind};
-pub use fighters::fighters;
+pub use fighters::{Member, assemble, fighter, fighters, team_members};
 pub use passives::{PassiveLog, is_passive};
 pub use render::{enemy_labels, render};
 

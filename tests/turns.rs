@@ -56,6 +56,7 @@ fn gac_team(enemies: Vec<u32>) -> Team {
     Team {
         name: "giants".into(),
         members: vec![1, 2, 3, 4, 5],
+        preset: true,
         enemies,
         boosts: vec![
             Boost {
@@ -122,6 +123,7 @@ fn ties_go_to_allies_then_position() {
     let team = Team {
         name: "e".into(),
         members: vec![1, 2],
+        preset: true,
         enemies: vec![100],
         boosts: vec![],
     };
@@ -140,6 +142,7 @@ fn exact_tie_between_different_speeds_goes_to_the_ally() {
     let team = Team {
         name: "e".into(),
         members: vec![1],
+        preset: true,
         enemies: vec![122],
         boosts: vec![],
     };
@@ -158,6 +161,7 @@ fn delayed_boost_is_a_cut() {
     let team = Team {
         name: "e".into(),
         members: vec![1, 2, 3],
+        preset: true,
         enemies: vec![],
         boosts: vec![Boost {
             booster: 1,
@@ -200,6 +204,7 @@ fn enemy_after_the_chain_delays_the_boost() {
     let team = Team {
         name: "e".into(),
         members: vec![1, 2],
+        preset: true,
         enemies: vec![190],
         boosts: vec![Boost {
             booster: 2,
@@ -232,6 +237,7 @@ fn mutual_boosts_end_with_the_chain() {
     let team = Team {
         name: "e".into(),
         members: vec![1, 2],
+        preset: true,
         enemies: vec![],
         boosts: vec![
             Boost {

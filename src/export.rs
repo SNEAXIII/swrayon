@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 
+use crate::gear::{Artifact, RawArtifact, RawRelic, Relic};
 use crate::stats::Stats;
 
 /// Stat d'une rune, avec l'id d'effet de l'export comme discriminant.
@@ -131,16 +132,25 @@ pub struct Monster {
     pub skills: Vec<(u32, u8)>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Account {
     pub monsters: Vec<Monster>,
     pub runes: Vec<Rune>,
+    /// Les artefacts équipés et libres (intangibles compris : à l'appelant de les écarter).
+    pub artifacts: Vec<Artifact>,
+    pub relics: Vec<Relic>,
+    /// Avertissements de lecture (reliques de type inconnu).
+    pub warnings: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct RawExport {
     unit_list: Vec<RawUnit>,
     runes: Vec<RawRune>,
+    #[serde(default)]
+    artifacts: Vec<RawArtifact>,
+    #[serde(default)]
+    relics: Vec<RawRelic>,
     #[serde(default)]
     rune_lock_list: Vec<RawLock>,
 }
@@ -168,6 +178,10 @@ struct RawUnit {
     runes: Vec<RawRune>,
     #[serde(default)]
     skills: Vec<(u32, u8)>,
+    #[serde(default)]
+    artifacts: Vec<RawArtifact>,
+    #[serde(default)]
+    relics: Vec<RawRelic>,
 }
 
 #[derive(Deserialize)]
@@ -236,6 +250,8 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
         .map_err(|e| format!("Invalid export {}: {e}", path.display()))?;
 
     let mut runes = Vec::new();
+    let mut artifacts: Vec<Artifact> = Vec::new();
+    let mut engraved: Vec<(u64, RawRelic)> = Vec::new();
     let mut monsters = Vec::with_capacity(raw.unit_list.len());
     for unit in raw.unit_list {
         // Placeholder units (e.g. temporary ones) come with unit_id -1.
@@ -260,6 +276,8 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
             ],
             skills: unit.skills,
         });
+        artifacts.extend(unit.artifacts.into_iter().map(RawArtifact::into_artifact));
+        engraved.extend(unit.relics.into_iter().map(|r| (unit_id, r)));
         for rune in unit.runes {
             runes.push(rune.into_rune()?);
         }
@@ -270,5 +288,43 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     for rune in &mut runes {
         rune.locked = raw.rune_lock_list.iter().any(|l| l.rune_id == rune.id);
     }
-    Ok(Account { monsters, runes })
+    artifacts.extend(raw.artifacts.into_iter().map(RawArtifact::into_artifact));
+
+    // Une relique gravée est aussi dans `relics` (même `rid`) ; on la lit une fois et on note ses
+    // porteurs.
+    let mut warnings = Vec::new();
+    let mut relics: Vec<Relic> = Vec::new();
+    let mut add = |relic: RawRelic, owner: Option<u64>| match relic.into_relic() {
+        Ok(relic) => {
+            let at = relics.iter().position(|r| r.id == relic.id);
+            let slot = match at {
+                Some(i) => &mut relics[i],
+                None => {
+                    relics.push(relic);
+                    relics.last_mut().expect("just pushed")
+                }
+            };
+            if let Some(owner) = owner {
+                slot.engraved.push(owner);
+            }
+        }
+        Err(w) => {
+            if !warnings.contains(&w) {
+                warnings.push(w);
+            }
+        }
+    };
+    for relic in raw.relics {
+        add(relic, None);
+    }
+    for (owner, relic) in engraved {
+        add(relic, Some(owner));
+    }
+    Ok(Account {
+        monsters,
+        runes,
+        artifacts,
+        relics,
+        warnings,
+    })
 }

@@ -2,9 +2,10 @@
 
 [← README](../README.md)
 
-> Statut : **décidé** le 2026-12-12. Rien n'est codé. Tout se fait **en une fois**, dans un seul
-> `flow:feature` : optimiseur, `DMG`, presets, formule swcalc et simulateur. Les points à
-> vérifier en jeu (plus bas) se tranchent pendant ce chantier.
+> Statut : **codé** le 2026-12-13 (branche `feat/artefacts-reliques`), décidé le 2026-12-12. Tout
+> a été fait **en une fois** : optimiseur, `DMG`, presets, formule swcalc, simulateur et
+> contrainte de kill. Il reste les points à vérifier en jeu (plus bas) et la
+> [dette](dette-technique.md). Plan : [`docs/plans/2026-12-12-artefacts-reliques.md`](plans/2026-12-12-artefacts-reliques.md).
 
 Objectif : optimiser les artefacts avec les runes, compter les reliques, et faire entrer leurs
 effets dans les stats, les stats dérivées (`DMG`, `EHP`, `EHP_D`) et les séquences de vague du
@@ -36,7 +37,7 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 
 | Sujet | Choix |
 |---|---|
-| `DMG` | ★ CD du skill choisi (400–403, 410), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222 au max, 223 à zéro contre une cible pleine), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
+| `DMG` | ★ CD du skill choisi (400–403, 410), CD de première attaque sur le 1er coup de chaque cible (411), CD sur cible unique à ton tour (224), CD selon les PV de l'ennemi (222, 223) aux PV de `target_hp` pour tous les coups (pleins par défaut : 222 au max, 223 à zéro ; `low` : `low_hp` %), dégâts infligés à l'élément de la cible (300–304), dégâts en plus (218–221) |
 | `EHP`, `EHP_D` | ★ sans les réductions d'artefact (CD reçus, dégâts reçus d'un élément) : ni élément ni crit ennemi dans l'EHP |
 | Relique, propriété unique | ★ `floor(stat / X) × b` ; pente `b / X` pour le poids `DMG`, déjà linéarisé |
 | Relique, bonus de dégâts | ★ Conquest entre dans le terme additif DMG% (`1 + élément + attaque à plusieurs + relique + autres`), comme les bonus « dégâts infligés » de swcalc ; il ne touche donc pas les dégâts en plus. Resolute entre dans les réductions additives, avec celles des artefacts. Aucune source ne le dit (swcalc ne parle pas des reliques, gacha.gg donne l'effet sans le terme ; Gemini et Grok sans source, 2026-12-12). Écart avec un multiplicateur à part : 1 à 1,5 % (élément 15–25 %, Conquest 8 %). L'additif donne toujours moins : c'est le choix prudent, cohérent avec le pire scénario de la contrainte de kill ([dette](dette-technique.md)) |
@@ -53,14 +54,53 @@ simulateur, pour que les seuils de one-shot collent au jeu.
 | PV du lanceur | ★ un **sélecteur PV pleins / PV bas** avant chaque skill de la séquence ; « bas » = 30 %, réglable. Il sert aux skills sur les PV restants du lanceur (19 skills) |
 | Optimiseur | ★ lanceur et cible à PV pleins, sauf `hp = "low"` dans le `[[monster]]` |
 
+### Décidé à l'interview du 2026-12-12
+
+| Sujet | Choix |
+|---|---|
+| Formule | ★ celle de swcalc **partout** : optimiseur, `DMG`, simulateur ([EHP et dégâts](ehp-degats.md)) |
+| Crit en donjon | ★ un coup est critique seulement si CR de fiche + lead + avantage d'élément contre cette cible ≥ 100, ou avec `assume_crit` ; sinon il ne l'est pas. Hors donjon : la moyenne `1 + CR × CD` |
+| `DMG` | ★ somme des tours du monstre dans les séquences de son équipe, chacun contre sa vraie cible, à PV pleins ; sans tour, le `skill` comme avant |
+| Contrainte de kill | ★ une équipe dont tous les membres ont un build est simulée au **pire scénario** ; elle échoue si l'étage n'est pas nettoyé à la fin de la séquence ou si un allié meurt (vague `one_shot = false`). Le rapport dit « Floor not cleared » |
+| `no_kill` | ★ suffixe d'un tour dont le skill ne doit pas tuer sa cible (garder le passif de Teshar) : s'il la tue, la vague échoue |
+| PV du lanceur | ★ `hp = "low"` dans le `[[monster]]` pour `DMG`, suffixe ` low` / ` full` sur un tour du simulateur ; « bas » = `low_hp` de l'équipe, 30 % par défaut. Le simulateur relit les PV avant chaque coup |
+| Propositions | ★ `proposals = n` : jusqu'à n builds d'artefacts proposés au rapport, qui libèrent des artefacts disputés ; non simulés ([dette](dette-technique.md)) |
+| Presets | ★ une option par équipe : `preset = true` par défaut, un build par (monstre, équipe) ; rune ou artefact partagé entre équipes en preset, exclusif dans une équipe |
+| Intangibles | ★ ignorés : lus, jamais proposés |
+| Conquest | ★ additif dans le DMG% (choix prudent : donne toujours moins qu'un multiplicateur à part) |
+| Skills | ★ le simulateur joue chaque skill allié au **niveau max**, dégâts et cooldown, avec un avertissement quand l'export est en dessous (badge dans la GUI, ligne dans `swrayon combat`, `skills_not_max` au rapport). Les ennemis gardent leur niveau |
+
+### Ordre de la recherche
+
+Codé dans cet ordre : les 6 runes (les plus étroites d'abord), **puis** l'artefact d'élément,
+l'artefact d'archétype et la relique. C'est un écart avec l'[ADR 0001](adr/0001-artefacts-dans-la-recherche.md)
+(artefacts comme deux slots de plus, donc en tête) : après les runes, ils ne coûtent qu'aux
+feuilles. Le choix d'une seule recherche tient (amendement de l'ADR).
+
+### Temps mesurés
+
+Release, 24 threads, `cargo opt` :
+
+| Fichier | Avant (`origin/main`) | Après |
+|---|---|---|
+| `criteria-gb12teshar-nb12astar.toml` | 27,5 à 28,5 s | 20 à 21 s |
+| `criteria-gb12teshar.toml` | 1,0 s | 1,5 s (la borne de la contrainte de kill, une recherche par stat et par membre) |
+
+`nb12astar` gagne à l'ordre des niveaux et aux presets (deux équipes en parallèle) ; `gb12teshar`
+paie la contrainte de kill, qui rejette les 90 premiers builds de Teshar (sans elle, les meilleurs
+builds ratent la vague 1 : le passif *Tempest* n'est pas dans `DMG`).
+
 ## Où on en est
 
-- **Code** : les artefacts sont ignorés depuis le commit `26a413e` (2026-12-03) : ni lus dans
-  l'export, ni comptés. Le README dit encore le contraire. Les reliques n'ont jamais été lues.
-- **Simulateur** : livré le 2026-12-10 (`src/combat/`), sans artefacts ni reliques
-  ([fiche](simulateur-combat.md)). Ses dégâts (`src/combat/damage.rs`) reprennent la défense
-  `1140 + 3,5` et les montées multiplicatives de `derived.rs` : l'alignement sur swcalc touche les
-  deux. Il évalue déjà la note « If at full HP » ; le sélecteur de PV du lanceur s'y ajoute.
+- **Code** : tout est codé (module `gear`, `damage`, `search`, `assign`, `combat`). Les artefacts
+  étaient ignorés depuis le commit `26a413e` (2026-12-03) ; ils sont lus, choisis et exclusifs
+  par équipe.
+- **Simulateur** ([fiche](simulateur-combat.md)) : joue l'équipement, les coups un par un, le
+  sélecteur de PV, `no_kill` et les skills au max. Il partage la formule de `damage.rs`.
+- **À faire une fois** : relancer `cargo bestiary`, pour que le cache garde l'archétype de chaque
+  monstre (sans lui, aucun artefact de slot 2 n'est proposé).
+- **Pas encore vérifié en jeu** : la formule swcalc sur un coup réel avant de toucher aux seuils
+  de one-shot, et Valiant, Timeless et Primal en % de la base ([dette](dette-technique.md)).
 
 ## Ce que contient l'export (relevé le 2026-12-11)
 
@@ -91,7 +131,7 @@ Table des id d'après SWEX (`app/mapping.js`). Main stat : 100 PV, 101 ATK, 102 
 - **Slots** : 2 par monstre. Slot 1 (`type` 1) : artefact d'élément, de l'élément du monstre
   (63 sur 63 dans l'export). Slot 2 (`type` 2) : artefact d'archétype (`unit_style` 1 attaque,
   2 défense, 3 PV, 4 support), de l'archétype du monstre ; le cache `bestiary.json` ne garde
-  pas encore l'archétype SWARFARM.
+  l'archétype SWARFARM qu'après un `cargo bestiary` récent.
 - **Pool** : les 830 artefacts du compte (121 équipés, 709 libres) sont tous légendaires, +15,
   avec 4 subs : aucune projection à faire.
 - **Main à +15** (SWARFARM) : PV +1 500, ATK +100, DEF +100, en valeur fixe.

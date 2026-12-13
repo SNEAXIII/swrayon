@@ -3,6 +3,7 @@ use swrayon::bestiary::{Bestiary, Lead};
 use swrayon::combat::fighters;
 use swrayon::config::{self, Config, CriteriaFile};
 use swrayon::export::{self, Account};
+use swrayon::gear::{RelicFamily, RelicStat};
 use swrayon::report;
 use swrayon::skills::Skills;
 use swrayon::stats::{self, Sheet};
@@ -13,9 +14,11 @@ fn load() -> (Account, Bestiary, Skills, CriteriaFile) {
     let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
     let toml = "[[monster]]
 name = \"Rica\"
+weights = { SPD = 1 }
 priority = 1
 [[monster]]
 name = \"Lushen\"
+weights = { SPD = 1 }
 priority = 2
 [[team]]
 name = \"arena\"
@@ -51,8 +54,10 @@ fn fighters_match_derived_criteria_and_combat_speed() {
             .iter()
             .filter(|r| r.owner == Some(*id))
             .collect();
-        let sheet = stats::sheet_with_intangible(&t.monster, &worn);
         let d = &t.criteria.derived;
+        let sheet = d
+            .gear
+            .apply(stats::sheet_with_intangible(&t.monster, &worn));
         let speed = assign::combat_speed(&t.monster, &worn, &t.criteria);
         assert!(
             d.combat_pct[0] > 0.0,
@@ -60,12 +65,13 @@ fn fighters_match_derived_criteria_and_combat_speed() {
         );
         // Source indépendante : l'EHP de combat de `DerivedCriteria` (PV et DEF de combat).
         let ehp = d.values(&t.monster, &sheet, speed)[1];
-        let mine = f64::from(f.max_hp) * (1140.0 + 3.5 * f64::from(f.def)) / 1000.0;
+        let mine = f64::from(f.max_hp) * (1142.0 + 3.572 * f64::from(f.def)) / 1000.0;
         assert!((ehp - mine).abs() / ehp < 1e-3, "{ehp} vs {mine}");
         assert_eq!(f64::from(f.speed), speed);
         // Valeurs de la fixture, écrites en dur (runes, tours, guilde et lead compris).
         let expected = match f.name.as_str() {
-            "Rica" => (17_298, 1_832, 785, 255, 159.0),
+            // Rica porte l'artefact 5001 (PV +1 500) et la relique 7001 (ATK +7 % de la base, 800).
+            "Rica" => (18_798, 1_888, 785, 255, 159.0),
             _ => (7_500, 876, 875, 114, 75.0),
         };
         assert_eq!(
@@ -168,4 +174,58 @@ fn a_member_without_a_build_is_an_error() {
 fn duplicate_enemy_names_are_numbered_left_to_right() {
     let labels = swrayon::combat::enemy_labels(["Golem", "Kuhn", "Golem", "Crystal"]);
     assert_eq!(labels, ["Golem 1", "Kuhn", "Golem 2", "Crystal"]);
+}
+
+/// Avec un rapport, la propriété de la relique du build compte, comme celle en place sans
+/// rapport ; sans relique au rapport, l'ATK de combat baisse.
+#[test]
+fn the_relic_of_the_report_counts() {
+    let (mut account, bestiary, skills, mut raw) = load();
+    raw.monsters.truncate(1);
+    raw.teams[0].members = vec!["Rica".into()];
+    let relic = account.relics.iter_mut().find(|r| r.id == 7001).unwrap();
+    // ATK +1 % de la base par tranche de 10 de vitesse de combat.
+    (relic.family, relic.stat, relic.threshold, relic.bonus) =
+        (RelicFamily::Valiant, RelicStat::Spd, 10.0, 1.0);
+    let config = resolved(&raw, &account, &bestiary, &skills);
+    let team = &raw.teams[0];
+    let before = fighters(&config, team, &account, &bestiary, &skills, None).unwrap();
+    let builds = assign::equipped_builds(&account, &config);
+    let mut report = report::build(&account, &bestiary, &config.teams, &builds);
+    let after = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert_eq!(before[0].atk, after[0].atk);
+    report.monsters[0].relic = None;
+    let bare = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert!(
+        bare[0].atk < after[0].atk,
+        "{} vs {}",
+        bare[0].atk,
+        after[0].atk
+    );
+}
+
+/// L'équipement porté (artefact 224, relique Conquest) arrive dans `Fighter::gear`, depuis
+/// l'export comme depuis le rapport.
+#[test]
+fn the_gear_of_the_build_reaches_the_fighter() {
+    let (mut account, bestiary, skills, mut raw) = load();
+    raw.monsters.truncate(1);
+    raw.teams[0].members = vec!["Rica".into()];
+    let relic = account.relics.iter_mut().find(|r| r.id == 7001).unwrap();
+    (relic.family, relic.stat, relic.threshold, relic.bonus) =
+        (RelicFamily::Conquest, RelicStat::Spd, 10.0, 1.0);
+    let config = resolved(&raw, &account, &bestiary, &skills);
+    let team = &raw.teams[0];
+    let worn = fighters(&config, team, &account, &bestiary, &skills, None).unwrap();
+    assert_eq!(worn[0].gear.mods.single_cd, 14.0);
+    assert!(worn[0].gear.relic.dmg_pct > 0.0);
+    let builds = assign::equipped_builds(&account, &config);
+    let mut report = report::build(&account, &bestiary, &config.teams, &builds);
+    let built = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert_eq!(built[0].gear, worn[0].gear);
+    // Sans artefact ni relique au rapport, le combattant n'a plus rien.
+    report.monsters[0].artifacts.clear();
+    report.monsters[0].relic = None;
+    let bare = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
+    assert_eq!(bare[0].gear, Default::default());
 }

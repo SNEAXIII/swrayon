@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui;
 use swrayon::config::Mode;
-use swrayon::search::PROGRESS;
+use swrayon::search::{PROGRESS, STOP};
 
 use crate::{App, picker};
 
@@ -84,6 +84,26 @@ impl App {
                 .on_hover_text(
                     "Towers, guild and lead in EHP and EHP_D. Unchecked: the sheet, like SWOP.",
                 );
+            ui.label("Time limit:");
+            let mut minutes = self.criteria.time_limit.unwrap_or(0.0);
+            let drag = egui::DragValue::new(&mut minutes)
+                .range(0.0..=1440.0)
+                .speed(0.5)
+                .suffix(" min")
+                .custom_formatter(|v, _| {
+                    if v > 0.0 {
+                        format!("{v}")
+                    } else {
+                        "none".into()
+                    }
+                });
+            if ui
+                .add(drag)
+                .on_hover_text("Past the limit, the computation returns the best found (0 = none).")
+                .changed()
+            {
+                self.criteria.time_limit = (minutes > 0.0).then_some(minutes);
+            }
         });
     }
 
@@ -115,11 +135,23 @@ impl App {
 
     fn actions_row(&mut self, ui: &mut egui::Ui) {
         let busy = self.job.is_some();
+        // Un monstre à optimiser sans poids : le calcul serait refusé.
+        let unweighted: Vec<String> = self
+            .criteria
+            .monsters
+            .iter()
+            .filter(|m| m.missing_weights())
+            .map(|m| m.name.clone())
+            .collect();
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!busy, egui::Button::new("Compute"))
-                .clicked()
-            {
+            let compute =
+                ui.add_enabled(!busy && unweighted.is_empty(), egui::Button::new("Compute"));
+            if !unweighted.is_empty() {
+                let why = format!("No weight: {}", unweighted.join(", "));
+                compute.clone().on_disabled_hover_text(&why);
+                ui.colored_label(egui::Color32::LIGHT_RED, why);
+            }
+            if compute.clicked() {
                 self.error = None;
                 self.compute(ui.ctx());
             }
@@ -129,6 +161,14 @@ impl App {
             {
                 self.error = None;
                 self.update_bestiary(ui.ctx());
+            }
+            if busy
+                && ui
+                    .button("Stop")
+                    .on_hover_text("Stops the search and keeps the best build found so far")
+                    .clicked()
+            {
+                STOP.request_stop();
             }
             if self.job.is_some() {
                 self.progress_bar(ui);

@@ -207,6 +207,21 @@ impl Skills {
     pub fn get(&self, com2us_id: u32) -> Option<&Skill> {
         self.0.iter().find(|s| s.com2us_id == com2us_id)
     }
+
+    /// Les skills d'un monstre (id, niveau) sous leur niveau max : « S3 3/4 », par slot. Un id
+    /// absent du cache et un skill sans slot sont ignorés.
+    pub fn not_max(&self, levels: &[(u32, u8)]) -> Vec<String> {
+        let mut found: Vec<(i8, String)> = levels
+            .iter()
+            .filter_map(|&(id, level)| {
+                let s = self.get(id)?;
+                (s.slot > 0 && level < s.max_level())
+                    .then(|| (s.slot, format!("S{} {level}/{}", s.slot, s.max_level())))
+            })
+            .collect();
+        found.sort();
+        found.into_iter().map(|(_, text)| text).collect()
+    }
 }
 
 /// Une variable d'une formule SWARFARM.
@@ -393,7 +408,7 @@ impl Formula {
         out
     }
 
-    /// La formule lit une variable de combat (PV actuels) : l'optimiseur la refuse.
+    /// La formule lit une variable de combat (PV actuels) : l'optimiseur la pose à PV pleins.
     pub fn uses_combat_vars(&self) -> bool {
         self.vars().iter().any(|v| v.is_combat())
     }
@@ -426,6 +441,9 @@ impl Formula {
         }
         let operand = |o: &Operand| match o {
             Operand::Var(v) if v.is_monster_stat() => Class::Affine,
+            // ponytail: les PV actuels et manquants du lanceur suivent ses PV max, mais pas en
+            // croissant garanti après un `-` : ni borne tangente (borne du coin seule).
+            Operand::Var(Var::AttackCurHp | Var::AttackLossHp) => Class::Other,
             _ => Class::Const,
         };
         let class = self.0.iter().fold(Class::Const, |acc, (op, group)| {

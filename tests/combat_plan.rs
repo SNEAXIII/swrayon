@@ -219,3 +219,93 @@ fn edited_entries_survive_write_and_read() {
     assert_eq!(plan_a, plan_b);
     assert!(!plan_b.waves[0].one_shot);
 }
+
+#[test]
+fn the_hp_selector_is_read_and_written() {
+    use swrayon::config::HpState;
+    let entry = parse(TOML);
+    let floor = floor();
+    let members = &entry.members;
+    let enemies = &floor.waves[1];
+    for (text, hp, target) in [
+        (
+            "Teshar S2 -> Kuhn low",
+            Some(HpState::Low),
+            Target::Enemy(1),
+        ),
+        (
+            "Teshar S2 -> Kuhn full",
+            Some(HpState::Full),
+            Target::Enemy(1),
+        ),
+        (
+            "Teshar -> Golem 2 low",
+            Some(HpState::Low),
+            Target::Enemy(2),
+        ),
+        (
+            "Teshar S1 -> Luna full",
+            Some(HpState::Full),
+            Target::Ally(3),
+        ),
+        ("Teshar S2 -> Kuhn", None, Target::Enemy(1)),
+    ] {
+        let turn = combat::parse_turn_entry(text, members, enemies).unwrap();
+        assert_eq!((turn.hp, turn.target), (hp, target), "{text}");
+        assert_eq!(combat::format_turn(&turn, members, enemies), text);
+    }
+}
+
+#[test]
+fn the_plan_carries_the_team_low_hp() {
+    let mut entry = parse(TOML);
+    let floor = floor();
+    let plan = combat::plan(&entry, Some(&floor), &entry.members).unwrap();
+    assert_eq!(plan.low_hp, 30.0);
+    entry.low_hp = Some(45.0);
+    let plan = combat::plan(&entry, Some(&floor), &entry.members).unwrap();
+    assert_eq!(plan.low_hp, 45.0);
+    entry.wave[0].turns = vec!["Teshar S1 -> Kuhn low".into()];
+    let plan = combat::plan(&entry, Some(&floor), &entry.members).unwrap();
+    let turns = plan.waves[1].sequence.as_ref().unwrap();
+    assert_eq!(turns[0].hp, Some(config::HpState::Low));
+}
+
+/// ` no_kill` se lit avec ou sans sélecteur de PV, dans les deux ordres, et s'écrit après lui.
+#[test]
+fn the_no_kill_suffix_is_read_and_written() {
+    use swrayon::config::HpState;
+    let entry = parse(TOML);
+    let floor = floor();
+    let members = &entry.members;
+    let enemies = &floor.waves[1];
+    for (text, written, hp, no_kill) in [
+        ("Prilea S1 -> Golem 1 no_kill", None, None, true),
+        (
+            "Teshar S2 -> Kuhn low no_kill",
+            None,
+            Some(HpState::Low),
+            true,
+        ),
+        (
+            "Teshar S2 -> Kuhn no_kill full",
+            Some("Teshar S2 -> Kuhn full no_kill"),
+            Some(HpState::Full),
+            true,
+        ),
+        ("Teshar S2 -> Kuhn low", None, Some(HpState::Low), false),
+    ] {
+        let turn = combat::parse_turn_entry(text, members, enemies).unwrap();
+        assert_eq!((turn.hp, turn.no_kill), (hp, no_kill), "{text}");
+        let out = combat::format_turn(&turn, members, enemies);
+        assert_eq!(out, written.unwrap_or(text));
+        assert_eq!(
+            combat::parse_turn_entry(&out, members, enemies).unwrap(),
+            turn
+        );
+    }
+    // Un suffixe en double n'en est plus un : il reste dans le nom de la cible.
+    assert!(
+        combat::parse_turn_entry("Prilea S1 -> Kuhn no_kill no_kill", members, enemies).is_err()
+    );
+}

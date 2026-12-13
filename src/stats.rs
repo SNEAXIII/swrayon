@@ -7,6 +7,7 @@
 use std::ops::{Index, IndexMut};
 
 use crate::export::{Effect, Monster, Rune, Stat};
+use crate::gear::Loadout;
 
 /// Une valeur par stat de fiche, dans l'ordre de `Sheet::ALL`.
 pub type Stats = [f64; 8];
@@ -222,6 +223,33 @@ pub fn intangible_set(runes: &[&Rune]) -> Option<u8> {
 /// Stats de fiche d'un build, Intangible compris (`intangible_set`).
 pub fn sheet_with_intangible(m: &Monster, runes: &[&Rune]) -> Stats {
     sheet_stats(m, runes, intangible_set(runes))
+}
+
+/// Apport des mains d'un équipement à la fiche : artefacts en valeur fixe, relique en % de la
+/// base.
+pub fn gear_points(m: &Monster, loadout: &Loadout) -> Stats {
+    let mut out = [0.0; 8];
+    let mains = loadout
+        .artifacts
+        .iter()
+        .flatten()
+        .filter_map(|a| a.main)
+        .chain(loadout.relic.and_then(|r| r.main));
+    for (stat, value) in mains {
+        let (i, v) = effect_points(m, stat, value);
+        out[i] += v;
+    }
+    out
+}
+
+/// Stats de fiche d'un build avec son équipement : `sheet_with_intangible` plus les mains des
+/// artefacts et de la relique.
+pub fn sheet_with_gear(m: &Monster, runes: &[&Rune], loadout: &Loadout) -> Stats {
+    let mut out = sheet_with_intangible(m, runes);
+    for (o, p) in out.iter_mut().zip(gear_points(m, loadout)) {
+        *o += p;
+    }
+    out
 }
 
 /// Bonus de fiche des sets activés (sortie de `active_sets`).

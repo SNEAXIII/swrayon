@@ -1,10 +1,12 @@
-use swrayon::assign::Assignment;
+use swrayon::assign::{self, Assignment};
 use swrayon::bestiary::{Bestiary, Entry};
 use swrayon::config::Team;
-use swrayon::derived::Derived;
+use swrayon::derived::{DamageSkill, DamageUse, Derived, Foe};
 use swrayon::export::{Account, Effect, Monster, Rune, Stat, Sub};
-use swrayon::report;
-use swrayon::search::{BuildCriteria, SearchOutcome};
+use swrayon::gear::{Artifact, DmgMods, Relic, RelicFamily, RelicStat};
+use swrayon::report::{self, Origin};
+use swrayon::search::{self, Build, BuildCriteria, DmgLinear, SearchOutcome};
+use swrayon::skills::Skills;
 use swrayon::stats;
 use swrayon::turns;
 
@@ -56,6 +58,7 @@ fn bestiary() -> Bestiary {
         element: "Fire".into(),
         lead: None,
         image_filename: String::new(),
+        archetype: String::new(),
     };
     Bestiary(vec![
         entry(1, "Alpha"),
@@ -68,12 +71,22 @@ fn found(unit_id: u64, name: &str, runes: Vec<u64>) -> Assignment {
     Assignment {
         unit_id,
         name: name.into(),
+        team: None,
         outcome: SearchOutcome::Found {
-            runes: [0; 6],
+            build: Build {
+                runes: [0; 6],
+                artifacts: [None; 2],
+                relic: None,
+            },
             score: 0.0,
         },
         criteria: BuildCriteria::default(),
         runes,
+        artifacts: Vec::new(),
+        relic: None,
+        proposals: Vec::new(),
+        kill: None,
+        stopped: false,
         trace: Default::default(),
     }
 }
@@ -91,6 +104,7 @@ fn removal_cost_with_donor_and_internal_swap() {
             rune(32, 2, 4, vec![], Some(3)),
             rune(40, 3, 6, vec![], None),
         ],
+        ..Default::default()
     };
     let assignments = [
         found(1, "Alpha", vec![21, 32, 40]),
@@ -157,6 +171,7 @@ fn impossible_line() {
     let account = Account {
         monsters: vec![monster(1, 1)],
         runes: vec![],
+        ..Default::default()
     };
     let mut a = found(1, "Alpha", vec![]);
     a.outcome = SearchOutcome::Impossible {
@@ -179,10 +194,12 @@ fn before_after_comparison() {
             rune(21, 1, 6, vec![], Some(2)),
             rune(40, 1, 6, vec![sub(Stat::Spd, 20.0)], None),
         ],
+        ..Default::default()
     };
     let team = Team {
         name: "e".into(),
         members: vec![1, 2],
+        preset: true,
         enemies: vec![115],
         boosts: vec![],
     };
@@ -257,6 +274,7 @@ fn derived_lines_before_and_after() {
             rune(11, 1, 6, vec![sub(Stat::Spd, 10.0)], Some(1)),
             rune(40, 1, 6, vec![sub(Stat::HpPct, 16.0)], None),
         ],
+        ..Default::default()
     };
     let mut alpha = found(1, "Alpha", vec![40]);
     alpha.criteria.derived.weights[Derived::Ehp as usize] = 1.0;
@@ -271,15 +289,15 @@ fn derived_lines_before_and_after() {
         &[found(1, "Alpha", vec![11])],
         &[alpha],
     );
-    // EHP = PV × (1140 + 3,5 × 500) / 1000 : 10 000 × 2,89 = 28 900, puis 11 600 × 2,89 = 33 524.
+    // EHP = PV × (1142 + 3,572 × 500) / 1000 = PV × 2,928 : 10 000 → 29 280, 11 600 → 33 964,8.
     let text = report::render(&r);
     assert!(
-        text.contains("   EHP 28900 → 33524 (+4624)\n"),
+        text.contains("   EHP 29280 → 33965 (+4685)\n"),
         "missing from:\n{text}"
     );
     let json = serde_json::to_value(&r).unwrap();
     assert_eq!(json["monsters"][0]["derived"][0]["name"], "EHP");
-    assert_eq!(json["monsters"][0]["before"]["derived"][0], 28900.0);
+    assert_eq!(json["monsters"][0]["before"]["derived"][0], 29280.0);
 }
 
 #[test]
@@ -288,6 +306,7 @@ fn capped_accuracy_line() {
         let account = Account {
             monsters: vec![monster(1, 1)],
             runes: vec![rune(40, 1, 6, vec![sub(Stat::Acc, acc)], None)],
+            ..Default::default()
         };
         let mut alpha = found(1, "Alpha", vec![40]);
         alpha.criteria.derived.boss_res = Some(69.0);
@@ -309,6 +328,7 @@ fn no_derived_criteria_leaves_the_report_unchanged() {
     let account = Account {
         monsters: vec![monster(1, 1)],
         runes: vec![rune(40, 1, 6, vec![], None)],
+        ..Default::default()
     };
     let r = report::build(&account, &bestiary(), &[], &[found(1, "Alpha", vec![40])]);
     let text = report::render(&r);
@@ -319,4 +339,213 @@ fn no_derived_criteria_leaves_the_report_unchanged() {
     let json = serde_json::to_value(&r).unwrap();
     assert!(json["monsters"][0].get("derived").is_none());
     assert!(json["monsters"][0].get("accuracy").is_none());
+}
+
+fn artifact(id: u64, rank: u8, owner: Option<u64>) -> Artifact {
+    Artifact {
+        id,
+        slot: 1,
+        element: 2,
+        archetype: 0,
+        intangible: false,
+        rank,
+        level: 15,
+        main: Some((Stat::Atk, 100.0)),
+        effects: vec![(402, 6.0)],
+        owner,
+    }
+}
+
+/// Alpha prend l'artefact 7 (rang 5) à Charlie, hors du groupe, et perd le sien (8, rang 2) ;
+/// il porte la relique 9, déjà gravée pour lui.
+#[test]
+fn artifact_taken_from_a_donor_and_relic() {
+    let account = Account {
+        monsters: vec![monster(1, 1), monster(3, 3)],
+        runes: vec![rune(40, 1, 6, vec![], None)],
+        artifacts: vec![artifact(7, 5, Some(3)), artifact(8, 2, Some(1))],
+        relics: vec![Relic {
+            id: 9,
+            family: RelicFamily::Valiant,
+            stat: RelicStat::Spd,
+            upgrade: 10,
+            main: Some((Stat::AtkPct, 20.0)),
+            threshold: 10.0,
+            bonus: 2.0,
+            engraved: vec![1],
+        }],
+        ..Default::default()
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    alpha.artifacts = vec![7];
+    alpha.relic = Some(9);
+    let worn = assign::loadout(&account, &alpha);
+    alpha.criteria = search::with_loadout(&account.monsters[0], &worn, &alpha.criteria);
+    let r = report::build(&account, &bestiary(), &[], &[alpha]);
+
+    let m = &r.monsters[0];
+    let [a] = &m.artifacts[..] else {
+        panic!("{:?}", m.artifacts);
+    };
+    assert_eq!(
+        a.origin,
+        Origin::TakenFrom {
+            unit_id: 3,
+            name: "Charlie".into()
+        }
+    );
+    assert_eq!(a.removal_cost, 30_000);
+    // Sans `DMG` dans ses critères, l'effet CD S3 ne compte pas.
+    assert!(a.effects.is_empty(), "{:?}", a.effects);
+    // 2 000 pour l'artefact 8 qu'il perd, 30 000 pour le 7.
+    assert_eq!(m.removal_cost, 32_000);
+    assert_eq!(r.removal_cost, 32_000);
+    assert_eq!(r.donors_text(), "Charlie (1 artifact)");
+    // Fiche : ATK 800 + 504 (rune ATK% 63) + 100 (artefact) + 160 (main de relique, 20 % de la
+    // base). Propriété, hors fiche : SPD 100, 10 tranches de 10 → ATK +20 %.
+    assert_eq!(m.stats[1].1, 1564.0);
+    let relic = m.relic.as_ref().expect("relic");
+    assert_eq!(
+        (relic.name.as_str(), relic.bonus.as_str(), relic.engraved),
+        ("Valiant (SPD)", "ATK +20%", true)
+    );
+
+    let text = report::render(&r);
+    for line in [
+        "   Artifact 1 (Fire) ATK 100 · taken from Charlie (removal 30 000)\n",
+        "   Relic Valiant (SPD) +10: ATK% 20 · bonus ATK +20% · engraved\n",
+        "Donors: Charlie (1 artifact)\n",
+        "Total removal cost: 32 000\n",
+    ] {
+        assert!(text.contains(line), "{line} missing from:\n{text}");
+    }
+    let json = serde_json::to_value(&r).unwrap();
+    let a = &json["monsters"][0]["artifacts"][0];
+    assert_eq!(a["origin"]["taken_from"]["name"], "Charlie");
+    assert_eq!(a["removal_cost"], 30_000);
+    assert_eq!(json["monsters"][0]["relic"]["engraved"], true);
+    assert_eq!(json["donors"][0]["artifacts"], 1);
+}
+
+/// Un effet d'artefact compte dès qu'il a un poids écrit, ou qu'il change `DMG` quand `DMG`
+/// compte : poids converti (`gear.dmg`) ou minimum. Ici CD S3 sur un `DMG` de S3 (Luna).
+#[test]
+fn useful_artifact_effects_follow_the_score() {
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let mut m = monster(1, 1);
+    m.skills = vec![(5515, 4)];
+    let skill = DamageSkill::new(skills.get(5515).unwrap(), &m).unwrap();
+    assert_eq!(skill.slot, 3);
+    let account = Account {
+        monsters: vec![m],
+        runes: vec![rune(40, 1, 6, vec![], None)],
+        artifacts: vec![artifact(7, 5, None)],
+        ..Default::default()
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    alpha.artifacts = vec![7];
+    alpha.criteria.derived.assume_crit = true;
+    alpha.criteria.derived.uses = vec![DamageUse {
+        skill,
+        casts: 1,
+        foes: vec![Foe::unknown()],
+    }];
+    let effects = |set: &dyn Fn(&mut BuildCriteria)| {
+        let mut a = alpha.clone();
+        set(&mut a.criteria);
+        let worn = assign::loadout(&account, &a);
+        a.criteria = search::with_loadout(&account.monsters[0], &worn, &a.criteria);
+        report::build(&account, &bestiary(), &[], &[a]).monsters[0].artifacts[0]
+            .effects
+            .clone()
+    };
+    // `DMG` a un skill mais ne compte pas.
+    assert!(effects(&|_| {}).is_empty());
+    assert_eq!(effects(&|c| c.gear.named = vec![(402, 0.5)]), ["CD S3 +6%"]);
+    assert_eq!(
+        effects(&|c| c.derived.min[Derived::Dmg as usize] = Some(1.0)),
+        ["CD S3 +6%"]
+    );
+    let linear = |c: &mut BuildCriteria| {
+        c.gear.dmg = Some(DmgLinear {
+            sheet: account.monsters[0].base,
+            speed: 100.0,
+            mods: DmgMods::default(),
+            without: [DmgMods::default(); 2],
+            relic: None,
+            scale: 1.0,
+        })
+    };
+    assert_eq!(effects(&linear), ["CD S3 +6%"]);
+}
+
+/// Alpha est dans l'équipe en preset « p » (index 1) et hors équipe (physique) : ses runes
+/// viennent de Charlie, hors du groupe. Le build physique a un donneur et un coût ; celui du
+/// preset n'a ni l'un ni l'autre, et ses pièces sont « preset ». Alpha paraît deux fois.
+#[test]
+fn preset_team_has_no_donor_and_no_cost() {
+    let account = Account {
+        monsters: vec![monster(1, 1), monster(3, 3)],
+        runes: vec![
+            rune(11, 1, 6, vec![], Some(1)),
+            rune(32, 2, 4, vec![], Some(3)),
+        ],
+        artifacts: vec![artifact(7, 5, Some(3))],
+        ..Default::default()
+    };
+    let team = |name: &str, preset| Team {
+        name: name.into(),
+        members: vec![1],
+        preset,
+        enemies: vec![],
+        boosts: vec![],
+    };
+    let teams = [team("x", false), team("p", true)];
+    let mut physical = found(1, "Alpha", vec![32]);
+    physical.artifacts = vec![7];
+    let mut preset = found(1, "Alpha", vec![32]);
+    preset.artifacts = vec![7];
+    preset.team = Some(1);
+
+    let only = report::build(&account, &bestiary(), &teams, &[physical.clone()]);
+    assert_eq!(only.monsters[0].removal_cost, 50_000 + 10_000 + 30_000);
+    assert_eq!(only.donors.len(), 1);
+
+    let r = report::build(&account, &bestiary(), &teams, &[physical, preset]);
+    let (phys, pre) = (&r.monsters[0], &r.monsters[1]);
+    assert_eq!(phys.team, None);
+    assert_eq!(pre.team.as_deref(), Some("p"));
+    assert_eq!(phys.removal_cost, 90_000);
+    assert_eq!(pre.removal_cost, 0);
+    assert_eq!(pre.runes[0].origin, Origin::Preset);
+    assert_eq!(pre.artifacts[0].origin, Origin::Preset);
+    assert_eq!(pre.artifacts[0].removal_cost, 0);
+    assert_eq!(pre.runes[0].origin.text(), "preset");
+    // Un seul donneur, celui de la couche physique ; le coût total ne compte pas le preset.
+    assert_eq!(r.donors.len(), 1);
+    assert_eq!(r.removal_cost, 90_000);
+    assert!(pre.title().starts_with("Alpha [p] —"), "{}", pre.title());
+    let text = report::render(&r);
+    assert!(text.contains("preset"), "{text}");
+}
+
+#[test]
+fn skills_below_max_are_noted_on_the_card_and_in_the_text() {
+    let mut luna = monster(1, 1);
+    luna.skills = vec![(5515, 3)];
+    let account = Account {
+        monsters: vec![luna],
+        ..Default::default()
+    };
+    let skills = Skills::load("tests/fixtures/mini_skills.json").unwrap();
+    let mut r = report::build(&account, &bestiary(), &[], &[found(1, "Alpha", vec![])]);
+    assert!(r.monsters[0].skills_not_max.is_empty());
+    report::note_skills_not_max(&mut r, &account, &skills);
+    assert_eq!(r.monsters[0].skills_not_max, ["S3 3/4"]);
+    assert!(report::render(&r).contains("simulated at max): S3 3/4"));
+    assert!(
+        serde_json::to_string(&r)
+            .unwrap()
+            .contains("skills_not_max")
+    );
 }

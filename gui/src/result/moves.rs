@@ -15,7 +15,7 @@ pub fn runes_to_move(ui: &mut egui::Ui, app: &App, r: &Report, runes: &Runes) {
         let moves: Vec<&RuneReport> = m
             .runes
             .iter()
-            .filter(|rr| rr.origin != Origin::Equipped)
+            .filter(|rr| !matches!(rr.origin, Origin::Equipped | Origin::Preset))
             .collect();
         if moves.is_empty() {
             continue;
@@ -33,7 +33,7 @@ pub fn runes_to_move(ui: &mut egui::Ui, app: &App, r: &Report, runes: &Runes) {
                 if n > 1 { "s" } else { "" }
             ));
         });
-        egui::Grid::new(("moves", m.unit_id))
+        egui::Grid::new(("moves", m.unit_id, &m.team))
             .striped(true)
             .spacing([14.0, 4.0])
             .show(ui, |ui| {

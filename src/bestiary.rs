@@ -37,6 +37,11 @@ pub struct Entry {
     /// Icône SWARFARM (`unit_icon_….png`) ; vide dans un cache d'avant les icônes.
     #[serde(default)]
     pub image_filename: String,
+    /// Archétype SWARFARM (`Attack`, `Defense`, `HP`, `Support`, `Material`…, lu sans tenir compte
+    /// de la casse) ; vide
+    /// dans un cache d'avant les archétypes.
+    #[serde(default)]
+    pub archetype: String,
 }
 
 // ponytail: recherche linéaire sur ~3 000 entrées, une HashMap si ça compte un jour.
@@ -96,6 +101,18 @@ impl Bestiary {
 
     pub fn lead(&self, master_id: u32) -> Option<&Lead> {
         self.get(master_id)?.lead.as_ref()
+    }
+
+    /// Archétype au code de `unit_style` d'un artefact : 1 attaque, 2 défense, 3 PV, 4 soutien.
+    /// `None` pour `material`, `none`, un monstre inconnu ou un cache sans archétype.
+    pub fn archetype(&self, master_id: u32) -> Option<u8> {
+        match self.get(master_id)?.archetype.to_ascii_lowercase().as_str() {
+            "attack" => Some(1),
+            "defense" => Some(2),
+            "hp" => Some(3),
+            "support" => Some(4),
+            _ => None,
+        }
     }
 
     /// `master_id` des monstres dont le nom correspond, sans tenir compte de la casse.
