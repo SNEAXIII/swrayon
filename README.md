@@ -78,6 +78,7 @@ l'étage, sinon le rapport dit « Floor not cleared ».
 - [Dette technique](docs/dette-technique.md)
 - [Artefacts et reliques](docs/artefacts-reliques.md)
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md) (faite)
+- [Intégration au jeu, façon SW Lens](docs/integration-jeu.md) (exploration)
 - [ADR](docs/adr/) : les décisions difficiles à défaire
 - [Piste : le simulateur fixe les minimums](docs/piste-simu-optimiseur.md) (faite : contrainte de kill)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet
