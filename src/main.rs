@@ -11,6 +11,7 @@ const USAGE: &str = "Usage: swrayon bestiary | swrayon run <criteria.toml> [--ex
                      | swrayon current <criteria.toml> [--export <file>] [--debug]                      | swrayon coherence [--export <file>] [--sell <percent>] [--fast <count>] \
                      | swrayon combat <criteria.toml> [--team <name>] [--build] [--export <file>] \
                      | swrayon builds <criteria.toml> <monster> [--top <n>] [--max <n>] [--export <file>] \
+                     | swrayon live [--listen <addr:port>] [--out <dir>] \
                      (--build reruns the optimizer and rewrites result.json; without it, the runes \
                      in place are used)";
 const BESTIARY: &str = "data/bestiary.json";
@@ -31,6 +32,7 @@ fn main() {
         Some("coherence") => coherence(&args[1..]),
         Some("combat") => combat(&args[1..]),
         Some("builds") => builds(&args[1..]),
+        Some("live") => live(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     if let Err(e) = result {
@@ -138,6 +140,29 @@ fn combat(args: &[String]) -> Result<(), String> {
         None => println!("Some waves are not computed (no sequence)"),
     }
     Ok(())
+}
+
+/// Reçoit le flux du plugin SWEX : `events.jsonl` et `profile.json` dans `--out`.
+fn live(args: &[String]) -> Result<(), String> {
+    let (mut listen, mut out) = ("0.0.0.0:7777".to_string(), "data/live".to_string());
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let value = it.next().ok_or(USAGE)?;
+        match flag.as_str() {
+            "--listen" => listen = value.clone(),
+            "--out" => out = value.clone(),
+            _ => return Err(USAGE.to_string()),
+        }
+    }
+    let out = std::path::Path::new(&out);
+    println!("Listening on {listen}, writing to {}/", out.display());
+    swrayon::live::serve(&listen, out, |r| {
+        if r.profile {
+            println!("{} -> profile.json", r.command);
+        } else {
+            println!("{}", r.command);
+        }
+    })
 }
 
 /// Juge chaque rune de l'export : archétype, cohérence, valeur, verdict, gemme et meules.

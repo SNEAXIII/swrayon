@@ -8,6 +8,7 @@ pub mod derived;
 pub mod dungeons;
 pub mod export;
 pub mod gear;
+pub mod live;
 pub mod report;
 pub mod search;
 pub mod skills;
