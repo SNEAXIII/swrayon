@@ -40,6 +40,19 @@ script.Luna = ["S3 if full_hp or enemy_hp<30 else 50%", "S2 if enemy_hp<30 else 
 Chaque « else X % » devient un aléa de l'arbre des scénarios. Le vocabulaire des conditions
 reste à fixer au moment de coder (PV du lanceur, PV d'un ennemi, debuff présent…).
 
+## Règles floues de Luck Sack
+
+Luck Sack résume les tables du jeu sans tout montrer. Trois cas lus le 2026-12-14 :
+
+| Monstre | Règle affichée | Ce qui manque | Choix |
+|---|---|---|---|
+| Pater (Druid Ténèbres), S3 Moonlight Grace | 75 %, « ou plus » quand des alliés ont des effets nuisibles, toujours avec une Bombe | de combien la chance monte par debuff | ★ 75 %, 100 % avec une Bombe. Le simulateur ne pose presque pas de debuffs sur tes alliés : la hausse ne jouerait de toute façon pas |
+| Fran (Fairy Queen Lumière), S3 Fairy's Blessing | 75 %, ou toujours si un allié est sous 30–60 % de PV, choqué ou sous Death Aura | ce qui fixe le seuil dans la fourchette | ★ un seul seuil écrit dans le TOML ; on prend la borne qui t'arrange le moins (60 % si ce skill est le « derp ») |
+| Fran, S2 Purify | « Chance-based », mais « seulement si » un allié est sous 30–60 %, choqué ou sous Death Aura | aucune chance chiffrée | ★ condition seule, sans chance : 100 % quand elle passe |
+
+Choc, Death Aura et Bombe ne sont pas joués par le simulateur (contrôles ignorés) : ces
+conditions ne passeraient jamais tant qu'il ne les pose pas.
+
 ## Ce qui la relancerait
 
 - La phase 1 des [aléas](aleas-combat.md) livrée.
