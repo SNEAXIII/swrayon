@@ -33,7 +33,7 @@ priority = 3
 phenotype = "nuker"
 cap_acc = true
 cap_crit = true
-sets = [["Fatal", "Will"], ["Rage", "Will"]]
+sets = [["Fight", "Fight", "Will"]]
 
 [monster.weights]
 DMG = 3.0
@@ -60,7 +60,7 @@ unit_id = 11069788945
 priority = 5
 rune_mode = "optimize"
 from_runes = ["DEF"]
-sets = [["Will"]]
+sets = [["Will", "Fight"]]
 slot2 = ["DEF%"]
 slot4 = ["DEF%"]
 slot6 = ["DEF%"]
@@ -86,8 +86,13 @@ turns = ["Julie S3 -> Medium Crystal 1", "Shaina S2 -> Medium Crystal 1"]
 
 [[team.wave]]
 wave = 2
-turns = ["Julie S2 -> Ancient Intercessor no_kill", "Shaina S1 -> Ancient Intercessor no_kill", "Icaru S2 -> Ancient Intercessor", "Sabrina S1 -> Ancient Intercessor", "Talia S1 -> Ancient Intercessor"]
+turns = ["Julie S2 -> Ancient Intercessor no_kill", "Shaina S1 -> Ancient Intercessor no_kill", "Icaru S2 -> Ancient Intercessor with Julie, Shaina, Sabrina", "Sabrina S1 -> Ancient Intercessor with Shaina", "Talia S1 -> Ancient Intercessor"]
 
 [[team.wave]]
 wave = 3
 turns = ["Julie S3 -> Medium Crystal 1", "Shaina S2 -> Medium Crystal 1"]
+
+[[team.wave]]
+wave = 4
+one_shot = false
+turns = ["Julie S1 -> Ancient Punisher", "Shaina S1 -> Ancient Punisher", "Icaru S2 -> Ancient Punisher with Julie, Shaina, Sabrina", "Sabrina S1 -> Ancient Punisher", "Talia S3 -> Ancient Punisher"]
