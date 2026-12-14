@@ -69,13 +69,34 @@ Indépendant de la langue si l'on classe des icônes et des chiffres plutôt que
 Ordre conseillé : A, puis B, puis C si l'envie d'un projet vision tient toujours. A rend B et C
 plus simples (inventaire à jour pour l'appariement).
 
+## Décision : rien d'automatique en jeu
+
+Prise le 2026-12-14 : **l'outil lit et affiche, le joueur fait chaque action.** Aucune vente,
+aucun clic, aucune touche, aucune macro, aucune requête envoyée au serveur par swrayon ou par
+son plugin. L'auto-vente que tente swlens-beyond est exclue.
+
+Pourquoi : les conditions Hive/Com2uS interdisent les logiciels tiers qui donnent un « automated
+access » au service, et les programmes « auto » et « macro » sont cités par leur nom. C'est la
+ligne que l'éditeur sanctionne le plus clairement.
+
+Ce que ça ne règle pas : le même texte interdit aussi, en bloc, tout logiciel tiers non autorisé,
+la rétro-ingénierie et le contournement des protections. Lu à la lettre, SWEX (qui déchiffre le
+trafic), un overlay et même un émulateur (le support Com2uS le dit pour les émulateurs) sont déjà
+hors des clous. SWEX que tu utilises pour l'export est dans le même cas que l'option A : celle-ci
+n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
+
+| Action | Statut |
+|---|---|
+| Lire l'export ou les évènements SWEX, juger, afficher | ★ retenu (zone grise, comme l'export actuel) |
+| Capture d'écran pour reconnaître une rune | retenu si l'option C se fait (zone grise) |
+| Vendre, monter, équiper, cliquer ou rejouer à la place du joueur | **exclu** |
+| Modifier ou envoyer des paquets, lire ou écrire la mémoire du jeu | **exclu** |
+
 ## Caveats
 
-- **Conditions d'utilisation** : aucune source officielle Com2uS trouvée sur SWEX ou les overlays.
-  SWEX, SWOP, SWARFARM et SWGT l'utilisent depuis des années ; SW Lens se dit « pas contre les
-  règles », mais c'est le vendeur qui le dit. Lire sans rien modifier (ni paquets, ni mémoire, ni
-  clics automatiques) reste le profil le moins exposé : pas d'auto-vente (ce que tente
-  swlens-beyond).
+- **Conditions d'utilisation** : SWEX, SWOP, SWARFARM et SWGT s'en servent depuis des années sans
+  vague de bannissements trouvée ; SW Lens se dit « pas contre les règles », mais c'est le vendeur
+  qui le dit. Aucun texte Com2uS ne vise SWEX par son nom.
 - **Où tu joues** décide de tout le reste : le mode Steam de SWEX n'existe que sous Windows ; sur
   Android, il faut le proxy du téléphone et un certificat utilisateur (Android 7+ ne l'accepte
   plus pour les applis sans root ni émulateur).
@@ -100,3 +121,7 @@ plus simples (inventaire à jour pour l'appariement).
   [tarifs](https://www.swlens.io/pricing) (403 en lecture automatique, vus en extraits)
 - [Rune Lens, wiki Fandom](https://summonerswar.fandom.com/wiki/Rune_Lens)
 - [swlens-beyond](https://github.com/djluis48/swlens-beyond)
+- [Conditions Hive/Com2uS](https://terms.withhive.com/terms/policy/view/M1062/T1) : logiciels
+  tiers, « automated access », rétro-ingénierie
+- Forum Com2uS : [programme non autorisé](https://forum.com2us.com/forum/main-forum/summoner-s-war/bugs-and-issues/1181077-game-restriction-unauthorized-program),
+  [« auto » et « macro »](https://forum.com2us.com/forum/main-forum/summoner-s-war/general-ab/827737-read-the-whole-thing)
