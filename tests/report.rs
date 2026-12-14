@@ -336,6 +336,34 @@ fn capped_accuracy_line() {
     );
 }
 
+/// Les stats totales en combat : fiche plus tours, guilde, lead (CR, CD) et passifs (ACC).
+#[test]
+fn combat_totals_add_towers_lead_and_passives() {
+    let account = Account {
+        monsters: vec![monster(1, 1)],
+        runes: vec![rune(40, 1, 6, vec![sub(Stat::Spd, 20.0)], None)],
+        ..Default::default()
+    };
+    let mut alpha = found(1, "Alpha", vec![40]);
+    let d = &mut alpha.criteria.derived;
+    d.combat_pct = [25.0, 30.0, 25.0];
+    d.cd_points = 25.0;
+    d.lead_cr = 10.0;
+    d.acc_passive = 25.0;
+    let r = report::build(&account, &bestiary(), &[], &[alpha]);
+    let m = &r.monsters[0];
+    // ATK de fiche 800 + 63 % = 1304, plus 30 % de la base.
+    assert_eq!(m.stats[1].1, 1304.0);
+    assert_eq!(
+        m.combat.map(|(_, v)| v),
+        [12500.0, 1544.0, 625.0, 120.0, 25.0, 75.0, 15.0, 25.0]
+    );
+    let text = report::render(&r);
+    let line =
+        "In combat: HP 12500 · ATK 1544 · DEF 625 · SPD 120 · CR 25 · CD 75 · RES 15 · ACC 25";
+    assert!(text.contains(line), "{line} missing from:\n{text}");
+}
+
 #[test]
 fn no_derived_criteria_leaves_the_report_unchanged() {
     let account = Account {

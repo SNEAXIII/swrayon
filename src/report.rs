@@ -68,6 +68,8 @@ pub struct MonsterReport {
     pub sets: Vec<String>,
     /// Stats de fiche, dans l'ordre de `Sheet::ALL`.
     pub stats: [(&'static str, f64); 8],
+    /// Stats totales en combat, sans buffs, dans le même ordre (`combat_totals`).
+    pub combat: [(&'static str, f64); 8],
     pub combat_speed: f64,
     pub ticks: u32,
     pub score: f64,
@@ -690,6 +692,7 @@ pub fn build(
             runes,
             sets,
             stats: Sheet::ALL.map(|f| (f.name(), sheet[f])),
+            combat: combat_totals(m, d, &sheet, speed),
             combat_speed: speed,
             ticks: stats::ticks(speed),
             score: search::build_score(m, &worn, &loadout, &a.criteria),
@@ -818,6 +821,34 @@ pub fn note_skills_not_max(report: &mut Report, account: &Account, skills: &Skil
     }
 }
 
+/// Les stats totales en combat, sans buffs, sur les bonus que l'optimiseur compte : PV, ATK et DEF
+/// avec tours, guilde, lead, sets d'équipe et relique (`DerivedCriteria::combat_stats`), la
+/// vitesse de combat (tours, lead, Swift), le CR et le CD du lead et des tours, l'ACC des passifs
+/// de l'équipe.
+// ponytail: les leads de RES et d'ACC ne sont pas lus (`config::apply_lead`), ni les sets
+// Accuracy et Tolerance (`stats::SETS`) : RES de fiche, ACC de fiche plus passifs.
+fn combat_totals(
+    m: &Monster,
+    d: &crate::derived::DerivedCriteria,
+    sheet: &Stats,
+    speed: f64,
+) -> [(&'static str, f64); 8] {
+    let c = d.combat_stats(m, sheet, speed);
+    Sheet::ALL.map(|f| {
+        let v = match f {
+            Sheet::Hp => c.hp,
+            Sheet::Atk => c.atk,
+            Sheet::Def => c.def,
+            Sheet::Spd => speed.floor(),
+            Sheet::Cr => sheet[f] + d.lead_cr,
+            Sheet::Cd => sheet[f] + d.cd_points,
+            Sheet::Acc => sheet[f] + d.acc_passive,
+            Sheet::Res => sheet[f],
+        };
+        (f.name(), v)
+    })
+}
+
 /// « 12906 → 14142 (+1236) », sur les valeurs arrondies.
 fn change(before: f64, after: f64) -> String {
     let (b, a) = (before.round(), after.round());
@@ -939,6 +970,16 @@ impl MonsterReport {
         stats.join(" · ")
     }
 
+    /// « In combat: HP 30000 · ATK 2500 · … ».
+    fn combat_text(&self) -> String {
+        let stats: Vec<String> = self
+            .combat
+            .iter()
+            .map(|(n, v)| format!("{n} {v:.0}"))
+            .collect();
+        format!("In combat: {}", stats.join(" · "))
+    }
+
     /// « Vitesse de combat 280 → 291 (26 → 25 ticks) ».
     fn speed_text(&self) -> String {
         match self.changed() {
@@ -1035,6 +1076,7 @@ pub fn render(report: &Report) -> String {
         let _ = writeln!(out, "   Sets: {}", m.sets_text());
         let _ = writeln!(out, "   {}", m.stats_text());
         let _ = writeln!(out, "   {}", m.speed_text());
+        let _ = writeln!(out, "   {}", m.combat_text());
         for line in [m.derived_text(), m.accuracy_text()].into_iter().flatten() {
             let _ = writeln!(out, "   {line}");
         }
