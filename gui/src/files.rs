@@ -27,6 +27,7 @@ impl App {
             elapsed: Duration::ZERO,
             error: None,
             warnings: Vec::new(),
+            notice: None,
             tab: Tab::Monsters,
             job: None,
             started: Instant::now(),
@@ -109,9 +110,7 @@ impl App {
                 }
             }
         };
-        for (i, m) in self.criteria.monsters.iter_mut().enumerate() {
-            m.priority = Some(i as i64 + 1);
-        }
+        self.renumber();
         match config::write(&path, &self.criteria) {
             Ok(()) => {
                 self.criteria_path = Some(path);
@@ -122,5 +121,52 @@ impl App {
                 false
             }
         }
+    }
+
+    /// Renumérote les priorités de 1 à N dans l'ordre de la liste.
+    fn renumber(&mut self) {
+        for (i, m) in self.criteria.monsters.iter_mut().enumerate() {
+            m.priority = Some(i as i64 + 1);
+        }
+    }
+
+    /// Une copie horodatée des critères en cours (modifications non enregistrées comprises) et,
+    /// après un calcul, de son `result.json`, dans `snapshots/` à côté du TOML (sinon
+    /// `data/snapshots/`). Le fichier ouvert n'est ni écrit ni remplacé.
+    pub(crate) fn quick_save(&mut self) {
+        let dir = self
+            .criteria_path
+            .as_deref()
+            .and_then(Path::parent)
+            .unwrap_or(Path::new("data"))
+            .join("snapshots");
+        let stem = self
+            .criteria_path
+            .as_deref()
+            .and_then(Path::file_stem)
+            .map_or("criteria".into(), |s| s.to_string_lossy().into_owned());
+        // ponytail: horodatage à la seconde ; deux quick saves dans la même seconde, le second
+        // écrase le premier.
+        let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S");
+        let toml = dir.join(format!("{stem}-{stamp}.toml"));
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            self.error = Some(format!("Cannot create {}: {e}", dir.display()));
+            return;
+        }
+        self.renumber();
+        if let Err(e) = config::write(&toml, &self.criteria) {
+            self.error = Some(e);
+            return;
+        }
+        let mut written = toml.display().to_string();
+        if self.report.is_some() && self.result_path.is_file() {
+            let result = dir.join(format!("{stem}-{stamp}-result.json"));
+            if let Err(e) = std::fs::copy(&self.result_path, &result) {
+                self.error = Some(format!("Cannot copy {}: {e}", self.result_path.display()));
+                return;
+            }
+            written = format!("{written} and {}", result.display());
+        }
+        self.notice = Some(format!("Quick saved to {written}"));
     }
 }

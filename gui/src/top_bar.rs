@@ -21,6 +21,9 @@ impl App {
         for w in &self.warnings {
             ui.colored_label(egui::Color32::ORANGE, w);
         }
+        if let Some(n) = &self.notice {
+            ui.weak(n);
+        }
     }
 
     fn files_row(&mut self, ui: &mut egui::Ui) {
@@ -58,6 +61,18 @@ impl App {
             if ui.button("Save as…").clicked() {
                 self.error = None;
                 self.save(true);
+            }
+            if ui
+                .button("Quick save")
+                .on_hover_text(
+                    "Save a timestamped copy of the criteria (and of the last result) in \
+                     snapshots/, next to the TOML; the open file is not touched",
+                )
+                .clicked()
+            {
+                self.error = None;
+                self.notice = None;
+                self.quick_save();
             }
         });
     }

@@ -64,6 +64,8 @@ pub struct App {
     pub error: Option<String>,
     /// Avertissements des critères au dernier calcul, en orange sous l'erreur.
     pub warnings: Vec<String>,
+    /// Le dernier message sans gravité (quick save écrit), sous les avertissements.
+    pub notice: Option<String>,
     tab: Tab,
     /// Le travail en cours (calcul ou bestiaire), un seul à la fois.
     job: Option<Receiver<jobs::Outcome>>,
