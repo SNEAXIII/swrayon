@@ -2,7 +2,9 @@
 
 [← README](../README.md)
 
-> Statut : **cadrée** le 2026-12-14, rien n'est codé. But : SW Lens en mieux et gratuit. On rune
+> Statut : **cadrée** le 2026-12-14. Transport codé le même jour : plugin
+> [`swex-plugin/swrayon-live.js`](../swex-plugin/swrayon-live.js) et `cargo live` (voir « Mise en
+> route »). But : SW Lens en mieux et gratuit. On rune
 > ses équipes et on trie ses runes en temps réel, sur un compte toujours à jour, sans OCR et sans
 > team builder payant.
 
@@ -139,6 +141,32 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 - Vérifier qu'ouvrir une rune dans l'inventaire n'envoie aucune requête (même journal).
 - Sur `dev`, autoriser le port du récepteur sur `tailscale0` seulement
   (`networking.firewall.interfaces.tailscale0.allowedTCPPorts`), pas sur le LAN.
+
+## Mise en route (phase 1)
+
+Sur `dev` (NixOS) :
+
+1. Ouvrir le port sur Tailscale seulement :
+   `networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 7777 ];` puis rebuild.
+2. `cargo live` : écoute `0.0.0.0:7777`, écrit dans `data/live/` (ignoré par git). Chaque
+   évènement reçu s'affiche par son nom.
+
+Sur `sneaxiii` (Windows, jeu) :
+
+1. Copier `swex-plugin/swrayon-live.js` dans le dossier `plugins` du dossier de fichiers de SWEX
+   (Settings → Files path), redémarrer SWEX.
+2. Dans Settings → Plugins → SwrayonLive, l'URL vaut `http://dev:7777/event` (nom MagicDNS).
+3. Lancer le proxy en mode Steam, se connecter au jeu.
+
+Ce qui arrive dans `data/live/` :
+
+- `events.jsonl` : une ligne `{ts, command, req, resp}` par échange, sans `session_key` (retiré
+  par le plugin et encore par le récepteur) ; ce sont les exemples réels pour écrire le parseur ;
+- `profile.json` : la réponse du dernier login, un export complet :
+  `cargo coherence --export data/live/profile.json` marche tel quel.
+
+Le plugin garde aussi `swrayon-live.jsonl` dans le dossier de fichiers de SWEX sur Windows : si
+`dev` était éteint, rien n'est perdu.
 
 ## Ce que SWEX ne voit pas
 

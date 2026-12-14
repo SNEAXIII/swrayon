@@ -35,9 +35,12 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
    et meules proposées ([fiche](docs/coherence-runes.md)).
 6. `cargo combat <toml> [--team <nom>] [--build]` déroule chaque vague d'un donjon tour par tour et dit si elle
    tombe ([fiche](docs/simulateur-combat.md)) ; l'onglet Combat de `cargo gui` en donne la frise.
+7. `cargo live [--listen 0.0.0.0:7777] [--out data/live]` reçoit le flux du plugin SWEX
+   [`swex-plugin/swrayon-live.js`](swex-plugin/swrayon-live.js) : chaque évènement du jeu, et un
+   export frais à chaque login dans `data/live/profile.json` ([fiche](docs/integration-jeu.md)).
 
 Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `cargo current <toml>`,
-`cargo gui`, `cargo bestiary`, `cargo coherence`, `cargo combat <toml>`, `cargo tr` (tests en release).
+`cargo gui`, `cargo bestiary`, `cargo coherence`, `cargo combat <toml>`, `cargo live`, `cargo tr` (tests en release).
 
 ## Options TOML des artefacts, des presets et des PV
 

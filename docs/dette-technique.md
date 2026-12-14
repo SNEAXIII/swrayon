@@ -105,7 +105,7 @@ y compris ce qui n'est pas encore codé.
 
 ## Intégration au jeu
 
-Pas encore codé ([fiche](integration-jeu.md)).
+Transport codé, le reste à venir ([fiche](integration-jeu.md)).
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
@@ -114,4 +114,7 @@ Pas encore codé ([fiche](integration-jeu.md)).
 | Onglet Live dans la GUI, pas d'overlay sur le jeu | il faut regarder à côté du jeu | quand le flux est stable ; fenêtre egui transparente, au-dessus, clic traversant |
 | Pas de vision : une rune ouverte dans l'inventaire n'est pas reconnue | le tri passe par la liste de la GUI, pas par le panneau du jeu | si la liste ne suffit pas : détecteur + appariement aux runes connues |
 | Dépendance à SWEX pour la capture et le déchiffrement | une mise à jour du chiffrement casse le flux jusqu'à la release SWEX suivante | jamais en propre (proxy maison écarté) |
-
+| Le plugin envoie toutes les commandes, sans filtre (`swex-plugin/swrayon-live.js`) | flux et journal plus gros que nécessaire | une fois le parseur écrit : ne garder que les commandes utiles |
+| Un seul `events.jsonl` côté `dev` et un seul `swrayon-live.jsonl` côté Windows, sans rotation | plusieurs Mo par login, fichiers sans fin | quand ils gênent : un fichier par jour |
+| Un évènement que le POST n'a pas livré n'est pas renvoyé | trou dans `events.jsonl` jusqu'au prochain login (profil complet) | si le parseur suit l'état entre deux logins |
+| `swrayon live` sans authentification (`src/live.rs`) | quiconque joint le port peut écrire dans `data/live/` | si le port sort de l'interface Tailscale |
