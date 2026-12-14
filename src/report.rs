@@ -894,14 +894,17 @@ impl MonsterReport {
 
     /// « Nom — score 10.0 → 12.5, efficacité 80 %, coût de retrait 125 000 ».
     pub fn title(&self) -> String {
+        let name = match &self.team {
+            Some(team) => format!("{} [{team}]", self.name),
+            None => self.name.clone(),
+        };
+        if self.problem.is_some() {
+            return format!("{name} — NO BUILD");
+        }
         let score = match (&self.before, self.changed()) {
             (_, Some(b)) => format!("score {:.1} → {:.1}", b.score, self.score),
             (Some(_), None) => format!("unchanged, score {:.1}", self.score),
             (None, None) => format!("score {:.1}", self.score),
-        };
-        let name = match &self.team {
-            Some(team) => format!("{} [{team}]", self.name),
-            None => self.name.clone(),
         };
         format!(
             "{name} — {score}, efficiency {:.0} %, removal cost {}",
@@ -966,6 +969,16 @@ pub fn turns_text(order: &TurnOrder) -> String {
 }
 
 impl Report {
+    /// Les monstres sans build (`problem`), de l'équipe `team` ou de toutes (`None`).
+    pub fn missing_builds<'a>(
+        &'a self,
+        team: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a MonsterReport> + 'a {
+        self.monsters.iter().filter(move |m| {
+            m.problem.is_some() && team.is_none_or(|t| m.team.as_deref() == Some(t))
+        })
+    }
+
     /// « aucun », ou « Nom (2 runes, 1 artifact), … ».
     pub fn donors_text(&self) -> String {
         if self.donors.is_empty() {

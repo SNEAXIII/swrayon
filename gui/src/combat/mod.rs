@@ -68,7 +68,14 @@ fn show(ui: &mut egui::Ui, app: &mut App, tab: &mut CombatTab) {
         return;
     }
     tab.team = tab.team.min(teams.len() - 1);
-    if app.report.is_none() {
+    // Un membre sans build : pas de combat avec le build optimisé (les runes en place restent
+    // simulables).
+    let blocked = app.report.as_ref().is_some_and(|r| {
+        r.missing_builds(Some(&teams[tab.team].name))
+            .next()
+            .is_some()
+    });
+    if app.report.is_none() || blocked {
         tab.use_build = false;
     }
     ui.horizontal(|ui| {
@@ -82,10 +89,25 @@ fn show(ui: &mut egui::Ui, app: &mut App, tab: &mut CombatTab) {
             });
         ui.add_enabled_ui(app.report.is_some(), |ui| {
             ui.selectable_value(&mut tab.use_build, false, "Current runes");
-            ui.selectable_value(&mut tab.use_build, true, "Optimized build")
-                .on_disabled_hover_text("Run a computation first");
+            ui.add_enabled_ui(!blocked, |ui| {
+                let reason = if blocked {
+                    "A member has no build: the optimized build cannot be simulated"
+                } else {
+                    "Run a computation first"
+                };
+                ui.selectable_value(&mut tab.use_build, true, "Optimized build")
+                    .on_disabled_hover_text(reason);
+            });
         });
     });
+    if let Some(r) = &app.report {
+        crate::result::no_build_banner(
+            ui,
+            r,
+            Some(&teams[tab.team].name),
+            "the optimized build cannot be simulated, only the current runes",
+        );
+    }
     let key = Key {
         criteria: app.criteria.clone(),
         team: tab.team,

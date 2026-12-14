@@ -52,6 +52,7 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
         .collect();
 
     egui::ScrollArea::both().show(ui, |ui| {
+        no_build_banner(ui, r, None, "their team's floor is not simulated");
         if let Some(stopped) = &r.stopped {
             ui.colored_label(ORANGE, format!("Warning: {stopped}"));
             ui.add_space(6.0);
@@ -64,6 +65,48 @@ pub fn ui(ui: &mut egui::Ui, app: &App) {
         moves::runes_to_move(ui, app, r, &runes);
         summary(ui, app, r);
     });
+}
+
+/// Le bandeau rouge des monstres sans build (de l'équipe `team`, ou de toutes), avec ce que ça
+/// bloque (`blocked`). Vrai s'il y en a.
+pub(crate) fn no_build_banner(
+    ui: &mut egui::Ui,
+    r: &Report,
+    team: Option<&str>,
+    blocked: &str,
+) -> bool {
+    let missing: Vec<&MonsterReport> = r.missing_builds(team).collect();
+    if missing.is_empty() {
+        return false;
+    }
+    egui::Frame::new()
+        .fill(RED.gamma_multiply(0.15))
+        .stroke(egui::Stroke::new(2.0, RED))
+        .corner_radius(4.0)
+        .inner_margin(8.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let n = missing.len();
+            ui.label(
+                RichText::new(format!(
+                    "✖ NO BUILD FOUND for {n} monster{}: {blocked}",
+                    if n > 1 { "s" } else { "" }
+                ))
+                .color(RED)
+                .strong()
+                .size(16.0),
+            );
+            for m in missing {
+                let team = m
+                    .team
+                    .as_deref()
+                    .map_or(String::new(), |t| format!(" [{t}]"));
+                let problem = m.problem.as_deref().unwrap_or_default();
+                ui.colored_label(RED, format!("• {}{team}: {problem}", m.name));
+            }
+        });
+    ui.add_space(6.0);
+    true
 }
 
 /// Une section repliable : icône, tableau des stats, hexagone des runes.

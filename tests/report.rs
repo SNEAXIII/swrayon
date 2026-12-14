@@ -177,7 +177,12 @@ fn impossible_line() {
     a.outcome = SearchOutcome::Impossible {
         blocking: vec![("SPD", 287.0, 279.0)],
     };
-    let text = report::render(&report::build(&account, &bestiary(), &[], &[a]));
+    let r = report::build(&account, &bestiary(), &[], &[a]);
+    // Sans build : le titre le dit au lieu d'un score, et le monstre est listé.
+    assert_eq!(r.monsters[0].title(), "Alpha — NO BUILD");
+    assert_eq!(r.missing_builds(None).count(), 1);
+    assert_eq!(r.missing_builds(Some("other team")).count(), 0);
+    let text = report::render(&r);
     assert!(
         text.contains("Impossible: SPD ≥ 287 requested, 279 max"),
         "{text}"
