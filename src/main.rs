@@ -144,7 +144,7 @@ fn combat(args: &[String]) -> Result<(), String> {
 
 /// Reçoit le flux du plugin SWEX : `events.jsonl` et `profile.json` dans `--out`.
 fn live(args: &[String]) -> Result<(), String> {
-    let (mut listen, mut out) = ("0.0.0.0:7777".to_string(), "data/live".to_string());
+    let (mut listen, mut out) = ("127.0.0.1:7777".to_string(), "data/live".to_string());
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let value = it.next().ok_or(USAGE)?;

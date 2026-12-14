@@ -35,7 +35,7 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
    et meules proposées ([fiche](docs/coherence-runes.md)).
 6. `cargo combat <toml> [--team <nom>] [--build]` déroule chaque vague d'un donjon tour par tour et dit si elle
    tombe ([fiche](docs/simulateur-combat.md)) ; l'onglet Combat de `cargo gui` en donne la frise.
-7. `cargo live [--listen 0.0.0.0:7777] [--out data/live]` reçoit le flux du plugin SWEX
+7. `cargo live [--listen 127.0.0.1:7777] [--out data/live]` reçoit le flux du plugin SWEX
    [`swex-plugin/swrayon-live.js`](swex-plugin/swrayon-live.js) : chaque évènement du jeu, et un
    export frais à chaque login dans `data/live/profile.json` ([fiche](docs/integration-jeu.md)).
 
@@ -83,6 +83,7 @@ l'étage, sinon le rapport dit « Floor not cleared ».
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md) (faite)
 - [Intégration au jeu, façon SW Lens](docs/integration-jeu.md) (cadrée)
 - [Piste : SWEX sur la machine de dev](docs/piste-swex-sur-dev.md) (écartée)
+- [Piste : GUI dans le navigateur](docs/piste-gui-web.md) (écartée)
 - [ADR](docs/adr/) : les décisions difficiles à défaire
 - [Piste : le simulateur fixe les minimums](docs/piste-simu-optimiseur.md) (faite : contrainte de kill)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet

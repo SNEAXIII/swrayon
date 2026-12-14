@@ -20,7 +20,7 @@ function strip(value) {
 module.exports = {
   defaultConfig: {
     enabled: true,
-    url: 'http://dev:7777/event',
+    url: 'http://127.0.0.1:7777/event',
     keepJournal: true,
   },
   defaultConfigDetails: {

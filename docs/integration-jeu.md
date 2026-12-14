@@ -97,6 +97,9 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 
 ## Caveats
 
+- **Windows seulement** : comme le mode Steam de SWEX. Un joueur Mac ou Linux n'est pas couvert.
+- **Exe non signé** : Windows SmartScreen avertit au premier lancement ; un certificat de
+  signature coûte de l'ordre de centaines d'euros par an (prix indicatif, non vérifié).
 - **Conditions d'utilisation** : SWEX, SWOP, SWARFARM et SWGT s'en servent depuis des années sans
   vague de bannissements trouvée ; SW Lens se dit « pas contre les règles », mais c'est le vendeur
   qui le dit. Aucun texte Com2uS ne vise SWEX par son nom.
@@ -110,16 +113,18 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 
 | Sujet | Choix | Pourquoi |
 |---|---|---|
-| Jeu | Steam sous **Windows** (PC de jeu), SWEX y tourne ; le dev reste sous NixOS ([SWEX sur `dev` : écarté](piste-swex-sur-dev.md)) | mode Steam de SWEX : `hosts` et certificat, Windows seulement |
+| Cible | ★ **tout chez le joueur**, sur son PC de jeu : SWEX + plugin, puis swrayon (récepteur, moteur, GUI) dans une seule appli Windows native. Aucune machine tierce | « en prod », personne ne dépend de la machine de dev ; les données du compte ne quittent pas le PC ; pas de serveur à payer ([GUI web : écartée](piste-gui-web.md)) |
+| Jeu | Steam sous **Windows**, SWEX y tourne ([SWEX sur `dev` : écarté](piste-swex-sur-dev.md)) | mode Steam de SWEX : `hosts` et certificat, Windows seulement |
 | Canal | ★ plugin SWEX (option A) | les drops, montées, ventes et équipements arrivent exacts ; zéro OCR |
-| Lien plugin → swrayon | ★ le plugin envoie chaque évènement en **POST HTTP** à `dev` par **Tailscale** (`sneaxiii` et `dev` sont déjà sur le tailnet, en lien direct), et le profil complet à chaque `HubUserLogin` ; il garde aussi un journal JSONL local sur Windows | quelques millisecondes, chiffré, aucun port ouvert sur le LAN ; le journal local rattrape ce qui est perdu si `dev` est éteint |
-| Côté `dev` | un petit récepteur (commande swrayon) écoute sur l'IP Tailscale et ajoute chaque évènement à `data/live/*.jsonl` ; la GUI relit ce fichier | un seul chemin de lecture, que swrayon tourne sous NixOS ou plus tard sous Windows à côté du jeu |
+| Lien plugin → swrayon | ★ le plugin envoie chaque évènement en **POST HTTP** à `http://127.0.0.1:7777/event` par défaut, et le profil complet à chaque `HubUserLogin` ; il garde aussi un journal JSONL local | même chemin pour tous ; l'URL se règle dans SWEX |
+| Pendant le dev | l'URL du plugin pointe vers `http://dev:7777/event` (Tailscale) et `cargo live --listen 0.0.0.0:7777` tourne sur `dev` | développer sous NixOS sur le flux réel, sans livrer d'exe à chaque essai |
+| Récepteur | `swrayon live` ajoute chaque évènement à `data/live/events.jsonl` ; plus tard intégré à la GUI | un seul chemin de lecture, sur `dev` comme chez un joueur |
 | Phase 1 | **flux seul** vers la machine de dev, rien affiché près du jeu | valider le plugin, le récepteur et le parseur avant de livrer un exe Windows |
 | Jeton | le plugin retire `session_key` avant d'écrire | règle du dépôt : le jeton ne sort jamais |
 | État du compte | swrayon tient l'export en mémoire et lui applique chaque évènement ; resynchronisation complète au login | l'optimiseur, `coherence` et le simulateur travaillent toujours sur le compte réel |
 | Affichage | ★ d'abord un onglet « Live » de la GUI egui, à côté du jeu ou sur un 2ᵉ écran ; overlay transparent plus tard (option B) | l'overlay demande le placement selon la résolution : gain faible au départ |
 | Vision | repoussée (option C) ; si elle se fait, c'est une **reconnaissance parmi les runes connues**, pas de l'OCR | le flux réseau couvre drops et montées ; la liste de tri de la GUI couvre l'inventaire |
-| Livraison Windows | ★ compilation croisée depuis NixOS (`x86_64-pc-windows-gnu`, mingw par nix) ; repli : `cargo build` sur le PC de jeu | les dépendances (rayon, eframe, rfd, ureq) sont portables |
+| Livraison Windows | ★ exe construit par **GitHub Actions** (runner `windows-latest`) à chaque tag, publié dans les Releases avec le plugin ; compilation croisée depuis NixOS (`x86_64-pc-windows-gnu`) pour tes propres essais | les joueurs téléchargent, rien à compiler ; dépendances portables (rayon, eframe, rfd, ureq, tiny_http) |
 
 ## Ce que l'onglet Live fait de plus que SW Lens
 
@@ -144,18 +149,23 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 
 ## Mise en route (phase 1)
 
+Pendant le dev, le flux va du PC de jeu à `dev`. Chez un joueur, tout reste en `127.0.0.1`
+(défaut du plugin et de `cargo live`) : seules les étapes Windows comptent.
+
 Sur `dev` (NixOS) :
 
 1. Ouvrir le port sur Tailscale seulement :
    `networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ 7777 ];` puis rebuild.
-2. `cargo live` : écoute `0.0.0.0:7777`, écrit dans `data/live/` (ignoré par git). Chaque
+2. `cargo live --listen 0.0.0.0:7777` : écoute toutes les interfaces (le pare-feu ne laisse
+   passer que Tailscale), écrit dans `data/live/` (ignoré par git). Chaque
    évènement reçu s'affiche par son nom.
 
 Sur `sneaxiii` (Windows, jeu) :
 
 1. Copier `swex-plugin/swrayon-live.js` dans le dossier `plugins` du dossier de fichiers de SWEX
    (Settings → Files path), redémarrer SWEX.
-2. Dans Settings → Plugins → SwrayonLive, l'URL vaut `http://dev:7777/event` (nom MagicDNS).
+2. Dans Settings → Plugins → SwrayonLive, remplacer l'URL par `http://dev:7777/event` (nom
+   MagicDNS) ; le défaut `http://127.0.0.1:7777/event` vise un swrayon sur le même PC.
 3. Lancer le proxy en mode Steam, se connecter au jeu.
 
 Ce qui arrive dans `data/live/` :

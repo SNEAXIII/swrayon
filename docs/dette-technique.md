@@ -118,3 +118,5 @@ Transport codé, le reste à venir ([fiche](integration-jeu.md)).
 | Un seul `events.jsonl` côté `dev` et un seul `swrayon-live.jsonl` côté Windows, sans rotation | plusieurs Mo par login, fichiers sans fin | quand ils gênent : un fichier par jour |
 | Un évènement que le POST n'a pas livré n'est pas renvoyé | trou dans `events.jsonl` jusqu'au prochain login (profil complet) | si le parseur suit l'état entre deux logins |
 | `swrayon live` sans authentification (`src/live.rs`) | quiconque joint le port peut écrire dans `data/live/` | si le port sort de l'interface Tailscale |
+| Appli de prod Windows seulement, comme le mode Steam de SWEX | un joueur Mac ou Linux n'est pas couvert | si SWEX couvre une autre plateforme |
+| Exe publié non signé | avertissement SmartScreen au premier lancement | si des joueurs s'en plaignent ou si l'outil se diffuse |
