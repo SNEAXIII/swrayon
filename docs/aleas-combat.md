@@ -2,7 +2,8 @@
 
 [← README](../README.md) · [Simulateur de combat](simulateur-combat.md)
 
-> Statut : **en exploration** depuis le 2026-12-14. Rien n'est codé.
+> Statut : **décidé** le 2026-12-14 (phase 1), rien n'est codé. La phase 2 (IA auto) est une
+> [piste](piste-ia-monstres.md).
 
 Objectif : au lieu d'un seul déroulé où tous les effets passent, lister les scénarios où l'étage
 rate, avec leur probabilité. Exemple : la DEF↓ de Shaina est résistée (15 %), Icaru la fait
@@ -21,13 +22,18 @@ Aujourd'hui, le simulateur pose tous les effets à 100 % (ligne « Chances » de
 | Attaques groupées | ★ **aléatoires** : chaque choix possible d'alliés (« 1 Chakram Dancer » avec Talia et Shaina dans l'équipe : l'une ou l'autre) est une branche, à probabilités égales |
 | Debuff posé | ★ chance de l'effet (SWARFARM `effects[].chance`) × (1 − résistance), résistance = max(RES de la cible − ACC du lanceur, 15 %) ([fiche](cap-accu-crit.md)). Shaina, DEF↓ à 100 %, ACC cappée : 85 % par essai |
 
-## Ouvert
+| Autres aléas | ★ aucun en phase 1 : crit sous 100 % (pas de crit), coups écrasés en désavantage (toujours) et variance (×0,972) restent au pire cas fixe. Brancher chaque coup doublerait l'arbre par coup ; avec `cap_crit`, le crit est souvent à 100 % |
+| Optimiseur | ★ rien en phase 1 : la contrainte de kill garde son déroulé unique, effets à 100 %. Exiger une réussite minimale est une [piste](piste-reussite-minimale.md) |
+| Affichage | ★ onglet Combat et `swrayon combat` : la probabilité de réussite par vague et pour l'étage, puis les scénarios ratés du plus probable au moins probable (« 2,25 % : DEF↓ de Shaina résistée ×2, Kuhn survit avec 4 210 PV »). Un clic rejoue un scénario dans la frise existante |
+| Taille de l'arbre | ★ deux branches au même état (PV, cooldowns, buffs, barres d'attaque) fusionnent, leurs probabilités s'additionnent ; une branche ratée s'arrête là (comme le run actuel à la première vague ratée). Au-delà de 100 000 états, on arrête et on affiche « X % non exploré ». Exact sous le plafond |
 
-- Quels autres aléas brancher : crit sous 100 %, coups écrasés en désavantage, variance.
-- Ce que l'optimiseur en fait : la contrainte de kill reste-t-elle au seul meilleur cas des
-  effets, ou exige-t-elle une probabilité de réussite ?
-- Ce qu'on affiche : probabilité de réussite par vague et par étage, liste des scénarios ratés.
-- La taille de l'arbre sur un étage entier (les états passent d'une vague à l'autre).
+## À vérifier avant de coder
+
+- « Up to 3 based on defense » (Team Up d'Icaru) : combien d'alliés selon quelle DEF, et tirés
+  comment. Hypothèse en attendant : toute combinaison possible, à probabilités égales.
+- Un effet « Guaranteed… » ou « can't be resisted » ne fait pas de jet de résistance.
+- Les ennemis immunisés (boss) : le debuff n'est pas posé, sans aléa.
+- Le passif de Shaina (DEF↓ à chaque attaque) : un jet par attaque, chance SWARFARM × résistance.
 
 ## Données
 
