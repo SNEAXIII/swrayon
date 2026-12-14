@@ -1,0 +1,12 @@
+min_upgrade = 12
+speed_bonus = 15.0
+mode = "priority"
+
+[[monster]]
+name = "Bernard"
+priority = 1
+sets = [["Swift"]]
+slot2 = ["SPD"]
+
+[monster.weights]
+SPD = 5.0

@@ -1,4 +1,4 @@
-min_upgrade = 9
+min_upgrade = 12
 speed_bonus = 15.0
 mode = "priority"
 time_limit = 5.0
@@ -7,8 +7,9 @@ time_limit = 5.0
 name = "Talia"
 priority = 1
 phenotype = "nuker"
+target_hp = "low"
 cap_crit = true
-sets = [["Fatal", "Will"], ["Rage", "Will"]]
+sets = [["Rage", "Will"]]
 
 [monster.weights]
 DMG = 3.0
@@ -82,6 +83,10 @@ speed_tune = ["Julie >= Shaina", "Shaina >= Icaru", "Icaru >= Sabrina", "Sabrina
 [[team.wave]]
 wave = 1
 turns = ["Julie S3 -> Medium Crystal 1", "Shaina S2 -> Medium Crystal 1"]
+
+[[team.wave]]
+wave = 2
+turns = ["Julie S2 -> Ancient Intercessor no_kill", "Shaina S1 -> Ancient Intercessor no_kill", "Icaru S2 -> Ancient Intercessor", "Sabrina S1 -> Ancient Intercessor", "Talia S1 -> Ancient Intercessor"]
 
 [[team.wave]]
 wave = 3
