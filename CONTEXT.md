@@ -170,6 +170,16 @@ son S1 sur la même cible, avec ses stats, ses artefacts et ses passifs. Le suff
 tour choisit lesquels.
 _Avoid_: coop, team up (le nom du skill d'Icaru)
 
+**Aléa**:
+Un événement tiré au hasard pendant un combat : un debuff résisté ou posé, les alliés d'une
+attaque groupée. Chaque issue ouvre une branche de l'arbre des scénarios.
+_Avoid_: RNG, random
+
+**Scénario**:
+Un chemin complet de l'arbre des aléas, de la première vague à la fin, avec sa probabilité et
+son verdict (étage nettoyé ou raté).
+_Avoid_: cas, run
+
 **no_kill**:
 Le suffixe d'un tour de séquence dont le skill ne doit pas tuer sa cible (par exemple pour garder
 le passif de Teshar) : s'il la tue, la vague échoue.

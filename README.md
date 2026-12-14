@@ -80,4 +80,5 @@ l'étage, sinon le rapport dit « Floor not cleared ».
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md) (faite)
 - [ADR](docs/adr/) : les décisions difficiles à défaire
 - [Piste : le simulateur fixe les minimums](docs/piste-simu-optimiseur.md) (faite : contrainte de kill)
+- [Aléas du combat](docs/aleas-combat.md) (en exploration) et [piste : l'IA auto des monstres](docs/piste-ia-monstres.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet

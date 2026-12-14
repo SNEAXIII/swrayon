@@ -21,7 +21,7 @@ phenotype = "nuker"
 target_hp = "low"
 cap_acc = true
 cap_crit = true
-sets = [["Fatal", "Will"], ["Rage", "Will"]]
+sets = [["Fight", "Fight", "Will"]]
 
 [monster.weights]
 DMG = 3.0
