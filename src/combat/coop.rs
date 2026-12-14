@@ -61,6 +61,24 @@ pub(super) fn ally_attack(skill: &Skill) -> Option<AllyAttack> {
     Some(AllyAttack { family, max })
 }
 
+impl AllyAttack {
+    /// Un allié de la famille `family` (0 si inconnue) peut-il venir ?
+    fn admits(self, family: u32) -> bool {
+        self.family.is_none_or(|f| f == family)
+    }
+}
+
+/// Pour l'éditeur : les membres qui peuvent attaquer avec `actor` quand il joue `skill`, et
+/// combien au plus ; `None` si le skill n'a pas d'attaque groupée. `families` : la famille
+/// (`master_id / 100`, 0 si inconnue) de chaque membre.
+pub fn partners(skill: &Skill, actor: usize, families: &[u32]) -> Option<(Vec<usize>, usize)> {
+    let rule = played_ally_attack(skill)?;
+    let fits = (0..families.len())
+        .filter(|&i| i != actor && rule.admits(families[i]))
+        .collect();
+    Some((fits, rule.max))
+}
+
 /// La famille d'un combattant (0 si inconnue).
 fn family(f: &Fighter) -> u32 {
     f.master_id / 100
@@ -84,9 +102,7 @@ impl Battle<'_> {
         warnings: &mut Vec<String>,
     ) -> Result<Vec<usize>, Failure> {
         let fits = |i: usize| {
-            i != actor
-                && i < self.allies.len()
-                && rule.family.is_none_or(|f| family(&self.allies[i].f) == f)
+            i != actor && i < self.allies.len() && rule.admits(family(&self.allies[i].f))
         };
         let Some(with) = with else {
             return Ok((0..self.allies.len())

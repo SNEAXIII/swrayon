@@ -15,7 +15,7 @@ pub use engine::{
     simulate, simulate_bound, suggest_sequence,
 };
 
-pub use coop::CoopLog;
+pub use coop::{CoopLog, partners};
 pub use effects::{ActiveEffect, AtbChange, EffectKind};
 pub use fighters::{Member, assemble, fighter, fighters, team_members};
 pub use passives::{PassiveLog, is_passive};

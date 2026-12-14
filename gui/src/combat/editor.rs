@@ -18,6 +18,9 @@ use crate::result::{ORANGE, RED};
 /// Les skills actifs d'un membre : `(slot, "S3 Boar Hunt")`.
 type MemberSkills = Vec<(u8, String)>;
 
+/// Les attaques groupées d'un membre : `(slot, alliés possibles, combien au plus)`.
+type MemberCoops = Vec<(u8, Vec<usize>, usize)>;
+
 /// Ce que l'éditeur sait de l'équipe sans avoir besoin du run : refait seulement quand les
 /// membres, le donjon, les monstres ou les caches changent (pas à chaque frame).
 pub struct Setup {
@@ -25,6 +28,8 @@ pub struct Setup {
     /// Les skills actifs de chaque membre ; les slots S1 à S4 sans nom si l'équipe ne se résout
     /// pas (le plan est refusé, mais l'éditeur doit rester utilisable).
     skills: Vec<MemberSkills>,
+    /// Les attaques groupées de chaque membre (`combat::partners`), pour le menu ` with`.
+    coops: Vec<MemberCoops>,
     /// Les ennemis de chaque vague du donjon de l'équipe.
     waves: Vec<Vec<Enemy>>,
     /// L'étage de l'équipe, pour vérifier les cibles des priorités comme `combat::plan`.
@@ -125,8 +130,10 @@ impl Setup {
             }
         }
         foes.extend(numbered);
+        let (skills, coops) = member_skills(app, entry);
         Setup {
-            skills: member_skills(app, entry),
+            skills,
+            coops,
             key,
             waves,
             floor,
@@ -139,17 +146,19 @@ impl Setup {
     }
 }
 
-/// Les skills actifs de chaque membre, depuis l'export et le cache ; à défaut, `S1` à `S4`.
-fn member_skills(app: &App, entry: &TeamEntry) -> Vec<MemberSkills> {
+/// Les skills actifs de chaque membre, depuis l'export et le cache ; à défaut, `S1` à `S4`
+/// (et aucune attaque groupée).
+fn member_skills(app: &App, entry: &TeamEntry) -> (Vec<MemberSkills>, Vec<MemberCoops>) {
     let generic = || {
         (1..=4)
             .map(|s| (s, format!("S{s}")))
             .collect::<MemberSkills>()
     };
     let mut out = vec![generic(); entry.members.len()];
+    let mut coops = vec![MemberCoops::new(); entry.members.len()];
     let (Some(account), Some(bestiary), Some(skills)) = (&app.account, &app.bestiary, &app.skills)
     else {
-        return out;
+        return (out, coops);
     };
     let Ok(resolved) = config::resolve(
         &app.criteria,
@@ -158,7 +167,7 @@ fn member_skills(app: &App, entry: &TeamEntry) -> Vec<MemberSkills> {
         Some(skills),
         app.dungeons.as_ref(),
     ) else {
-        return out;
+        return (out, coops);
     };
     let Some((ti, team)) = resolved
         .teams
@@ -166,13 +175,33 @@ fn member_skills(app: &App, entry: &TeamEntry) -> Vec<MemberSkills> {
         .enumerate()
         .find(|(_, t)| t.name == entry.name)
     else {
-        return out;
+        return (out, coops);
     };
+    let member = |id: &u64| {
+        resolved
+            .targets
+            .iter()
+            .find(|t| t.team == Some(ti) && t.monster.unit_id == *id)
+    };
+    let families: Vec<u32> = team
+        .members
+        .iter()
+        .map(|id| member(id).map_or(0, |t| t.monster.master_id / 100))
+        .collect();
     for (i, id) in team.members.iter().enumerate().take(out.len()) {
-        let found = |t: &&config::ResolvedMonster| t.team == Some(ti) && t.monster.unit_id == *id;
-        let Some(t) = resolved.targets.iter().find(found) else {
+        let Some(t) = member(id) else {
             continue;
         };
+        for skill in t
+            .monster
+            .skills
+            .iter()
+            .filter_map(|&(id, _)| skills.get(id))
+        {
+            if let Some((allies, max)) = combat::partners(skill, i, &families) {
+                coops[i].push((skill.slot as u8, allies, max));
+            }
+        }
         let mut list: MemberSkills = t
             .monster
             .skills
@@ -186,7 +215,7 @@ fn member_skills(app: &App, entry: &TeamEntry) -> Vec<MemberSkills> {
             out[i] = list;
         }
     }
-    out
+    (out, coops)
 }
 
 /// L'état de l'éditeur entre deux frames : une confirmation en attente et le dernier message.
@@ -779,6 +808,10 @@ fn turn_row(
         new.actor = k;
         changed = true;
     }
+    // Les alliés de ` with` dépendent du lanceur : retour au premier allié possible.
+    if new.actor != t.actor {
+        new.with = None;
+    }
     let skills = setup.skills.get(new.actor).cloned().unwrap_or_default();
     // Le skill choisi n'existe pas forcément chez le nouveau monstre : retour à Auto.
     if new
@@ -810,6 +843,7 @@ fn turn_row(
         };
         changed = true;
     }
+    changed |= with_menu(ui, &mut new, members, setup);
     // PV du lanceur : ceux de la simulation, pleins, ou à `low_hp` % (suffixe ` full`/` low`).
     let shown = match new.hp {
         None => "Simulated HP",
@@ -827,4 +861,60 @@ fn turn_row(
         .on_hover_text("The wave fails if this skill kills its target")
         .changed();
     changed.then_some(new)
+}
+
+/// Les alliés de l'attaque groupée (suffixe ` with`), si le skill du tour en a une (Auto : l'un
+/// des skills du lanceur). Aucune case cochée : le premier allié possible. Vrai si `t` a changé.
+fn with_menu(ui: &mut egui::Ui, t: &mut PlannedTurn, members: &[String], setup: &Setup) -> bool {
+    let coops = setup.coops.get(t.actor).map_or(&[][..], Vec::as_slice);
+    let played = |(slot, _, _): &&(u8, Vec<usize>, usize)| t.slot.is_none_or(|s| s == *slot);
+    // Les alliés possibles et le plus grand nombre, sur les skills que le tour peut jouer.
+    let mut allies: Vec<usize> = Vec::new();
+    let mut max = 0;
+    for (_, a, m) in coops.iter().filter(played) {
+        allies.extend(a);
+        max = max.max(*m);
+    }
+    allies.sort_unstable();
+    allies.dedup();
+    if allies.is_empty() && t.with.is_none() {
+        return false;
+    }
+    let name = |i: usize| members.get(i).map_or("?", String::as_str);
+    let chosen = t.with.clone().unwrap_or_default();
+    let shown = if chosen.is_empty() {
+        "with: first possible".to_string()
+    } else {
+        let names: Vec<&str> = chosen.iter().map(|&i| name(i)).collect();
+        format!("with: {}", names.join(", "))
+    };
+    let mut next = chosen.clone();
+    ui.menu_button(shown, |ui| {
+        ui.label(format!("Up to {max} allies attack together"));
+        for &i in allies
+            .iter()
+            .chain(chosen.iter().filter(|i| !allies.contains(i)))
+        {
+            let mut on = next.contains(&i);
+            let full = !on && next.len() >= max;
+            let resp = ui.add_enabled(!full, egui::Checkbox::new(&mut on, name(i)));
+            if resp.changed() {
+                if on {
+                    next.push(i);
+                } else {
+                    next.retain(|&k| k != i);
+                }
+            }
+        }
+    })
+    .response
+    .on_hover_text(
+        "The allies that attack together with this skill. Pick the weakest to simulate the \
+         worst case; none: the first possible ally in member order",
+    );
+    if next == chosen {
+        return false;
+    }
+    t.with = (!next.is_empty()).then_some(next);
+    true
 }

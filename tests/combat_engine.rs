@@ -2372,3 +2372,21 @@ fn a_partner_plays_its_passives() {
         t.applied
     );
 }
+
+#[test]
+fn the_editor_offers_the_partners_the_engine_accepts() {
+    let team = twins(false);
+    let families: Vec<u32> = team.iter().map(|f| f.master_id / 100).collect();
+    let partners = |actor: usize, slot: usize| {
+        swrayon::combat::partners(&team[actor].skills[slot].0, actor, &families)
+    };
+    // Sabrina S1 : un Chakram Dancer ; Icaru S2 : jusqu'à 3 alliés, n'importe lesquels.
+    assert_eq!(partners(SABRINA, 0), Some((vec![TALIA, SHAINA], 1)));
+    assert_eq!(
+        partners(ICARU, 1),
+        Some((vec![TALIA, SHAINA, SABRINA, JULIE], 3))
+    );
+    // Talia S3 : la seule Boomerang Warrior ; un skill sans attaque groupée : rien.
+    assert_eq!(partners(TALIA, 1), Some((vec![SABRINA], 1)));
+    assert_eq!(partners(ICARU, 0), None);
+}
