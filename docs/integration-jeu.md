@@ -110,7 +110,7 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 
 | Sujet | Choix | Pourquoi |
 |---|---|---|
-| Jeu | Steam sous **Windows** (PC de jeu) ; le dev reste sous NixOS | mode Steam de SWEX : `hosts` et certificat, Windows seulement |
+| Jeu | Steam sous **Windows** (PC de jeu), SWEX y tourne ; le dev reste sous NixOS ([SWEX sur `dev` : écarté](piste-swex-sur-dev.md)) | mode Steam de SWEX : `hosts` et certificat, Windows seulement |
 | Canal | ★ plugin SWEX (option A) | les drops, montées, ventes et équipements arrivent exacts ; zéro OCR |
 | Lien plugin → swrayon | ★ le plugin envoie chaque évènement en **POST HTTP** à `dev` par **Tailscale** (`sneaxiii` et `dev` sont déjà sur le tailnet, en lien direct), et le profil complet à chaque `HubUserLogin` ; il garde aussi un journal JSONL local sur Windows | quelques millisecondes, chiffré, aucun port ouvert sur le LAN ; le journal local rattrape ce qui est perdu si `dev` est éteint |
 | Côté `dev` | un petit récepteur (commande swrayon) écoute sur l'IP Tailscale et ajoute chaque évènement à `data/live/*.jsonl` ; la GUI relit ce fichier | un seul chemin de lecture, que swrayon tourne sous NixOS ou plus tard sous Windows à côté du jeu |
