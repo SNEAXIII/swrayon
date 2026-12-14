@@ -91,6 +91,7 @@ y compris ce qui n'est pas encore codé.
 | Skills ennemis au niveau 1 | dégâts, bonus et cooldown ennemis possiblement faux | si SWARFARM donne le niveau |
 | Avantage d'élément (CR, écrasé) calculé seulement pour les alliés | les coups ennemis sont toujours critiques et jamais écrasés (pire cas) | si le pire cas devient trop pessimiste |
 | Relique Restore ignorée ; Resolute (réduction) lue seulement par le simulateur, hors `EHP` | pas d'effet de soin ; `EHP` ne voit pas Resolute | Restore si les soins sont simulés |
+| Deux alliés à barre égale : joue celui que la séquence attend, avec un avertissement « place X left of Y » (`combat::engine`), vague par vague | deux vagues qui demandent des placements contraires passent toutes les deux, alors qu'en jeu le placement vaut pour tout l'étage ; le speed tune de l'optimiseur départage toujours par la position du TOML | si une séquence passe au simulateur et casse en jeu sur une égalité ; retenir le placement d'une vague à l'autre |
 
 ## Poids
 

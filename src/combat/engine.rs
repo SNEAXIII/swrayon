@@ -414,8 +414,8 @@ const SUGGEST_TURNS: usize = 12;
 /// Propose l'ordre de jeu de la vague `wave` (à partir de 1) : la vague est rejouée **sans
 /// séquence**. À chaque tour allié, le monstre joue le choix de sa liste de priorités (S1 sans
 /// liste) contre le premier ennemi vivant de l'objectif ; effets et boosts s'appliquent comme
-/// dans [`simulate`]. On s'arrête au premier tour ennemi d'une vague `one_shot`, à la mort de
-/// l'objectif, ou après 12 tours alliés.
+/// dans [`simulate`]. On s'arrête au premier tour ennemi d'une vague `one_shot` qui suit un tour
+/// allié, à la mort de l'objectif, ou après 12 tours alliés.
 ///
 /// Les vagues d'avant sont jouées avec leur séquence (PV et cooldowns reportés) ; si l'une
 /// échoue, l'état reste celui de l'échec. Renvoie les tours alliés dans l'ordre réel, skill non
@@ -620,6 +620,24 @@ impl Battle<'_> {
             last = ready
                 .reduce(|b, c| if c.1.bar > b.1.bar { c } else { b })
                 .map(|(i, _)| i);
+            // Barres égales entre alliés : le plus à gauche joue, mais le joueur place ses
+            // monstres. Celui que la séquence attend joue, avec un avertissement de placement.
+            // ponytail: un placement par vague ; deux vagues qui demandent des ordres contraires
+            // passent toutes les deux, alors qu'en jeu le placement est le même pour tout l'étage.
+            if let (Some(a), Some(want)) = (last, sequence.get(self.next).map(|t| t.actor))
+                && a < n
+                && want != a
+                && self
+                    .allies
+                    .get(want)
+                    .is_some_and(|u| u.alive() && u.bar == self.allies[a].bar)
+            {
+                let (first, then) = (&self.allies[want].f.name, &self.allies[a].f.name);
+                self.warnings.push(format!(
+                    "{first} and {then} have the same attack bar: place {first} left of {then}"
+                ));
+                last = Some(want);
+            }
             let Some(actor) = last else { continue };
             if actor < n {
                 let turn = if suggest {
@@ -654,7 +672,10 @@ impl Battle<'_> {
                 if let Err(f) = self.enemy_turn(foe) {
                     return fail(f);
                 }
-                if self.wave.one_shot && !self.objective_dead() {
+                // En suggestion, un ennemi qui joue avant tout allié ne coupe pas : la vague ne
+                // passera pas en un tour, mais l'ordre des alliés reste utile (le déroulé dira
+                // ensuite qui coupe).
+                if self.wave.one_shot && !self.objective_dead() && !(suggest && self.next == 0) {
                     let enemy = self.foes[foe].f.name.clone();
                     return fail(Failure::Cut {
                         tick: self.tick,
