@@ -102,3 +102,15 @@ y compris ce qui n'est pas encore codé.
 | `DMG` de l'optimiseur : PV des cibles fixés pour tous les coups (`target_hp`, pleins ou `low_hp` %), sans baisse d'un coup à l'autre | CD 222/223 et formules sur les PV actuels un peu faux sur les skills à plusieurs coups ; le simulateur suit les vrais PV | si un écart optimiseur/simulateur gêne le choix des artefacts |
 | Quick save à la seconde (`App::quick_save`, `gui/src/files.rs`) | deux clics dans la même seconde : la seconde copie écrase la première | si on enchaîne les quick saves |
 | Quick save sans liste ni rechargement dans l'interface | une copie se rouvre par « Open… » (le TOML) ; son `-result.json` reste illisible par l'appli (`Report` ne se relit pas) | si on veut comparer ou restaurer des builds depuis l'interface |
+
+## Intégration au jeu
+
+Pas encore codé ([fiche](integration-jeu.md)).
+
+| Raccourci | Limite | Quand y revenir |
+|---|---|---|
+| Lien plugin → swrayon par fichier JSONL relu en boucle, pas de POST local | latence de l'ordre de la période de relecture | si le verdict au drop paraît lent |
+| Onglet Live dans la GUI, pas d'overlay sur le jeu | il faut regarder à côté du jeu | quand le flux est stable ; fenêtre egui transparente, au-dessus, clic traversant |
+| Pas de vision : une rune ouverte dans l'inventaire n'est pas reconnue | le tri passe par la liste de la GUI, pas par le panneau du jeu | si la liste ne suffit pas : détecteur + appariement aux runes connues |
+| Dépendance à SWEX pour la capture et le déchiffrement | une mise à jour du chiffrement casse le flux jusqu'à la release SWEX suivante | jamais en propre (proxy maison écarté) |
+

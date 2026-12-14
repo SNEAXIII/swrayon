@@ -2,8 +2,9 @@
 
 [← README](../README.md)
 
-> Statut : **exploration** ouverte le 2026-12-14. Rien n'est codé. Question de départ : brancher
-> swrayon sur le jeu comme SW Lens, au lieu de recharger un export SWEX à la main ?
+> Statut : **cadrée** le 2026-12-14, rien n'est codé. But : SW Lens en mieux et gratuit. On rune
+> ses équipes et on trie ses runes en temps réel, sur un compte toujours à jour, sans OCR et sans
+> team builder payant.
 
 ## Ce que fait SW Lens
 
@@ -103,12 +104,37 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 - Le JSON des évènements de drop n'a pas été relevé sur un vrai compte : à capturer avec
   `full-logger` avant d'écrire le parseur.
 
-## Questions ouvertes
+## Choix retenus
 
-1. Sur quoi joues-tu : Steam sous Windows, Steam sous Linux (Proton), émulateur, téléphone ?
-2. Le but premier : ne plus faire l'export à la main, ou un verdict en jeu sur les runes ?
-3. La vision t'intéresse-t-elle pour elle-même (projet YOLO), ou seulement si le réseau ne suffit
-   pas ?
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Jeu | Steam sous **Windows** (PC de jeu) ; le dev reste sous NixOS | mode Steam de SWEX : `hosts` et certificat, Windows seulement |
+| Canal | ★ plugin SWEX (option A) | les drops, montées, ventes et équipements arrivent exacts ; zéro OCR |
+| Lien plugin → swrayon | ★ le plugin ajoute une ligne JSON par évènement dans un fichier (JSONL), plus le profil complet à chaque `HubUserLogin` ; swrayon relit le fichier | rien ne se perd si swrayon est fermé ; pas de serveur à écrire. Un POST local serait plus vif, à garder si la latence gêne |
+| Jeton | le plugin retire `session_key` avant d'écrire | règle du dépôt : le jeton ne sort jamais |
+| État du compte | swrayon tient l'export en mémoire et lui applique chaque évènement ; resynchronisation complète au login | l'optimiseur, `coherence` et le simulateur travaillent toujours sur le compte réel |
+| Affichage | ★ d'abord un onglet « Live » de la GUI egui, à côté du jeu ou sur un 2ᵉ écran ; overlay transparent plus tard (option B) | l'overlay demande le placement selon la résolution : gain faible au départ |
+| Vision | repoussée (option C) ; si elle se fait, c'est une **reconnaissance parmi les runes connues**, pas de l'OCR | le flux réseau couvre drops et montées ; la liste de tri de la GUI couvre l'inventaire |
+| Livraison Windows | ★ compilation croisée depuis NixOS (`x86_64-pc-windows-gnu`, mingw par nix) ; repli : `cargo build` sur le PC de jeu | les dépendances (rayon, eframe, rfd, ureq) sont portables |
+
+## Ce que l'onglet Live fait de plus que SW Lens
+
+1. **Verdict de chaque rune qui tombe ou qu'on monte**, en moins d'une seconde : celui de
+   `coherence`, plus **« améliore le build de X de n rolls »** pour les monstres des critères.
+   SW Lens note une rune dans l'absolu ; swrayon la note pour tes équipes.
+2. **Runer une équipe en direct** : après l'optimisation, la liste des déplacements se coche toute
+   seule à chaque `EquipRune` / `UnequipRune`, et l'on voit ce qui reste à faire.
+3. **Tri** : la liste vendre / gemmer / meuler de `coherence` se met à jour à chaque vente, gemme
+   ou meule, sans nouvel export.
+4. **Team builder gratuit** : c'est déjà l'optimiseur et le simulateur de swrayon, désormais sur
+   des données fraîches.
+
+## Avant de coder
+
+- Capturer de vrais évènements : sur le PC de jeu, activer le plugin `full-logger` de SWEX, faire
+  un run de donjon, monter une rune, en vendre une, en équiper une, gemmer et meuler, puis copier
+  le journal dans `data/` (ignoré par git). Le parseur s'écrit sur ces échantillons.
+- Vérifier qu'ouvrir une rune dans l'inventaire n'envoie aucune requête (même journal).
 
 ## Sources
 
