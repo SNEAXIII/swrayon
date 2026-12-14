@@ -21,7 +21,6 @@ Aujourd'hui, le simulateur pose tous les effets à 100 % (ligne « Chances » de
 | Skills joués | ★ ceux de la séquence, ou de la liste de priorités, comme aujourd'hui. Pas d'IA en phase 1 |
 | Attaques groupées | ★ **aléatoires** : chaque choix possible d'alliés (« 1 Chakram Dancer » avec Talia et Shaina dans l'équipe : l'une ou l'autre) est une branche, à probabilités égales |
 | Debuff posé | ★ chance de l'effet (SWARFARM `effects[].chance`) × (1 − résistance), résistance = max(RES de la cible − ACC du lanceur, 15 %) ([fiche](cap-accu-crit.md)). Shaina, DEF↓ à 100 %, ACC cappée : 85 % par essai |
-
 | Autres aléas | ★ aucun en phase 1 : crit sous 100 % (pas de crit), coups écrasés en désavantage (toujours) et variance (×0,972) restent au pire cas fixe. Brancher chaque coup doublerait l'arbre par coup ; avec `cap_crit`, le crit est souvent à 100 % |
 | Optimiseur | ★ rien en phase 1 : la contrainte de kill garde son déroulé unique, effets à 100 %. Exiger une réussite minimale est une [piste](piste-reussite-minimale.md) |
 | Affichage | ★ onglet Combat et `swrayon combat` : la probabilité de réussite par vague et pour l'étage, puis les scénarios ratés du plus probable au moins probable (« 2,25 % : DEF↓ de Shaina résistée ×2, Kuhn survit avec 4 210 PV »). Un clic rejoue un scénario dans la frise existante |
