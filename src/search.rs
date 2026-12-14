@@ -236,6 +236,17 @@ impl Progress {
         self.best.store(0, Relaxed);
     }
 
+    /// Étape sans score de `total` morceaux (les pages d'un téléchargement), comptés par `step`.
+    pub fn begin_count(&self, label: impl Into<String>, total: u64) {
+        self.begin(label);
+        self.total.store(total, Relaxed);
+        self.best.store(NO_SCORE, Relaxed);
+    }
+
+    pub fn step(&self) {
+        self.done.fetch_add(1, Relaxed);
+    }
+
     /// Part faite de l'étape en cours, entre 0 et 1 ; `None` tant qu'elle n'est pas connue.
     pub fn fraction(&self) -> Option<f32> {
         let total = self.total.load(Relaxed);
@@ -251,15 +262,16 @@ impl Progress {
         let (done, total) = (self.done.load(Relaxed), self.total.load(Relaxed));
         let pct = (done * 100).checked_div(total).unwrap_or(0);
         let best = match self.best.load(Relaxed) {
-            0 => "no build".to_string(),
-            k => format!("best {:.1}", unkey(k)),
+            NO_SCORE => String::new(),
+            0 => " · no build".to_string(),
+            k => format!(" · best {:.1}", unkey(k)),
         };
-        Some(format!(
-            "{label} · {pct} % · {} s · {best}",
-            elapsed.as_secs()
-        ))
+        Some(format!("{label} · {pct} % · {} s{best}", elapsed.as_secs()))
     }
 }
+
+/// `best` d'une étape sans score (`begin_count`) : la ligne n'en parle pas.
+const NO_SCORE: u64 = u64::MAX;
 
 /// L'arrêt du calcul en cours : un drapeau (`request_stop`) et une échéance (`begin_run`), lus
 /// dans les boucles chaudes de la recherche (tous les 1024 nœuds par thread, à chaque branche)

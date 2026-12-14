@@ -40,7 +40,7 @@ fn main() {
 }
 
 fn bestiary_command() -> Result<(), String> {
-    let (bestiary, skills) = swrayon::download_caches("data")?;
+    let (bestiary, skills) = with_progress(Instant::now(), || swrayon::download_caches("data"))?;
     println!(
         "{} monsters and {} skills written to data/",
         bestiary.0.len(),

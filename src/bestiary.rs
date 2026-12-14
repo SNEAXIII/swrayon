@@ -8,6 +8,8 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::search::PROGRESS;
+
 pub const URL: &str = "https://swarfarm.com/api/v2/monsters/";
 
 /// Nom et élément de chaque monstre par clé SWARFARM, pour les ennemis des donjons.
@@ -163,12 +165,21 @@ pub(crate) fn fetch_all<T: DeserializeOwned + Send>(url: &str) -> Result<Vec<T>,
         .num_threads(PARALLEL)
         .build()
         .map_err(|e| e.to_string())?;
-    let rest: Vec<Vec<T>> = pool.install(|| {
+    let what = url.trim_end_matches('/').rsplit('/').next().unwrap_or(url);
+    PROGRESS.begin_count(format!("SWARFARM {what}"), pages as u64);
+    PROGRESS.step();
+    let rest: Result<Vec<Vec<T>>, String> = pool.install(|| {
         (2..=pages)
             .into_par_iter()
-            .map(|n| page(&format!("{url}?page={n}")).map(|p| p.results))
-            .collect::<Result<_, _>>()
-    })?;
+            .map(|n| {
+                let p = page(&format!("{url}?page={n}")).map(|p| p.results);
+                PROGRESS.step();
+                p
+            })
+            .collect()
+    });
+    PROGRESS.begin("");
+    let rest = rest?;
     let mut items = first.results;
     items.extend(rest.into_iter().flatten());
     Ok(items)

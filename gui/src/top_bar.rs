@@ -177,7 +177,7 @@ impl App {
     }
 
     /// La barre de l'étape en cours (« Teshar 2/5 · 43 % · 12 s · best 85.3 ») ; animée tant que
-    /// sa taille n'est pas connue (passes préalables, téléchargement du bestiaire).
+    /// sa taille n'est pas connue (passes préalables, première page d'un téléchargement).
     fn progress_bar(&self, ui: &mut egui::Ui) {
         let line = PROGRESS.line(self.started.elapsed());
         let fraction = PROGRESS.fraction();
