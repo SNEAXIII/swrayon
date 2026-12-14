@@ -78,17 +78,22 @@ pub fn picker_menu(
     bestiary: Option<&Bestiary>,
     filter: &mut String,
 ) -> Option<(String, Option<u64>)> {
-    ui.menu_button(label, |ui| {
-        let (Some(account), Some(bestiary)) = (account, bestiary) else {
-            ui.label("Load an export and the bestiary first.");
-            return None;
-        };
-        let picked = monster_picker(ui, account, bestiary, filter);
-        if picked.is_some() {
-            ui.close();
-        }
-        picked
-    })
-    .inner
-    .flatten()
+    // Par défaut un menu se ferme à tout clic, même dans le champ de filtre : seulement dehors.
+    let config = egui::containers::menu::MenuConfig::new()
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    egui::containers::menu::MenuButton::new(label)
+        .config(config)
+        .ui(ui, |ui| {
+            let (Some(account), Some(bestiary)) = (account, bestiary) else {
+                ui.label("Load an export and the bestiary first.");
+                return None;
+            };
+            let picked = monster_picker(ui, account, bestiary, filter);
+            if picked.is_some() {
+                ui.close();
+            }
+            picked
+        })
+        .1
+        .and_then(|r| r.inner)
 }
