@@ -8,7 +8,7 @@
 ## L'idée
 
 En auto, le jeu choisit le skill de chaque monstre selon des règles par skill. Luck Sack les
-affiche, par exemple pour Dark Force (S3) :
+affiche, par exemple pour Luna (Ténèbres) :
 
 | Rang | Skill | Règle | Type |
 |---|---|---|---|
@@ -34,7 +34,7 @@ priorités existante, avec une chance et des conditions qui forcent le skill.
 
 ```toml
 # Rang 1 : toujours à PV pleins ou si un ennemi est sous 30 %, sinon 50 %. Repli : S1.
-script."Luck Sack" = ["S3 if full_hp or enemy_hp<30 else 50%", "S2 if enemy_hp<30 else 75%", "S1"]
+script.Luna = ["S3 if full_hp or enemy_hp<30 else 50%", "S2 if enemy_hp<30 else 75%", "S1"]
 ```
 
 Chaque « else X % » devient un aléa de l'arbre des scénarios. Le vocabulaire des conditions
