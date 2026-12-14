@@ -120,6 +120,9 @@ pub struct Team {
     /// Les runes et artefacts de l'équipe sont les siens (ADR 0002) : sans exclusivité avec les
     /// autres équipes, ni donneurs, ni coût de retrait.
     pub preset: bool,
+    /// SPD du plus rapide ennemi des vagues `before_enemies` : l'équipe doit jouer avant lui,
+    /// sinon c'est un cut ; 0 : aucune.
+    pub opens: u32,
     /// Vitesses de combat des ennemis, dans l'ordre du TOML.
     pub enemies: Vec<u32>,
     pub boosts: Vec<Boost>,
@@ -459,6 +462,9 @@ pub struct WaveEntry {
     /// La vague doit tomber en un tour (vrai par défaut).
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub one_shot: bool,
+    /// L'équipe joue avant tous les ennemis de la vague : sinon, cut pour l'optimiseur.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub before_enemies: bool,
     /// Tours : `Prilea S3 -> Kuhn`, ou `Teshar -> Kuhn` (liste de priorités du membre).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub turns: Vec<String>,
@@ -888,6 +894,7 @@ fn resolve_teams(
             name: r.name.clone(),
             members: members.iter().map(|&i| unit(i)).collect(),
             preset: r.preset,
+            opens: opens(r, dungeons),
             enemies: team_enemies(r, summary.as_ref()),
             boosts,
         });
@@ -951,6 +958,22 @@ fn resolve_teams(
         copies,
         summaries,
     })
+}
+
+/// SPD du plus rapide ennemi des vagues `before_enemies` de l'équipe, 0 sans elles ou sans donjon
+/// connu (`dungeon_summary` le signale).
+fn opens(r: &TeamEntry, dungeons: Option<&Dungeons>) -> u32 {
+    let Some(floor) = dungeons.zip(r.dungeon.as_deref()).and_then(|(d, n)| d.floor(n)) else {
+        return 0;
+    };
+    r.wave
+        .iter()
+        .filter(|w| w.before_enemies)
+        .filter_map(|w| floor.waves.get(w.wave.checked_sub(1)?))
+        .flatten()
+        .map(|e| e.spd)
+        .max()
+        .unwrap_or(0)
 }
 
 /// Le donjon de l'équipe, résumé ; `None` sans donjon.

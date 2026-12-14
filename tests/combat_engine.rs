@@ -107,6 +107,7 @@ fn allied_order_is_the_one_of_turns_simulate() {
         name: "giants".into(),
         members: vec![1, 2, 3, 4, 5],
         preset: true,
+        opens: 0,
         enemies: vec![169, 90],
         boosts: vec![],
     };
@@ -165,6 +166,31 @@ fn another_actor_than_expected_is_an_order_mismatch() {
     );
     assert_eq!(failure.unwrap().to_string(), "expected Luna, Teshar plays");
     assert!(run.waves[0].turns.is_empty());
+}
+
+#[test]
+fn equal_bars_let_the_expected_ally_play_with_a_placement_warning() {
+    // Même vitesse : Sabrina, à gauche, jouerait d'abord ; la séquence attend Icaru.
+    let mut allies = [fighter("Sabrina", 0, 150), fighter("Icaru", 1, 150)];
+    for a in &mut allies {
+        a.skills = vec![(skill(1, None), 1)];
+    }
+    let floor = floor(vec![vec![enemy("Wall", 1_000_000, 10)]]);
+    let seq = vec![turn(1, None, 0), turn(0, None, 0)];
+    let plan = plan(vec![wave(1, false, Some(seq))], 2);
+    let run = simulate(&plan, &allies, &floor, &no_skills());
+    let actors: Vec<&str> = run.waves[0]
+        .turns
+        .iter()
+        .map(|t| t.actor_name.as_str())
+        .collect();
+    assert_eq!(actors[..2], ["Icaru", "Sabrina"]);
+    assert!(
+        run.waves[0]
+            .warnings
+            .iter()
+            .any(|w| w == "Icaru and Sabrina have the same attack bar: place Icaru left of Sabrina")
+    );
 }
 
 #[test]
@@ -828,6 +854,7 @@ fn turn_order_with_a_boost_matches_turns_simulate() {
         name: "gb12".into(),
         members: vec![1, 2, 3],
         preset: true,
+        opens: 0,
         enemies: vec![169, 164, 169],
         boosts: vec![Boost {
             booster: 3,
@@ -1618,6 +1645,18 @@ fn suggest_sequence_stops_after_twelve_allied_turns() {
     let w = wave(1, false, None);
     let planned = suggest_sequence(&plan(vec![w], 1), &team, &floor, &no_skills(), 1);
     assert_eq!(planned.len(), 12);
+}
+
+#[test]
+fn suggest_sequence_survives_an_enemy_playing_first_in_a_one_shot_wave() {
+    // Le boss plus rapide joue avant tout le monde : la vague ne passera pas en un tour, mais la
+    // suggestion donne quand même l'ordre des alliés jusqu'au tour ennemi suivant.
+    let floor = floor(vec![vec![enemy("Boss", 1_000_000_000, 200)]]);
+    let mut team = vec![fighter("A", 0, 100)];
+    team[0].skills = vec![(skill(1, None), 1)];
+    let w = wave(1, true, None);
+    let planned = suggest_sequence(&plan(vec![w], 1), &team, &floor, &no_skills(), 1);
+    assert!(!planned.is_empty());
 }
 
 /// Le coup d'un skill à un coup (`striking(.., 3.0, ..)`, CR 100 contre le même élément) avec le

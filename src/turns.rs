@@ -44,7 +44,8 @@ pub fn simulate(team: &Team, speeds: &[(String, u32)]) -> TurnOrder {
 /// Aucun cut, boost décalé compris : `simulate` sans noms ni trace, arrêtée au premier cut.
 /// Sans ennemi ni boost, toujours vrai.
 pub fn cut_free(team: &Team, speeds: &[u32]) -> bool {
-    team.enemies.is_empty() && team.boosts.is_empty() || play(team, speeds, None).cut.is_none()
+    team.enemies.is_empty() && team.boosts.is_empty() && team.opens == 0
+        || play(team, speeds, None).cut.is_none()
 }
 
 /// Le simulateur. Sans `names`, ni tours ni trace, et il s'arrête au premier cut (vide).
@@ -72,6 +73,19 @@ fn play(team: &Team, speeds: &[u32], names: Option<&[String]>) -> TurnOrder {
     let mut turns = Vec::new();
     let mut cut = None;
     let mut trace = Vec::new();
+    // Une vague `before_enemies` : rien ne bouge les barres avant le premier tour, donc le plus
+    // rapide joue d'abord, l'allié à égalité. Le plus rapide des alliés doit tenir l'ennemi.
+    let fastest = (0..allies).rev().max_by_key(|&i| speeds[i]);
+    if let Some(f) = fastest.filter(|&f| speeds[f] < team.opens) {
+        cut = Some(format!(
+            "an enemy at {} SPD plays before {}",
+            team.opens,
+            name(f)
+        ));
+        if names.is_none() {
+            return TurnOrder { turns, cut, trace };
+        }
+    }
     for tick in 1..=MAX_TICKS {
         for (i, speed) in units.iter().enumerate() {
             if last == Some(i) {

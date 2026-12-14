@@ -205,6 +205,7 @@ fn edited_entries_survive_write_and_read() {
         config::WaveEntry {
             wave: 1,
             one_shot: false,
+            before_enemies: true,
             turns: vec!["Teshar -> Golem 1".into()],
         },
     );

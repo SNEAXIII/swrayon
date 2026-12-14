@@ -29,6 +29,12 @@ Comment le jeu décide qui joue, et ce que swrayon en simule. Relevé le 2026-11
 ait joué une fois. Pour l'éviter : le booster doit dépasser tous les ennemis, et l'ordre entre tes
 monstres se règle avec des speed tunes.
 
+Un ennemi qui joue **avant tous** tes monstres n'est pas un cut. Pour qu'il en soit un sur une
+vague, `before_enemies = true` dans son `[[team.wave]]` : l'équipe doit ouvrir cette vague, donc
+son plus rapide doit valoir au moins le plus rapide des ennemis de la vague (« an enemy at 175 SPD
+plays before Julie »). Avant le premier tour, rien ne bouge les barres : la comparaison des
+vitesses suffit.
+
 **Boost décalé** : la cible d'un full boost doit jouer au tour qui suit celui de son booster. Si
 quelqu'un d'autre joue entre les deux, allié ou ennemi, c'est un cut (« boost de Teon décalé :
 Luna joue avant Teshar »). Un monstre qui se boost lui-même (Luna) n'est pas concerné : il

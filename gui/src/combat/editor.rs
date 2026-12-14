@@ -504,6 +504,13 @@ pub fn sequence(
             .checkbox(&mut entry.wave[at].one_shot, "one_shot")
             .on_hover_text("The wave must fall in one turn")
             .changed();
+        changed |= ui
+            .checkbox(&mut entry.wave[at].before_enemies, "before_enemies")
+            .on_hover_text(
+                "The optimizer keeps the team's fastest member at least as fast as this wave's \
+                 fastest enemy, so the team plays first",
+            )
+            .changed();
         changed |= fill_button(ui, entry, at, state, team, fill);
         if ui
             .small_button("+ turn")
@@ -603,6 +610,7 @@ fn add_button(ui: &mut egui::Ui, entry: &mut TeamEntry, wave: usize) -> bool {
                 WaveEntry {
                     wave,
                     one_shot: true,
+                    before_enemies: false,
                     turns: Vec::new(),
                 },
             );

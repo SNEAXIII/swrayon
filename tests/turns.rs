@@ -57,6 +57,7 @@ fn gac_team(enemies: Vec<u32>) -> Team {
         name: "giants".into(),
         members: vec![1, 2, 3, 4, 5],
         preset: true,
+        opens: 0,
         enemies,
         boosts: vec![
             Boost {
@@ -124,6 +125,7 @@ fn ties_go_to_allies_then_position() {
         name: "e".into(),
         members: vec![1, 2],
         preset: true,
+        opens: 0,
         enemies: vec![100],
         boosts: vec![],
     };
@@ -143,6 +145,7 @@ fn exact_tie_between_different_speeds_goes_to_the_ally() {
         name: "e".into(),
         members: vec![1],
         preset: true,
+        opens: 0,
         enemies: vec![122],
         boosts: vec![],
     };
@@ -154,6 +157,29 @@ fn exact_tie_between_different_speeds_goes_to_the_ally() {
     assert_eq!(order.cut, None);
 }
 
+#[test]
+fn a_before_enemies_wave_needs_the_fastest_member_at_its_fastest_enemy() {
+    // Sans ennemi simulé (le cas d'un ennemi avant tout le monde n'était pas un cut) : seule la
+    // vague `before_enemies` (boss à 175) compte.
+    let mut team = Team {
+        name: "e".into(),
+        members: vec![1, 2],
+        preset: true,
+        opens: 0,
+        enemies: vec![],
+        boosts: vec![],
+    };
+    assert!(turns::cut_free(&team, &[172, 170]));
+    team.opens = 175;
+    assert!(!turns::cut_free(&team, &[172, 170]));
+    let speeds = [("A".to_string(), 170), ("B".to_string(), 172)];
+    let order = turns::simulate(&team, &speeds);
+    assert_eq!(order.cut.as_deref(), Some("an enemy at 175 SPD plays before B"));
+    // À égalité, l'allié joue d'abord.
+    assert!(turns::cut_free(&team, &[175, 120]));
+    assert!(turns::cut_free(&team, &[120, 180]));
+}
+
 /// A boost B, mais C, plus avancé que B, joue entre les deux : le boost est décalé. La
 /// simulation attend que B joue son tour boosté.
 #[test]
@@ -162,6 +188,7 @@ fn delayed_boost_is_a_cut() {
         name: "e".into(),
         members: vec![1, 2, 3],
         preset: true,
+        opens: 0,
         enemies: vec![],
         boosts: vec![Boost {
             booster: 1,
@@ -205,6 +232,7 @@ fn enemy_after_the_chain_delays_the_boost() {
         name: "e".into(),
         members: vec![1, 2],
         preset: true,
+        opens: 0,
         enemies: vec![190],
         boosts: vec![Boost {
             booster: 2,
@@ -238,6 +266,7 @@ fn mutual_boosts_end_with_the_chain() {
         name: "e".into(),
         members: vec![1, 2],
         preset: true,
+        opens: 0,
         enemies: vec![],
         boosts: vec![
             Boost {

@@ -52,6 +52,7 @@ Détail et exemples commentés : [`criteria.example.toml`](criteria.example.toml
 | `[[monster]]` | `target_hp = "low"` | `DMG` de l'optimiseur avec les cibles à `low_hp` % de leurs PV (30 par défaut), pour tous les coups : CD d'artefact sur PV hauts ou bas, formules sur leurs PV actuels ; absent : PV pleins. Le simulateur suit les vrais PV |
 | `[[monster]]` | `proposals = 3` | builds d'artefacts proposés au rapport (1 par défaut) |
 | `[[monster]]` | `artifact_weights = { "CD S3" = 2 }` | poids, en rolls d'artefact (1 = roll max), d'un effet qui n'est pas dans la fiche ni dans `DMG` |
+| `[[team.wave]]` | `before_enemies = true` | l'équipe ouvre cette vague : l'optimiseur garde son membre le plus rapide au moins à la vitesse du plus rapide ennemi de la vague (à égalité, l'allié joue d'abord), sinon c'est un cut. Pour un boss plus rapide que le trash (Punisher's Crypt, 175) |
 | tour de `[[team.wave]]` | `… low`, `… full` | PV du lanceur à `low_hp` % ou pleins, pour les coups de ce tour |
 | tour de `[[team.wave]]` | `… no_kill` | le skill ne doit pas tuer sa cible : sinon la vague échoue |
 | tour de `[[team.wave]]` | `… with Talia, Shaina` | les alliés qui attaquent avec le lanceur (attaque groupée : jumelles, Team Up d'Icaru…), pour simuler le pire cas ; sans lui, le premier allié possible. Avant ` low` / ` no_kill` |

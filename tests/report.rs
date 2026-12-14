@@ -200,6 +200,7 @@ fn before_after_comparison() {
         name: "e".into(),
         members: vec![1, 2],
         preset: true,
+        opens: 0,
         enemies: vec![115],
         boosts: vec![],
     };
@@ -506,6 +507,7 @@ fn preset_team_shows_origin_and_cost_counted_once() {
         name: name.into(),
         members: vec![1],
         preset,
+        opens: 0,
         enemies: vec![],
         boosts: vec![],
     };
