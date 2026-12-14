@@ -59,6 +59,8 @@ pub fn sets(ui: &mut egui::Ui, m: &mut MonsterEntry) {
     if let Some(ci) = removed_combo {
         m.sets.remove(ci);
     }
+    // Une combinaison dont on a retiré le dernier set ne contraint plus rien : elle part avec.
+    m.sets.retain(|combo| !combo.is_empty());
     if ui.button("+ combination").clicked() {
         m.sets.push(vec![stats::SETS[0].1.to_string()]);
     }
