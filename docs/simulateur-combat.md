@@ -67,7 +67,7 @@ l'export et les buffs des skills joués.
 - **Données** : `Skill` gagne `effects`, `cooltime` et `aoe` (`serde(default)` : un vieux cache
   se lit encore, et l'onglet dit alors « relance cargo bestiary ») ; `Enemy` gagne `atk`, `crit_bonus`
   et ses skills (ids com2us), et `assets/dungeons.json` est régénéré.
-- **Stats** : celles de combat, comme pour `DMG` (tours, guilde, lead, sets Fight).
+- **Stats** : celles de combat, comme pour `DMG` (tours, guilde, lead, sets Fight, Determination et Enhance).
 - **Onglet GUI « Combat »** : choix de l'équipe, bascule export/build.
 - **TOML** :
 

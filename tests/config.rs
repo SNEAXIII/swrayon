@@ -692,6 +692,42 @@ members = [\"Shamann\", \"Gourd\"]
     assert_eq!(one, [none[0] + 8.0, none[1] + 8.0]);
 }
 
+/// Determination et Enhance imposés : +8 % de DEF et de PV de base à toute l'équipe, comme Fight
+/// pour l'ATK.
+#[test]
+fn required_determination_and_enhance_sets_boost_the_team() {
+    let text = |gourd_sets: &str| {
+        format!(
+            "[[monster]]
+name = \"Shamann\"
+priority = 1
+weights = {{ ATK = 1 }}
+[[monster]]
+name = \"Gourd\"
+priority = 2
+sets = {gourd_sets}
+weights = {{ SPD = 1 }}
+[[team]]
+name = \"a\"
+content = \"dungeon\"
+members = [\"Shamann\", \"Gourd\"]
+"
+        )
+    };
+    let pct = |toml: String| {
+        let c = resolve_derived(&toml).unwrap();
+        c.targets
+            .iter()
+            .map(|t| t.criteria.derived.combat_pct)
+            .collect::<Vec<_>>()
+    };
+    let none = pct(text("[]"));
+    let sets = pct(text("[[\"Determination\", \"Enhance\", \"Will\"]]"));
+    for (n, s) in none.iter().zip(&sets) {
+        assert_eq!(*s, [n[0] + 8.0, n[1], n[2] + 8.0]);
+    }
+}
+
 /// `after_boss` : vitesse de combat au plus SPD du boss − 1 ; en raid, pas d'ennemi simulé (pas de
 /// cut à éviter).
 #[test]

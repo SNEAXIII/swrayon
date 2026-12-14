@@ -133,8 +133,8 @@ pub fn rune_stats(m: &Monster, rune: &Rune) -> Stats {
 }
 
 /// (id, nom, pièces).
-// ponytail: les bonus d'équipe de Determination, Enhance, Accuracy et Tolerance sont ignorés ;
-// Fight compte pour l'ATK de combat de l'équipe (`config`), d'après les sets imposés.
+// ponytail: les bonus d'équipe d'Accuracy et Tolerance sont ignorés ; Fight, Determination et
+// Enhance comptent pour les stats de combat de l'équipe (`config`), d'après les sets imposés.
 pub const SETS: &[(u8, &str, usize)] = &[
     (1, "Energy", 2),
     (2, "Guard", 2),
@@ -255,6 +255,10 @@ pub fn sheet_with_gear(m: &Monster, runes: &[&Rune], loadout: &Loadout) -> Stats
 /// Bonus de fiche des sets activés (sortie de `active_sets`).
 /// Id du set Fight (+8 % d'ATK de base à toute l'équipe).
 pub const FIGHT: u8 = 19;
+/// Id du set Determination (+8 % de DEF de base à toute l'équipe).
+pub const DETERMINATION: u8 = 20;
+/// Id du set Enhance (+8 % de PV de base à toute l'équipe).
+pub const ENHANCE: u8 = 21;
 
 pub fn set_bonus(m: &Monster, active: &[u8]) -> Stats {
     let mut out = [0.0; 8];

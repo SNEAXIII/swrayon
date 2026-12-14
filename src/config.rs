@@ -488,8 +488,9 @@ const TOWER_PCT: f64 = 20.0;
 const ELEMENT_ATK_PCT: f64 = 21.0;
 const GUILD_PCT: f64 = 5.0;
 const TOWER_CD: f64 = 25.0;
-/// Set Fight : +8 % de l'ATK de base de chaque allié de l'équipe, par set porté.
-const FIGHT_PCT: f64 = 8.0;
+/// Sets Fight, Determination et Enhance : +8 % de l'ATK, de la DEF ou des PV de base de chaque
+/// allié de l'équipe, par set porté.
+const TEAM_SET_PCT: f64 = 8.0;
 
 const MISSING_SKILLS: &str = "SWARFARM skills missing: run `swrayon bestiary`";
 const MISSING_DUNGEONS: &str = "SWARFARM dungeons missing: run `swrayon bestiary`";
@@ -758,7 +759,7 @@ struct ResolvedTeams {
     summaries: Vec<Option<Summary>>,
 }
 
-/// Résout les équipes : membres, lead, sets Fight et buff ATK (posés dans les critères de la
+/// Résout les équipes : membres, lead, sets d'équipe et buff ATK (posés dans les critères de la
 /// copie de chaque membre), speed tunes, boosts et ennemis. Un monstre a une copie par équipe ;
 /// seules deux équipes sans preset ne peuvent pas le partager.
 fn resolve_teams(
@@ -901,7 +902,7 @@ fn resolve_teams(
         summaries.push(summary);
     }
 
-    // Sets Fight, buff ATK et lead de chaque équipe. Chaque lead de raid s'applique aux copies de
+    // Sets d'équipe, buff ATK et lead de chaque équipe. Chaque lead de raid s'applique aux copies de
     // tous les membres des équipes `raid`.
     // ponytail: même un lead d'une autre équipe de raid, que la copie soit ou non de son équipe.
     let raid: Vec<usize> = groups
@@ -911,7 +912,7 @@ fn resolve_teams(
         .flat_map(|((copies, _), _)| copies.iter().copied())
         .collect();
     for ((copies, lead), r) in groups.iter().zip(&raw.teams) {
-        apply_fight_sets(r, copies, &mut targets);
+        apply_team_sets(r, copies, &mut targets);
         passive_accuracy(copies, &targets, &mut acc_passive);
         if let Some(&l) = lead.as_ref() {
             let led = if r.content == Content::Raid {
@@ -963,7 +964,10 @@ fn resolve_teams(
 /// SPD du plus rapide ennemi des vagues `before_enemies` de l'équipe, 0 sans elles ou sans donjon
 /// connu (`dungeon_summary` le signale).
 fn opens(r: &TeamEntry, dungeons: Option<&Dungeons>) -> u32 {
-    let Some(floor) = dungeons.zip(r.dungeon.as_deref()).and_then(|(d, n)| d.floor(n)) else {
+    let Some(floor) = dungeons
+        .zip(r.dungeon.as_deref())
+        .and_then(|(d, n)| d.floor(n))
+    else {
         return 0;
     };
     r.wave
@@ -991,23 +995,36 @@ fn dungeon_summary(r: &TeamEntry, dungeons: Option<&Dungeons>) -> Result<Option<
         .ok_or_else(|| format!("dungeon {name} has no boss"))
 }
 
-/// Sets Fight imposés par les critères des membres (la combinaison qui en a le moins) : +8 % de
-/// l'ATK de base à chaque membre de l'équipe, par set. Un Fight porté sans être demandé n'est
-/// pas compté. Le buff ATK de l'équipe aussi.
-fn apply_fight_sets(r: &TeamEntry, members: &[usize], targets: &mut [ResolvedMonster]) {
-    let fights: usize = members
-        .iter()
-        .map(|&i| {
-            let sets = &targets[i].criteria.sets;
-            sets.iter()
-                .map(|combo| combo.iter().filter(|&&s| s == stats::FIGHT).count())
-                .min()
-                .unwrap_or(0)
-        })
-        .sum();
+/// Sets d'équipe imposés par les critères des membres (la combinaison qui en a le moins), par
+/// set à chaque membre de l'équipe : Fight +8 % de l'ATK de base, Determination +8 % de la DEF,
+/// Enhance +8 % des PV. Un set d'équipe porté sans être demandé n'est pas compté. Le buff ATK de
+/// l'équipe aussi.
+fn apply_team_sets(r: &TeamEntry, members: &[usize], targets: &mut [ResolvedMonster]) {
+    // (set, index dans `combat_pct` : PV, ATK, DEF).
+    const TEAM_SETS: [(u8, usize); 3] = [
+        (stats::ENHANCE, 0),
+        (stats::FIGHT, 1),
+        (stats::DETERMINATION, 2),
+    ];
+    let mut pct = [0.0; 3];
+    for (set, k) in TEAM_SETS {
+        let worn: usize = members
+            .iter()
+            .map(|&i| {
+                let sets = &targets[i].criteria.sets;
+                sets.iter()
+                    .map(|combo| combo.iter().filter(|&&s| s == set).count())
+                    .min()
+                    .unwrap_or(0)
+            })
+            .sum();
+        pct[k] += TEAM_SET_PCT * worn as f64;
+    }
     for &i in members {
         let d = &mut targets[i].criteria.derived;
-        d.combat_pct[1] += FIGHT_PCT * fights as f64;
+        for (p, add) in d.combat_pct.iter_mut().zip(pct) {
+            *p += add;
+        }
         d.atk_buff |= r.atk_buff;
     }
 }
