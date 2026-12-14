@@ -110,7 +110,9 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
 |---|---|---|
 | Jeu | Steam sous **Windows** (PC de jeu) ; le dev reste sous NixOS | mode Steam de SWEX : `hosts` et certificat, Windows seulement |
 | Canal | ★ plugin SWEX (option A) | les drops, montées, ventes et équipements arrivent exacts ; zéro OCR |
-| Lien plugin → swrayon | ★ le plugin ajoute une ligne JSON par évènement dans un fichier (JSONL), plus le profil complet à chaque `HubUserLogin` ; swrayon relit le fichier | rien ne se perd si swrayon est fermé ; pas de serveur à écrire. Un POST local serait plus vif, à garder si la latence gêne |
+| Lien plugin → swrayon | ★ le plugin envoie chaque évènement en **POST HTTP** à `dev` par **Tailscale** (`sneaxiii` et `dev` sont déjà sur le tailnet, en lien direct), et le profil complet à chaque `HubUserLogin` ; il garde aussi un journal JSONL local sur Windows | quelques millisecondes, chiffré, aucun port ouvert sur le LAN ; le journal local rattrape ce qui est perdu si `dev` est éteint |
+| Côté `dev` | un petit récepteur (commande swrayon) écoute sur l'IP Tailscale et ajoute chaque évènement à `data/live/*.jsonl` ; la GUI relit ce fichier | un seul chemin de lecture, que swrayon tourne sous NixOS ou plus tard sous Windows à côté du jeu |
+| Phase 1 | **flux seul** vers la machine de dev, rien affiché près du jeu | valider le plugin, le récepteur et le parseur avant de livrer un exe Windows |
 | Jeton | le plugin retire `session_key` avant d'écrire | règle du dépôt : le jeton ne sort jamais |
 | État du compte | swrayon tient l'export en mémoire et lui applique chaque évènement ; resynchronisation complète au login | l'optimiseur, `coherence` et le simulateur travaillent toujours sur le compte réel |
 | Affichage | ★ d'abord un onglet « Live » de la GUI egui, à côté du jeu ou sur un 2ᵉ écran ; overlay transparent plus tard (option B) | l'overlay demande le placement selon la résolution : gain faible au départ |
@@ -135,6 +137,16 @@ n'ajoute pas de risque de nature nouvelle, seulement un usage plus fréquent.
   un run de donjon, monter une rune, en vendre une, en équiper une, gemmer et meuler, puis copier
   le journal dans `data/` (ignoré par git). Le parseur s'écrit sur ces échantillons.
 - Vérifier qu'ouvrir une rune dans l'inventaire n'envoie aucune requête (même journal).
+- Sur `dev`, autoriser le port du récepteur sur `tailscale0` seulement
+  (`networking.firewall.interfaces.tailscale0.allowedTCPPorts`), pas sur le LAN.
+
+## Ce que SWEX ne voit pas
+
+SWEX ne voit que les échanges avec le serveur. L'inventaire complet arrive au login ; ensuite,
+**sélectionner ou afficher une rune se passe dans le client, sans requête** (à confirmer avec
+`full-logger`). Savoir quelle rune tu regardes reste donc le travail de la vision, repoussée.
+Ce que le flux donne : la **dernière rune touchée** (tombée, montée, vendue, équipée, gemmée,
+meulée) ; c'est elle que l'onglet Live affiche par défaut.
 
 ## Sources
 

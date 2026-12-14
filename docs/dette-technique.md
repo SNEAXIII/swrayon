@@ -109,7 +109,8 @@ Pas encore codé ([fiche](integration-jeu.md)).
 
 | Raccourci | Limite | Quand y revenir |
 |---|---|---|
-| Lien plugin → swrayon par fichier JSONL relu en boucle, pas de POST local | latence de l'ordre de la période de relecture | si le verdict au drop paraît lent |
+| La GUI relit `data/live/*.jsonl` en boucle au lieu de recevoir les évènements du récepteur | latence de l'ordre de la période de relecture | si le verdict au drop paraît lent |
+| Rune affichée en jeu inconnue : l'onglet Live montre la dernière rune touchée | regarder une rune dans l'inventaire ne change rien dans swrayon | avec la vision |
 | Onglet Live dans la GUI, pas d'overlay sur le jeu | il faut regarder à côté du jeu | quand le flux est stable ; fenêtre egui transparente, au-dessus, clic traversant |
 | Pas de vision : une rune ouverte dans l'inventaire n'est pas reconnue | le tri passe par la liste de la GUI, pas par le panneau du jeu | si la liste ne suffit pas : détecteur + appariement aux runes connues |
 | Dépendance à SWEX pour la capture et le déchiffrement | une mise à jour du chiffrement casse le flux jusqu'à la release SWEX suivante | jamais en propre (proxy maison écarté) |
