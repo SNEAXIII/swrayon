@@ -340,3 +340,143 @@ fn fastest_runes_of_a_slot_are_never_sold() {
     assert_eq!(one[1].verdict, Verdict::Sell);
     assert_eq!(coherence::sub_speed(&account.runes[0]), 24.0);
 }
+
+/// Slot 1 (main ATK fixe) au niveau `upgrade`.
+fn at(upgrade: u8, subs: Vec<Sub>) -> Rune {
+    let mut r = rune(1, 1, Stat::Atk, subs);
+    r.upgrade = upgrade;
+    r
+}
+
+/// Un roll moyen de chaque stat, en rolls : milieu de fourchette ÷ roll max.
+const ATK_PCT: f64 = 6.5 / 8.0;
+const SPD: f64 = 5.0 / 6.0;
+const CR: f64 = 5.0 / 6.0;
+const CD: f64 = 5.5 / 7.0;
+
+#[test]
+fn finished_rune_expects_its_value() {
+    let v = one(nuker(1));
+    for a in Archetype::ALL {
+        assert_eq!(v.expected_in(a), v.value_in(a), "{}", a.name());
+    }
+}
+
+#[test]
+fn every_left_tier_adds_a_mean_roll_on_a_random_sub() {
+    let subs = |s: [Stat; 4]| s.map(|s| sub(s, 4.0)).to_vec();
+    let a = Archetype::NukerPve;
+    let all = one(at(0, subs([Stat::AtkPct, Stat::Cr, Stat::Cd, Stat::Spd])));
+    let gain = 4.0 * (ATK_PCT + CR + CD + SPD) / 4.0;
+    close(
+        all.expected_in(a).unwrap(),
+        all.value_in(a).unwrap() + gain / 8.0,
+    );
+    // 2 subs utiles sur 4 : la moitié des paliers en moyenne, et RES ou ACC gemmée en SPD +7 à
+    // +12 (la meilleure gemme absente de la rune : 7 ÷ 6 bat l'ATK% 9 ÷ 8).
+    let half = one(at(0, subs([Stat::Cr, Stat::Cd, Stat::Res, Stat::Acc])));
+    let gem = half.expected_gem_in(a).expect("a gem is assumed");
+    assert_eq!((gem.stat, gem.value), (Stat::Spd, 7.0));
+    let gain = 4.0 * (CR + CD) / 4.0 + 7.0 / 6.0;
+    close(
+        half.expected_in(a).unwrap(),
+        half.value_in(a).unwrap() + gain / 8.0,
+    );
+    // +9 : un seul palier.
+    let nine = one(at(9, subs([Stat::Cr, Stat::Cd, Stat::Res, Stat::Acc])));
+    let gain = (CR + CD) / 4.0 + 7.0 / 6.0;
+    close(
+        nine.expected_in(a).unwrap(),
+        nine.value_in(a).unwrap() + gain / 8.0,
+    );
+}
+
+#[test]
+fn too_early_runes_have_no_expectation() {
+    // Moins de 3 subs sous +9 : rien ; 3 subs dès +0, ou +9 : calculée.
+    let two = at(6, vec![sub(Stat::Cr, 4.0), sub(Stat::Cd, 4.0)]);
+    assert!(one(two).expected.iter().all(Option::is_none));
+    let three = at(
+        0,
+        vec![sub(Stat::Cr, 4.0), sub(Stat::Cd, 4.0), sub(Stat::Spd, 4.0)],
+    );
+    assert!(one(three).expected_in(Archetype::NukerPve).is_some());
+}
+
+#[test]
+fn gemmed_sub_loses_its_value_and_expected_rolls() {
+    // Bruiser : l'ACC 8 (hors archétype) et ses montées espérées partent avec la gemme SPD +7
+    // (7 ÷ 6 bat la DEF% 9 ÷ 8).
+    let a = Archetype::Bruiser;
+    let subs = vec![
+        sub(Stat::HpPct, 5.0),
+        sub(Stat::Cr, 4.0),
+        sub(Stat::Cd, 4.0),
+        sub(Stat::Acc, 8.0),
+    ];
+    let v = one(at(0, subs.clone()));
+    let gem = v.expected_gem_in(a).expect("a gem is assumed");
+    assert_eq!((gem.sub, gem.stat, gem.value), (Stat::Acc, Stat::Spd, 7.0));
+    let rolls = 4.0 * (6.5 / 8.0 + CR + CD) / 4.0;
+    close(
+        v.expected_in(a).unwrap(),
+        v.value_in(a).unwrap() + (rolls + 7.0 / 6.0) / 8.0,
+    );
+    // Une rune +12 n'en suppose plus : son verdict propose déjà la gemme.
+    assert!(one(at(12, subs)).expected_gem_in(a).is_none());
+}
+
+#[test]
+fn speed_is_never_gemmed_away() {
+    // Tank lent : la SPD compte contre lui, mais une sub SPD reste.
+    let v = one(at(
+        0,
+        vec![
+            sub(Stat::HpPct, 5.0),
+            sub(Stat::DefPct, 5.0),
+            sub(Stat::Res, 4.0),
+            sub(Stat::Spd, 6.0),
+        ],
+    ));
+    assert!(v.expected_gem_in(Archetype::SlowTank).is_none());
+}
+
+#[test]
+fn missing_sub_is_drawn_among_absent_stats() {
+    // Héroïque +9, 3 subs : à +12, une 4e sub parmi les 7 absentes (PV, PV%, DEF, DEF%, SPD, RES,
+    // ACC), dont seule la SPD sert le Nuker PvE.
+    let mut r = at(
+        9,
+        vec![
+            sub(Stat::AtkPct, 5.0),
+            sub(Stat::Cr, 4.0),
+            sub(Stat::Cd, 4.0),
+        ],
+    );
+    r.rarity = 4;
+    let v = one(r);
+    let a = Archetype::NukerPve;
+    close(
+        v.expected_in(a).unwrap(),
+        v.value_in(a).unwrap() + SPD / 7.0 / 8.0,
+    );
+}
+
+#[test]
+fn speed_sub_lowers_a_slow_expectation() {
+    let a = Archetype::SlowNuker;
+    let gain = |last: Stat| {
+        let v = one(at(
+            0,
+            vec![
+                sub(Stat::AtkPct, 4.0),
+                sub(Stat::Cr, 4.0),
+                sub(Stat::Cd, 4.0),
+                sub(last, 4.0),
+            ],
+        ));
+        v.expected_in(a).unwrap() - v.value_in(a).unwrap()
+    };
+    close(gain(Stat::Res), 4.0 * (ATK_PCT + CR + CD) / 4.0 / 8.0);
+    close(gain(Stat::Spd), 4.0 * (ATK_PCT + CR + CD - SPD) / 4.0 / 8.0);
+}
