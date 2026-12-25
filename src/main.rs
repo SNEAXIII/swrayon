@@ -137,6 +137,18 @@ fn combat(args: &[String]) -> Result<(), String> {
         }
         None => println!("Some waves are not computed (no sequence)"),
     }
+    let start = Instant::now();
+    let odds = swrayon::combat::odds(
+        &plan,
+        &allies,
+        floor,
+        &skills,
+        swrayon::combat::SCENARIO_CAP,
+    );
+    print!("{}", swrayon::combat::render_odds(&odds, 10));
+    if odds.scenarios > 1 {
+        println!("({:.1} s)", start.elapsed().as_secs_f64());
+    }
     Ok(())
 }
 

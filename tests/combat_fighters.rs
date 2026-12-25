@@ -229,3 +229,25 @@ fn the_gear_of_the_build_reaches_the_fighter() {
     let bare = fighters(&config, team, &account, &bestiary, &skills, Some(&report)).unwrap();
     assert_eq!(bare[0].gear, Default::default());
 }
+
+/// Un set Fight imposé par les critères mais pas porté (Rica porte 6 Violent) : la config le
+/// compte (+8 % d'ATK de base à l'équipe), le simulateur non, sur les runes en place.
+#[test]
+fn imposed_team_sets_not_worn_do_not_count_in_the_fight() {
+    let (account, bestiary, skills, raw) = load();
+    let mut fight = raw.clone();
+    fight.monsters[0].sets = vec![vec!["Fight".into()]];
+    let plain = resolved(&raw, &account, &bestiary, &skills);
+    let imposed = resolved(&fight, &account, &bestiary, &skills);
+    let pct = |c: &Config| c.targets[1].criteria.derived.combat_pct[1];
+    assert_eq!(pct(&imposed), pct(&plain) + config::TEAM_SET_PCT);
+    let team = &raw.teams[0];
+    let atk = |c: &Config| {
+        fighters(c, team, &account, &bestiary, &skills, None)
+            .unwrap()
+            .iter()
+            .map(|f| f.atk)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(atk(&imposed), atk(&plain));
+}

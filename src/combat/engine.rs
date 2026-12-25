@@ -11,10 +11,11 @@ use std::fmt;
 use super::coop::{self, CoopLog};
 use super::damage::{Attack, Shot};
 use super::effects::{ActiveEffect, AtbChange, EffectKind, Held};
+use super::odds::Dice;
 use super::passives::{self, PassiveLog};
 use super::plan::{CombatPlan, Condition, PlannedTurn, Priority, PriorityTarget, Target, WavePlan};
 use super::{ATK_UP, DEF_BREAK, ENEMY_BASE_CD, IGNORE_DEF, MARK};
-use crate::config::HpState;
+use crate::config::{self, HpState};
 use crate::dungeons::{Enemy, Floor};
 use crate::gear::{DmgMods, RelicBonus};
 use crate::skills::{Skill, Skills, Var};
@@ -61,6 +62,11 @@ pub struct Fighter {
     pub crit_rate: f64,
     /// Dégâts critiques en % (tours compris).
     pub crit_dmg: f64,
+    /// Précision de fiche en %, sans les passifs de l'équipe (le moteur ajoute
+    /// `config::precision_accuracy` au début du combat). 0 pour un ennemi.
+    pub accuracy: f64,
+    /// Résistance en % : la fiche d'un allié, la RES SWARFARM d'un ennemi.
+    pub resistance: f64,
     /// Les skills et leur niveau dans l'export. Un allié les joue tous **au niveau max** (dégâts
     /// et cooldown) ; `skills_not_max` liste ceux qui n'y sont pas. Un ennemi garde son niveau.
     pub skills: Vec<(Skill, u8)>,
@@ -103,6 +109,8 @@ impl Fighter {
             speed: enemy.spd,
             crit_rate: 100.0,
             crit_dmg: ENEMY_BASE_CD + f64::from(enemy.crit_bonus),
+            accuracy: 0.0,
+            resistance: f64::from(enemy.res),
             skills: enemy
                 .skills
                 .iter()
@@ -251,6 +259,20 @@ pub struct WaveRun {
     pub status: WaveStatus,
     pub turns: Vec<TurnLog>,
     pub warnings: Vec<String>,
+    /// La marge de chaque ennemi de l'objectif, pour la variance des coups alliés (`odds.rs`) ;
+    /// vide pour une vague non calculée.
+    pub margins: Vec<Margin>,
+}
+
+/// Ce qui sépare un ennemi de l'objectif de l'autre verdict, en dégâts : les coups alliés sont
+/// joués à la variance moyenne, et la variance de chaque coup s'ajoute à `sigma`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Margin {
+    pub enemy: String,
+    /// Mort : les dégâts du coup qui l'a tué au-delà de ses PV ; vivant : − ses PV restants.
+    pub margin: f64,
+    /// Écart type des dégâts alliés qu'il a reçus (jusqu'au coup qui l'a tué).
+    pub sigma: f64,
 }
 
 /// Le déroulé d'un étage, arrêté à la première vague ratée.
@@ -282,6 +304,10 @@ pub(super) struct Unit {
     pub(super) ready: [u32; 5],
     /// Buffs et debuffs durables posés sur lui.
     pub(super) effects: Vec<Held>,
+    /// Somme des variances (écart type²) des dégâts alliés reçus dans la vague.
+    spread2: f64,
+    /// Le coup qui l'a tué : (dégâts au-delà de ses PV, `spread2` à ce coup).
+    kill: Option<(f64, f64)>,
 }
 
 impl Unit {
@@ -293,6 +319,8 @@ impl Unit {
             turns: 0,
             ready: [0; 5],
             effects: Vec::new(),
+            spread2: 0.0,
+            kill: None,
         }
     }
 
@@ -366,7 +394,7 @@ pub fn resolve_enemy<'a>(
 /// les skills des alliés sont déjà dans les [`Fighter`]. Les PV et les cooldowns passent d'une
 /// vague à l'autre ; les barres repartent de 0.
 pub fn simulate(plan: &CombatPlan, allies: &[Fighter], floor: &Floor, skills: &Skills) -> Run {
-    run_waves(plan, allies, floor, skills, None, false).0
+    run_waves(plan, allies, floor, skills, None, false, &mut Dice::fixed()).0
 }
 
 /// Une borne haute de [`simulate`] pour le solveur, avec des combattants au moins aussi forts
@@ -395,7 +423,7 @@ pub fn simulate_bound(
     floor: &Floor,
     skills: &Skills,
 ) -> Option<Run> {
-    let (run, _, void) = run_waves(plan, allies, floor, skills, None, true);
+    let (run, _, void) = run_waves(plan, allies, floor, skills, None, true, &mut Dice::fixed());
     (!void).then_some(run)
 }
 
@@ -427,11 +455,31 @@ pub fn suggest_sequence(
     skills: &Skills,
     wave: usize,
 ) -> Vec<PlannedTurn> {
-    run_waves(plan, allies, floor, skills, Some(wave), false).1
+    run_waves(
+        plan,
+        allies,
+        floor,
+        skills,
+        Some(wave),
+        false,
+        &mut Dice::fixed(),
+    )
+    .1
+}
+
+/// [`simulate`] avec le dé `dice` : un scénario de l'arbre des aléas (`odds.rs`).
+pub(super) fn run_with(
+    plan: &CombatPlan,
+    allies: &[Fighter],
+    floor: &Floor,
+    skills: &Skills,
+    dice: &mut Dice,
+) -> Run {
+    run_waves(plan, allies, floor, skills, None, false, dice).0
 }
 
 /// La boucle commune de [`simulate`] et [`suggest_sequence`] : avec `suggest`, la vague
-/// demandée est jouée en mode suggestion et le déroulé s'arrête là.
+/// demandée est jouée en mode suggestion et le déroulé s'arrête là. `dice` tire les aléas.
 fn run_waves(
     plan: &CombatPlan,
     allies: &[Fighter],
@@ -439,10 +487,16 @@ fn run_waves(
     skills: &Skills,
     suggest: Option<usize>,
     bound: bool,
+    dice: &mut Dice,
 ) -> (Run, Vec<PlannedTurn>, bool) {
     let mut void = false;
     let mut suggested = Vec::new();
     let mut team: Vec<Unit> = allies.iter().cloned().map(Unit::new).collect();
+    // La précision des passifs de l'équipe (Shaina), pour le jet de résistance.
+    let ids: Vec<u32> = allies.iter().map(|f| f.master_id).collect();
+    for (u, acc) in team.iter_mut().zip(config::precision_accuracy(&ids)) {
+        u.f.accuracy += acc;
+    }
     let mut run = Run::default();
     for wave in &plan.waves {
         let Some(enemies) = wave.wave.checked_sub(1).and_then(|i| floor.waves.get(i)) else {
@@ -454,6 +508,7 @@ fn run_waves(
                 ))),
                 turns: Vec::new(),
                 warnings: Vec::new(),
+                margins: Vec::new(),
             });
             break;
         };
@@ -487,9 +542,15 @@ fn run_waves(
             bound,
             void: false,
             no_kill: false,
+            dice: &mut *dice,
         };
         let status = battle.play();
         void |= battle.void;
+        let margins = if status == WaveStatus::NotComputed {
+            Vec::new()
+        } else {
+            battle.margins()
+        };
         let planned = battle.suggest.take();
         let mut warnings = std::mem::take(&mut battle.warnings);
         let turns = battle.turns;
@@ -514,6 +575,7 @@ fn run_waves(
             status,
             turns,
             warnings,
+            margins,
         });
         // Une vague ratée avant la vague visée : pas de suggestion (l'état serait faux). La borne
         // s'arrête après la première vague calculée : elle ne borne rien au-delà.
@@ -551,9 +613,32 @@ pub(super) struct Battle<'a> {
     void: bool,
     /// Le tour en cours est ` no_kill`.
     no_kill: bool,
+    /// Le dé des aléas : debuffs alliés posés ou résistés, alliés d'une attaque groupée.
+    pub(super) dice: &'a mut Dice,
 }
 
 impl Battle<'_> {
+    /// La marge de chaque ennemi de l'objectif (voir [`Margin`]).
+    fn margins(&self) -> Vec<Margin> {
+        let labels = super::enemy_labels(self.foes.iter().map(|u| u.f.name.as_str()));
+        self.wave
+            .objective
+            .iter()
+            .filter_map(|&i| {
+                let u = self.foes.get(i)?;
+                let (margin, spread2) = match u.kill {
+                    Some((over, spread2)) => (over, spread2),
+                    None => (-f64::from(u.f.hp), u.spread2),
+                };
+                Some(Margin {
+                    enemy: labels.get(i).cloned().unwrap_or_else(|| u.f.name.clone()),
+                    margin,
+                    sigma: spread2.sqrt(),
+                })
+            })
+            .collect()
+    }
+
     /// L'objectif est mort. Un objectif vide (`combat::plan` n'en produit jamais) n'a rien à
     /// tuer : il compte comme mort, la vague est réussie d'emblée.
     fn objective_dead(&self) -> bool {
@@ -1128,11 +1213,23 @@ impl Battle<'_> {
                 if brand {
                     s.damage = (f64::from(s.damage) * (1.0 + MARK)).floor() as u32;
                 }
+                let mut spread = s.spread;
+                if pct > 0.0 {
+                    spread *= 1.0 + pct / 100.0;
+                }
+                if brand {
+                    spread *= 1.0 + MARK;
+                }
                 // Borne : un tour ` no_kill` laisse sa cible à 1 PV au moins.
                 if bound && self.no_kill {
                     s.damage = s.damage.min(foe.f.hp.saturating_sub(1));
                 }
+                let before = foe.f.hp;
                 foe.f.hp = foe.f.hp.saturating_sub(s.damage);
+                foe.spread2 += spread * spread;
+                if before > 0 && foe.f.hp == 0 {
+                    foe.kill = Some((f64::from(s.damage - before), foe.spread2));
+                }
                 per_hit.push(s.damage);
                 first_strike.get_or_insert(s);
             }

@@ -9,7 +9,7 @@ use crate::bestiary::{Bestiary, Lead};
 use crate::combat::{CombatPlan, Target};
 use crate::derived::{DEFAULT_TARGET_DEF, DamageSkill, DamageUse, Derived, DerivedCriteria, Foe};
 use crate::dungeons::{Dungeons, Floor, Summary};
-use crate::export::{Account, Monster, Rune, Stat};
+use crate::export::{Account, Buildings, Monster, Rune, Stat};
 use crate::gear;
 use crate::search::{BuildCriteria, DmgLinear, GearCriteria};
 use crate::skills::{Skills, Var};
@@ -481,16 +481,12 @@ pub struct DamageTarget {
     pub def: Option<f64>,
 }
 
-// ponytail: tours au max et compétence de guilde à +5 %, en dur ; à lire dans l'export si un
-// compte n'est pas au max. Tours : PV, ATK et DEF +20 % de la base, CD +25 points, ATK +21 % pour
-// l'élément du monstre ; guilde : PV, ATK et DEF +5 %.
-const TOWER_PCT: f64 = 20.0;
-const ELEMENT_ATK_PCT: f64 = 21.0;
+// ponytail: compétence de guilde à +5 % en dur (PV, ATK, DEF), pas lue dans l'export. Les tours
+// viennent de l'export (`Account::buildings`), au max sans `deco_list`.
 const GUILD_PCT: f64 = 5.0;
-const TOWER_CD: f64 = 25.0;
 /// Sets Fight, Determination et Enhance : +8 % de l'ATK, de la DEF ou des PV de base de chaque
 /// allié de l'équipe, par set porté.
-const TEAM_SET_PCT: f64 = 8.0;
+pub const TEAM_SET_PCT: f64 = 8.0;
 
 const MISSING_SKILLS: &str = "SWARFARM skills missing: run `swrayon bestiary`";
 const MISSING_DUNGEONS: &str = "SWARFARM dungeons missing: run `swrayon bestiary`";
@@ -685,12 +681,14 @@ fn resolve_monsters(
         picked.push(damage_skill(r, &monster, d, skills).map_err(ctx)?);
         d.low_hp = (r.hp == Some(HpState::Low)).then_some(DEFAULT_LOW_HP);
         d.target_low_hp = (r.target_hp == Some(HpState::Low)).then_some(DEFAULT_LOW_HP);
+        let max = Buildings::max();
+        let towers = account.buildings.as_ref().unwrap_or(&max);
         d.combat_pct = [
-            TOWER_PCT + GUILD_PCT,
-            TOWER_PCT + ELEMENT_ATK_PCT + GUILD_PCT,
-            TOWER_PCT + GUILD_PCT,
+            towers.hp_pct() + GUILD_PCT,
+            towers.atk_pct(element_name(monster.element)) + GUILD_PCT,
+            towers.def_pct() + GUILD_PCT,
         ];
-        d.cd_points = TOWER_CD;
+        d.cd_points = towers.cd_points();
         d.assume_crit = r.assume_crit;
         d.ehp_combat = raw.ehp_combat;
         targets.push(ResolvedMonster {
@@ -995,31 +993,53 @@ fn dungeon_summary(r: &TeamEntry, dungeons: Option<&Dungeons>) -> Result<Option<
         .ok_or_else(|| format!("dungeon {name} has no boss"))
 }
 
+/// Les sets d'équipe et l'index de `combat_pct` qu'ils montent (PV, ATK, DEF) : Enhance, Fight,
+/// Determination, +8 % de la base par set à chaque membre de l'équipe.
+pub const TEAM_SETS: [(u8, usize); 3] = [
+    (stats::ENHANCE, 0),
+    (stats::FIGHT, 1),
+    (stats::DETERMINATION, 2),
+];
+
+/// Le % de base que des sets d'équipe donnent à chaque membre : `sets`, les sets activés de
+/// chaque membre (un id par activation, comme `stats::active_sets`).
+pub fn team_sets_pct<'a>(sets: impl IntoIterator<Item = &'a [u8]>) -> [f64; 3] {
+    let mut pct = [0.0; 3];
+    for member in sets {
+        for (set, k) in TEAM_SETS {
+            pct[k] += TEAM_SET_PCT * member.iter().filter(|&&s| s == set).count() as f64;
+        }
+    }
+    pct
+}
+
+/// Les sets d'équipe que les critères `sets` imposent à coup sûr : pour chaque set, la
+/// combinaison qui en a le moins (un id par activation).
+pub fn imposed_team_sets(sets: &[Vec<u8>]) -> Vec<u8> {
+    TEAM_SETS
+        .iter()
+        .flat_map(|&(set, _)| {
+            let n = sets
+                .iter()
+                .map(|combo| combo.iter().filter(|&&s| s == set).count())
+                .min()
+                .unwrap_or(0);
+            std::iter::repeat_n(set, n)
+        })
+        .collect()
+}
+
 /// Sets d'équipe imposés par les critères des membres (la combinaison qui en a le moins), par
 /// set à chaque membre de l'équipe : Fight +8 % de l'ATK de base, Determination +8 % de la DEF,
-/// Enhance +8 % des PV. Un set d'équipe porté sans être demandé n'est pas compté. Le buff ATK de
-/// l'équipe aussi.
+/// Enhance +8 % des PV. Un set d'équipe porté sans être demandé n'est pas compté ici ; le
+/// simulateur de combat compte les sets portés (`combat::fighters`). Le buff ATK de l'équipe
+/// aussi.
 fn apply_team_sets(r: &TeamEntry, members: &[usize], targets: &mut [ResolvedMonster]) {
-    // (set, index dans `combat_pct` : PV, ATK, DEF).
-    const TEAM_SETS: [(u8, usize); 3] = [
-        (stats::ENHANCE, 0),
-        (stats::FIGHT, 1),
-        (stats::DETERMINATION, 2),
-    ];
-    let mut pct = [0.0; 3];
-    for (set, k) in TEAM_SETS {
-        let worn: usize = members
-            .iter()
-            .map(|&i| {
-                let sets = &targets[i].criteria.sets;
-                sets.iter()
-                    .map(|combo| combo.iter().filter(|&&s| s == set).count())
-                    .min()
-                    .unwrap_or(0)
-            })
-            .sum();
-        pct[k] += TEAM_SET_PCT * worn as f64;
-    }
+    let imposed: Vec<Vec<u8>> = members
+        .iter()
+        .map(|&i| imposed_team_sets(&targets[i].criteria.sets))
+        .collect();
+    let pct = team_sets_pct(imposed.iter().map(Vec::as_slice));
     for &i in members {
         let d = &mut targets[i].criteria.derived;
         for (p, add) in d.combat_pct.iter_mut().zip(pct) {
@@ -1045,19 +1065,32 @@ fn is_boomerang_warrior(master_id: u32) -> bool {
     master_id / 100 == 220
 }
 
-/// La précision que les passifs des membres `copies` d'une équipe donnent à chacun, dans
-/// `acc` (une Shaina de plus ne cumule pas).
+/// La précision que les passifs d'une équipe (les `master_id` de ses membres) donnent à chacun
+/// (une Shaina de plus ne cumule pas) ; 0 sans passif. Aussi lue par le simulateur de combat.
 // ponytail: table écrite à la main, Shaina seule ; les autres passifs de précision ne sont pas
 // lus (SWARFARM ne donne pas leur portée sous une forme exploitable).
+pub fn precision_accuracy(master_ids: &[u32]) -> Vec<f64> {
+    let shaina = master_ids.iter().any(|&id| is_shaina(id));
+    master_ids
+        .iter()
+        .map(|&id| {
+            if shaina && (is_shaina(id) || is_boomerang_warrior(id)) {
+                PRECISION_ACC
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
+/// La précision des passifs des membres `copies` d'une équipe, dans `acc`.
 fn passive_accuracy(copies: &[usize], targets: &[ResolvedMonster], acc: &mut [f64]) {
-    let id = |i: usize| targets[i].monster.master_id;
-    if !copies.iter().any(|&i| is_shaina(id(i))) {
-        return;
-    }
-    for &i in copies {
-        if is_shaina(id(i)) || is_boomerang_warrior(id(i)) {
-            acc[i] = acc[i].max(PRECISION_ACC);
-        }
+    let ids: Vec<u32> = copies
+        .iter()
+        .map(|&i| targets[i].monster.master_id)
+        .collect();
+    for (&i, a) in copies.iter().zip(precision_accuracy(&ids)) {
+        acc[i] = acc[i].max(a);
     }
 }
 

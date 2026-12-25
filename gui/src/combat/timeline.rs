@@ -2,7 +2,9 @@
 
 use eframe::egui::{self, Color32, RichText};
 use egui::collapsing_header::CollapsingState;
-use swrayon::combat::{ActiveEffect, HitLog, Target, TurnLog, WaveRun, WaveStatus, enemy_labels};
+use swrayon::combat::{
+    self as combat, ActiveEffect, HitLog, Target, TurnLog, WaveRun, WaveStatus, enemy_labels,
+};
 
 use super::Sim;
 use crate::App;
@@ -96,6 +98,25 @@ fn header(ui: &mut egui::Ui, app: &App, names: &Names, w: &WaveRun) {
         WaveStatus::NotComputed => ("not computed".to_string(), GREY),
     };
     ui.label(RichText::new(text).color(color).strong());
+    if !w.margins.is_empty() {
+        // La chance de nettoyer la vague malgré les jets de dégâts (variance des coups alliés).
+        let rolls = if w.status == WaveStatus::Cleared {
+            format!(
+                " · damage rolls: {}",
+                combat::percent(combat::clear_chance(&w.margins))
+            )
+        } else {
+            String::new()
+        };
+        ui.weak(format!(
+            "margin {}{rolls}",
+            combat::margins_text(&w.margins)
+        ))
+        .on_hover_text(
+            "Damage beyond each target's HP with average damage rolls (negative: HP left), \
+                 ± one standard deviation of the rolls (±2.8 % per hit)",
+        );
+    }
 }
 
 fn turn(

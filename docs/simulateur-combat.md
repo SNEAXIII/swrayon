@@ -14,7 +14,8 @@
 - Restore (soins de relique), buff SPD d'artefact (206), PV perdus, vol de vie, résurrection ([fiche](artefacts-reliques.md)) ;
 - skills ennemis au niveau 1 (SWARFARM ne donne pas leur niveau) ;
 - notes SWARFARM hors liste blanche : l'effet est signalé, pas appliqué ;
-- chances d'effet, RES, tirage de variance (voir [dette technique](dette-technique.md)).
+- tirage de variance coup par coup : tes coups sont à la moyenne et leur écart compté à part ; les chances d'effet, la RES et la variance sont dans l'[arbre des aléas](aleas-combat.md), pas dans le déroulé principal (voir [dette technique](dette-technique.md)) ;
+- passif *Reverser* de l'Ancient Punisher (Punisher's Crypt) : formule inconnue, voir la [dette technique](dette-technique.md).
 
 Objectif : pour une équipe et un donjon, dérouler chaque vague tour par tour, sans rien saisir
 à la main : qui joue, quel skill, sur quelle cible, avec quels buffs et debuffs, et combien de
@@ -32,15 +33,15 @@ l'export et les buffs des skills joués.
 | Sujet | Choix |
 |---|---|
 | Forme | ★ un onglet de la GUI egui (`cargo gui`), sur les modules existants : `turns.rs` (ticks, cuts, boosts), `skills.rs` (formules SWARFARM), `assets/dungeons.json` (vagues) |
-| Stats | ★ celles de l'export, ou celles du build proposé par l'optimiseur (bascule). Pas de saisie manuelle |
+| Stats | ★ celles de l'export, ou celles du build proposé par l'optimiseur (bascule). Pas de saisie manuelle. Tours du compte lues dans l'export ; sets d'équipe (Fight, Determination, Enhance) comptés d'après les runes **portées** par l'équipe, pas d'après les sets imposés |
 | Verdict | ★ vague par vague : ordre des tours, skill joué, dégâts par cible, ennemis restants ; « vague nettoyée au tour N » ou « il manque X dégâts sur tel ennemi » |
 | Skills joués | ★ la séquence nomme le skill (`Prilea S3 -> Kuhn`) ou le laisse à la **liste de priorités** du monstre (`Teshar -> Kuhn`) : le premier skill disponible dont la condition passe. Les passifs (Teshar S3) se déclenchent seuls. L'ordre réel vient du moteur de ticks ; si la séquence attend un autre monstre, la vague passe en rouge (« ordre différent ») |
 | Vagues | ★ seule une vague avec une **séquence** (qui joue quoi, sur qui) est calculée. Son objectif est que le boss ou le mini-boss meure, ce qui valide la salle ; sans boss ni mini-boss, tous les ennemis. `one_shot = true` par défaut : l'objectif doit tomber avant le premier tour ennemi. Sur la vague du boss, `one_shot = false` : les ennemis jouent et tapent, et la vague échoue si un allié meurt ou si la séquence finit avant le boss. Une vague sans séquence n'est pas calculée (grisée) ; la suivante part avec tous les skills prêts, avec un avertissement |
-| Pire cas | ★ ce qui fait le plus de dégâts contre toi : tes coups au bas de la variance, ceux des ennemis au haut |
+| Pire cas | ★ ce qui fait le plus de dégâts contre toi : les coups des ennemis au haut de la variance. Tes coups sont à la variance moyenne, leur écart est compté par l'arbre des aléas |
 | Cible des ennemis | ★ un **encaisseur** déclaré par équipe : chaque coup ennemi à cible unique va sur lui, les AoE touchent toute l'équipe |
 | Affichage | ★ une **frise par vague** : une carte par tour (icône, skill, cible), les effets en pastilles, les PV des alliés et des ennemis en barres après chaque tour. Les vagues qui passent sont pliées (verdict) et se déplient ; le run **s'arrête à la première vague ratée**, dépliée jusqu'à l'échec, car les skills et les cooldowns des vagues suivantes en dépendent |
 | Effets joués | ★ les buffs et debuffs simples et prévisibles, des deux côtés : DEF↓, ATK↑, ignore DEF, marque, hausse de barre d'attaque. Ils viennent des effets SWARFARM, et une petite table codée à la main couvre les passifs (Teshar *Tempest*, Luna « si PV pleins »). Un effet inconnu est signalé sur la carte, jamais ignoré en silence. Les **notes** SWARFARM d'un effet suivent une liste blanche, au pire cas : position du coup, « Guaranteed… », « After attacking » s'appliquent ; « If at full HP » et « Elemental Advantage » (contre la cible) s'évaluent ; toute autre note signale l'effet et ne l'applique pas. Les debuffs d'un skill se posent à la fin du skill, comme au dernier coup |
-| Chances | ★ tes effets passent à 100 %, sans RES ni chance |
+| Chances | ★ dans le déroulé principal, tes effets passent à 100 %, sans RES ni chance. L'[arbre des aléas](aleas-combat.md) tire tes debuffs (chance × résistance) et les alliés des attaques groupées |
 | Hors V1 | boucliers, soins, retraits de barre d'attaque, contrôles (stun, gel, sommeil : ignorés des deux côtés), buff SPD d'artefact, PV perdus, vol de vie, résurrection |
 | Équipement | ★ **entré le 2026-12-13** ([fiche](artefacts-reliques.md)) : effets d'artefact (CD par skill, 411 sur le premier coup de chaque cible, 224 hors AoE, 222 et 223 selon les PV de la cible, dégâts en plus par coup, élément, CD reçus), effet du buff ATK (204, 226), reliques Conquest (DMG%) et Resolute (réductions des coups ennemis) |
 | Coup par coup | ★ chaque coup d'un skill allié évalue la formule avec **les PV du moment** de la cible et du lanceur, et s'arrondit seul : un coup sur cible morte est perdu. Un coup ennemi garde tous ses coups ensemble |
@@ -57,7 +58,7 @@ l'export et les buffs des skills joués.
 | Dégâts manquants | ★ un échec dit ce qui manque : « il manque 4 210 dégâts sur Kuhn ». Pas de conversion en rolls ni en stats : sans les artefacts, elle serait fausse. Le lien avec l'optimiseur reste une [piste](piste-simu-optimiseur.md) |
 | Ennemis | ★ ils jouent **et** tapent. SWARFARM `/api/v2/levels/` donne pour chaque ennemi son monstre (donc ses skills), son ATK, sa DEF, sa SPD et sa RES |
 | Crit | ★ coup par coup, contre la cible réelle : CR de fiche + lead CR + élément contre **cette** cible (+15 avantage, −15 désavantage, Pure neutre) ; une AoE calcule chaque cible à part. Sous 100 % : pas de crit, et l'alerte « crit pas capé : 88 % contre Golem 2 ». En désavantage, le coup est en plus écrasé (−30 %). Les ennemis critiquent toujours |
-| Variance | ★ pire cas fixe : tes coups à ×0,972, ceux des ennemis à ×1,028 (voir plus bas, à vérifier en jeu). Pas de tirage aléatoire en V1 |
+| Variance | ★ tes coups à la variance **moyenne** (×1) depuis le 2026-12-16, ceux des ennemis au pire cas (×1,028). Chaque vague affiche la marge de chaque ennemi de l'objectif et l'écart type de la variance (« Small Crystal 1 +508 ±84 ») ; l'[arbre des aléas](aleas-combat.md) en tire la probabilité de rater. Le pire cas fixe ×0,972 faisait rater des vagues qui ne ratent jamais en jeu |
 
 ## Côté code (2026-12-10)
 
@@ -122,8 +123,9 @@ Une cible ennemie se nomme par son nom, numérotée de gauche à droite en cas d
 
 D'après swcalc.cz (non officiel, tiré de relevés), la variance suit une loi **triangulaire** :
 ±2,8 % (de 0,972 à 1,028) pour les skills sur une stat, ±2,35 % (de 0,9765 à 1,0235) pour ceux
-sur les PV max de la cible. Une DEF cassée ne semble pas la changer. En pire cas, tes coups valent ×0,972 et
-ceux des ennemis ×1,028. Ces valeurs restent à vérifier en jeu.
+sur les PV max de la cible. Une DEF cassée ne semble pas la changer. Tes coups valent ×1 en moyenne,
+avec un écart type de 2,8 % / √6 ≈ 1,14 % par coup ; ceux des ennemis ×1,028 (pire cas). Ces valeurs
+restent à vérifier en jeu ; la vague 1 de Punisher B10 (2026-12-16) s'accorde avec elles.
 
 ## Sources
 

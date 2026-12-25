@@ -1,6 +1,7 @@
 //! L'onglet Combat : le déroulé du donjon d'une équipe, vague par vague (`swrayon::combat`).
 
 mod editor;
+mod odds;
 mod timeline;
 
 use eframe::egui::{self, RichText};
@@ -30,6 +31,8 @@ pub struct Sim {
     pub enemy_icons: Vec<Vec<Option<u32>>>,
     pub allies: Vec<Fighter>,
     pub floor: Floor,
+    /// Le plan joué, pour rejouer un scénario des aléas.
+    pub plan: combat::CombatPlan,
     pub run: Run,
 }
 
@@ -43,6 +46,8 @@ pub struct CombatTab {
     /// Change quand l'export ou un cache est rechargé : refait `setup`.
     generation: u64,
     edit: editor::EditorState,
+    /// Les aléas du run affiché ; oubliés quand le run est recalculé.
+    odds: odds::OddsPanel,
 }
 
 impl CombatTab {
@@ -117,6 +122,7 @@ fn show(ui: &mut egui::Ui, app: &mut App, tab: &mut CombatTab) {
     if tab.cache.as_ref().is_none_or(|(k, _)| *k != key) {
         let result = simulate(app, tab.team, tab.use_build);
         tab.cache = Some((key, result));
+        tab.odds = odds::OddsPanel::default();
     }
     let Some((_, result)) = &tab.cache else {
         return;
@@ -128,7 +134,12 @@ fn show(ui: &mut egui::Ui, app: &mut App, tab: &mut CombatTab) {
         changed |= editor::team_setup(ui, &mut app.criteria.teams[team], setup);
         match result {
             Err(e) => _ = ui.colored_label(RED, e),
-            Ok(sim) => verdict(ui, &sim.run),
+            Ok(sim) => {
+                verdict(ui, &sim.run);
+                if let Some(skills) = &app.skills {
+                    tab.odds.ui(ui, sim, skills);
+                }
+            }
         }
         ui.separator();
         changed |= editor::stray_waves(ui, &mut app.criteria.teams[team], setup);
@@ -147,7 +158,7 @@ fn show(ui: &mut egui::Ui, app: &mut App, tab: &mut CombatTab) {
                 fill.as_ref(),
             );
             if let Ok(sim) = result
-                && let Some(w) = sim.run.waves.iter().find(|w| w.wave == n)
+                && let Some(w) = tab.odds.shown_run(sim).waves.iter().find(|w| w.wave == n)
             {
                 timeline::wave(ui, app, sim, w);
             }
@@ -221,6 +232,7 @@ fn simulate(app: &App, team: usize, use_build: bool) -> Result<Sim, String> {
             .collect(),
         allies,
         floor: floor.clone(),
+        plan,
         run,
     })
 }

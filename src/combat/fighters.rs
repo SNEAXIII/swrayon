@@ -17,11 +17,12 @@ use crate::stats::{self, Sheet, Stats};
 ///
 /// - `report: None` : les runes en place dans l'export ; `Some` : la fiche du build du rapport
 ///   pour (équipe, `unit_id`) (l'équipe doit y figurer, sinon une erreur).
-/// - PV, ATK et DEF = fiche (mains d'équipement comprises) + base × `combat_pct` (tours, guilde,
-///   lead, sets Fight, déjà posés par `config::resolve`) + bonus de la relique en place, ou de
+/// - PV, ATK et DEF = fiche (mains d'équipement comprises) + base × `combat_pct` (tours du compte,
+///   guilde, lead, posés par `config::resolve` ; sets d'équipe **portés** par l'équipe, à la place
+///   des sets imposés que `resolve` compte) + bonus de la relique en place, ou de
 ///   celle du build du rapport (`combat_stats`) ; CD = fiche + `cd_points` ; vitesse =
 ///   `stats::combat_speed` avec le bonus du compte et du lead ; CR = fiche + CR du lead de
-///   l'équipe.
+///   l'équipe ; ACC et RES = fiche (le moteur ajoute les passifs de précision de l'équipe).
 /// - Chaque combattant porte les effets de ses artefacts (`DmgMods`) et le bonus de sa relique
 ///   (`Fighter::gear`) : ceux de l'export, ou ceux du build du rapport (retrouvés par id dans
 ///   `account`).
@@ -43,27 +44,48 @@ pub fn fighters(
 ) -> Result<Vec<Fighter>, String> {
     let (ti, members, lead_cr) = team_members(config, entry, bestiary)?;
     let team = &config.teams[ti];
+    // Les builds du rapport, et les runes que chaque membre porte : en place, ou celles du build.
+    let builds: Vec<Option<&MonsterReport>> = members
+        .iter()
+        .map(|t| report.map(|r| built(r, &team.name, t)).transpose())
+        .collect::<Result<_, _>>()?;
+    let worn: Vec<Vec<&Rune>> = members
+        .iter()
+        .zip(&builds)
+        .map(|(t, b)| match b {
+            None => account
+                .runes
+                .iter()
+                .filter(|r| r.owner == Some(t.monster.unit_id))
+                .collect(),
+            Some(b) => b
+                .runes
+                .iter()
+                .filter_map(|x| account.runes.iter().find(|r| r.id == x.id))
+                .collect(),
+        })
+        .collect();
+    let shift = team_sets_shift(&members, &worn);
     members
         .iter()
         .zip(&entry.members)
+        .zip(builds.into_iter().zip(&worn))
         .enumerate()
-        .map(|(position, (t, name))| {
+        .map(|(position, ((t, name), (b, runes)))| {
             let m = &t.monster;
-            let Some(r) = report.map(|r| built(r, &team.name, t)).transpose()? else {
-                let worn: Vec<&Rune> = account
-                    .runes
-                    .iter()
-                    .filter(|r| r.owner == Some(m.unit_id))
-                    .collect();
-                let member = Member {
-                    name,
-                    position,
-                    lead_cr: lead_cr[position],
-                };
-                return Ok(fighter(t, &member, &worn, &t.criteria, skills));
+            let member = Member {
+                name,
+                position,
+                lead_cr: lead_cr[position],
+            };
+            let mut c = t.criteria.clone();
+            for (p, add) in c.derived.combat_pct.iter_mut().zip(shift) {
+                *p += add;
+            }
+            let Some(r) = b else {
+                return Ok(fighter(t, &member, runes, &c, skills));
             };
             let sheet: Stats = std::array::from_fn(|i| r.stats[i].1);
-            let c = &t.criteria;
             let d = &c.derived;
             let speed = stats::combat_speed(m, &sheet, c.spd_bonus_pct);
             // La relique du build, retrouvée dans le compte.
@@ -81,11 +103,6 @@ pub fn fighters(
                 relic: None,
             };
             let combat = d.combat_stats_with(m, &sheet, speed, &bonus);
-            let member = Member {
-                name,
-                position,
-                lead_cr: lead_cr[position],
-            };
             Ok(assemble(
                 t,
                 &member,
@@ -96,6 +113,24 @@ pub fn fighters(
             ))
         })
         .collect()
+}
+
+/// Ce que les sets d'équipe **portés** (`worn`, les runes de chaque membre) changent au bonus
+/// de `combat_pct` que `config::resolve` a posé d'après les sets **imposés** : à ajouter à
+/// chaque membre (PV, ATK, DEF, en % de la base). Un set imposé mais pas porté (runes en place)
+/// est retiré, un set porté sans être demandé est ajouté.
+fn team_sets_shift(members: &[&ResolvedMonster], worn: &[Vec<&Rune>]) -> [f64; 3] {
+    let active: Vec<Vec<u8>> = worn
+        .iter()
+        .map(|runes| stats::active_sets(runes, stats::intangible_set(runes)))
+        .collect();
+    let imposed: Vec<Vec<u8>> = members
+        .iter()
+        .map(|t| config::imposed_team_sets(&t.criteria.sets))
+        .collect();
+    let have = config::team_sets_pct(active.iter().map(Vec::as_slice));
+    let asked = config::team_sets_pct(imposed.iter().map(Vec::as_slice));
+    std::array::from_fn(|k| have[k] - asked[k])
 }
 
 /// Un membre d'équipe tel que le plan le voit : son nom écrit, sa position et le CR que le lead
@@ -150,6 +185,8 @@ pub fn assemble(
         speed: stats::combat_speed(m, sheet, c.spd_bonus_pct) as u32,
         crit_rate: sheet[Sheet::Cr] + member.lead_cr,
         crit_dmg: sheet[Sheet::Cd] + c.derived.cd_points,
+        accuracy: sheet[Sheet::Acc],
+        resistance: sheet[Sheet::Res],
         skills: m
             .skills
             .iter()

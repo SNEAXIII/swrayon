@@ -139,8 +139,83 @@ pub struct Account {
     /// Les artefacts équipés et libres (intangibles compris : à l'appelant de les écarter).
     pub artifacts: Vec<Artifact>,
     pub relics: Vec<Relic>,
+    /// Les bâtiments de gloire du compte (`deco_list`) ; `None` si l'export n'en a pas.
+    pub buildings: Option<Buildings>,
     /// Avertissements de lecture (reliques de type inconnu).
     pub warnings: Vec<String>,
+}
+
+/// Les bâtiments de gloire qui donnent des stats en combat, par niveau. Identifiants de
+/// `deco_list` : 4 Guardstone (DEF), 8 Crystal Altar (PV), 9 Ancient Sword (ATK), 15 à 19 les
+/// Sanctuaires Feu, Eau, Vent, Lumière, Ténèbres (ATK de leur élément), 31 Fallen Ancient
+/// Guardian (CD). Tous montent au niveau 20, qui donne l'ancien maximum du niveau 10 (Com2uS,
+/// v6.2.7). Tables : wiki Fandom des bâtiments, reprises par RuneManager et jaswa
+/// (`account-buildings.ts`, lu le 2026-12-16) ; SWARFARM donne les mêmes maxima.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Buildings {
+    /// (identifiant, niveau) de chaque bâtiment de `deco_list`.
+    pub levels: Vec<(u32, u8)>,
+}
+
+/// CD du Fallen Ancient Guardian par niveau (0 : pas construit).
+const GUARDIAN_CD: [f64; 21] = [
+    0.0, 1.0, 2.0, 3.0, 5.0, 6.0, 7.0, 9.0, 10.0, 11.0, 12.0, 13.0, 15.0, 16.0, 18.0, 19.0, 20.0,
+    22.0, 23.0, 24.0, 25.0,
+];
+
+impl Buildings {
+    /// Tous au maximum : le repli d'un export sans `deco_list`.
+    pub fn max() -> Self {
+        Buildings {
+            levels: [4, 8, 9, 15, 16, 17, 18, 19, 31]
+                .into_iter()
+                .map(|id| (id, 20))
+                .collect(),
+        }
+    }
+
+    fn level(&self, id: u32) -> usize {
+        self.levels
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map_or(0, |(_, l)| usize::from(*l).min(20))
+    }
+
+    /// % de la base : 1 par niveau.
+    fn one_per_level(&self, id: u32) -> f64 {
+        self.level(id) as f64
+    }
+
+    /// PV en % de la base (Crystal Altar).
+    pub fn hp_pct(&self) -> f64 {
+        self.one_per_level(8)
+    }
+
+    /// ATK en % de la base : Ancient Sword, plus le Sanctuaire de l'élément (nom SWARFARM : «
+    /// Water »…), 1 par niveau et 21 au niveau 20.
+    pub fn atk_pct(&self, element: &str) -> f64 {
+        let sanctuary = match element {
+            "Fire" => 15,
+            "Water" => 16,
+            "Wind" => 17,
+            "Light" => 18,
+            "Dark" => 19,
+            _ => return self.one_per_level(9),
+        };
+        let level = self.level(sanctuary);
+        let element_pct = if level == 20 { 21.0 } else { level as f64 };
+        self.one_per_level(9) + element_pct
+    }
+
+    /// DEF en % de la base (Guardstone).
+    pub fn def_pct(&self) -> f64 {
+        self.one_per_level(4)
+    }
+
+    /// Points de CD (Fallen Ancient Guardian).
+    pub fn cd_points(&self) -> f64 {
+        GUARDIAN_CD[self.level(31)]
+    }
 }
 
 #[derive(Deserialize)]
@@ -153,6 +228,14 @@ struct RawExport {
     relics: Vec<RawRelic>,
     #[serde(default)]
     rune_lock_list: Vec<RawLock>,
+    #[serde(default)]
+    deco_list: Option<Vec<RawDeco>>,
+}
+
+#[derive(Deserialize)]
+struct RawDeco {
+    master_id: u32,
+    level: u8,
 }
 
 #[derive(Deserialize)]
@@ -320,11 +403,15 @@ pub fn load(path: impl AsRef<std::path::Path>) -> Result<Account, String> {
     for (owner, relic) in engraved {
         add(relic, Some(owner));
     }
+    let buildings = raw.deco_list.map(|list| Buildings {
+        levels: list.into_iter().map(|d| (d.master_id, d.level)).collect(),
+    });
     Ok(Account {
         monsters,
         runes,
         artifacts,
         relics,
+        buildings,
         warnings,
     })
 }

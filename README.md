@@ -34,7 +34,9 @@ automatiquement un groupe de monstres selon mes critères, mes priorités et mes
 5. `cargo coherence [--sell 90] [--fast 10]` juge chaque rune du compte : archétype, cohérence, verdict, gemme
    et meules proposées ([fiche](docs/coherence-runes.md)).
 6. `cargo combat <toml> [--team <nom>] [--build]` déroule chaque vague d'un donjon tour par tour et dit si elle
-   tombe ([fiche](docs/simulateur-combat.md)) ; l'onglet Combat de `cargo gui` en donne la frise.
+   tombe ([fiche](docs/simulateur-combat.md)) ; l'onglet Combat de `cargo gui` en donne la frise. Les
+   aléas (debuffs résistés, alliés d'attaque groupée) donnent la probabilité de nettoyer l'étage et les
+   scénarios ratés ([fiche](docs/aleas-combat.md)).
 
 Raccourcis ([`.cargo/config.toml`](.cargo/config.toml)) : `cargo opt <toml>`, `cargo current <toml>`,
 `cargo gui`, `cargo bestiary`, `cargo coherence`, `cargo combat <toml>`, `cargo tr` (tests en release).
@@ -80,5 +82,5 @@ l'étage, sinon le rapport dit « Floor not cleared ».
 - [Piste : optimiser les artefacts](docs/piste-artefacts.md) (faite)
 - [ADR](docs/adr/) : les décisions difficiles à défaire
 - [Piste : le simulateur fixe les minimums](docs/piste-simu-optimiseur.md) (faite : contrainte de kill)
-- [Aléas du combat](docs/aleas-combat.md) (décidé, pas codé) ; pistes : [l'IA auto des monstres](docs/piste-ia-monstres.md), [réussite minimale exigée](docs/piste-reussite-minimale.md)
+- [Aléas du combat](docs/aleas-combat.md) (phase 1 codée) ; pistes : [l'IA auto des monstres](docs/piste-ia-monstres.md), [réussite minimale exigée](docs/piste-reussite-minimale.md)
 - [CONTEXT.md](CONTEXT.md) : le vocabulaire du projet

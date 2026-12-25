@@ -5,7 +5,7 @@
 //! cible par cible au lieu d'une espérance, et les variables de combat (PV courants) sont remplies.
 
 use super::engine::Fighter;
-use super::{ALLY_VARIANCE, ENEMY_VARIANCE, GLANCING};
+use super::{ALLY_VARIANCE, ENEMY_VARIANCE, GLANCING, VARIANCE_SIGMA};
 use crate::damage::{self, Crit, HitInput};
 pub use crate::damage::{def_factor, element_cr};
 use crate::skills::{Formula, Skill, Vars};
@@ -23,6 +23,9 @@ pub struct Attack {
 pub struct Strike {
     /// Dégâts arrondis à l'inférieur.
     pub damage: u32,
+    /// Écart type des dégâts dû à la variance (la part du skill, pas les dégâts en plus
+    /// d'artefact), écrasement compris ; 0 pour un coup ennemi (pire cas fixe).
+    pub spread: f64,
     pub crit: bool,
     /// CR atteint contre cette cible, élément compris.
     pub crit_rate: f64,
@@ -122,9 +125,11 @@ impl Attack {
             reduction: 0.0,
             hits: 1,
         };
-        let damage = self.raw(attacker, target, target_def, &side);
+        let (varying, fixed) = self.parts(attacker, target, target_def, &side);
+        let glance = if glancing { 1.0 - GLANCING } else { 1.0 };
         Strike {
-            damage: finish(damage, glancing),
+            damage: finish(varying + fixed, glancing),
+            spread: varying * glance * VARIANCE_SIGMA,
             crit,
             crit_rate,
             glancing,
@@ -147,9 +152,10 @@ impl Attack {
             reduction: (reduction / 100.0).clamp(0.0, 1.0),
             hits: self.hits,
         };
-        let damage = self.raw(attacker, target, target_def, &side);
+        let (varying, fixed) = self.parts(attacker, target, target_def, &side);
         Strike {
-            damage: finish(damage, false),
+            damage: finish(varying + fixed, false),
+            spread: 0.0,
             crit: true,
             crit_rate: 100.0,
             glancing: false,
@@ -157,7 +163,15 @@ impl Attack {
     }
 
     /// `damage::hit` sur les stats de combat, avant écrasement.
-    fn raw(&self, attacker: &Fighter, target: &Fighter, target_def: f64, side: &Side) -> f64 {
+    /// Les dégâts du coup en deux parts : celle que la variance touche (le skill), et les dégâts
+    /// en plus d'artefact, fixes ; la réduction des dégâts reçus touche les deux.
+    fn parts(
+        &self,
+        attacker: &Fighter,
+        target: &Fighter,
+        target_def: f64,
+        side: &Side,
+    ) -> (f64, f64) {
         let vars = Vars {
             atk: f64::from(attacker.atk),
             hp: f64::from(attacker.max_hp),
@@ -175,7 +189,7 @@ impl Attack {
             attack_cur_hp: f64::from(attacker.hp),
             attack_loss_hp: f64::from(attacker.max_hp.saturating_sub(attacker.hp)),
         };
-        let hit = damage::hit(&HitInput {
+        let varying = damage::hit(&HitInput {
             formula: self.formula.eval(&vars),
             skillups: self.bonus,
             hits: side.hits,
@@ -184,9 +198,11 @@ impl Attack {
             dmg_pct: side.dmg_pct,
             target_def,
             variance: side.variance,
-            additional: side.additional,
+            additional: 0.0,
         });
-        hit * (1.0 - side.reduction)
+        let fixed = side.additional * f64::from(side.hits);
+        let kept = 1.0 - side.reduction;
+        (varying * kept, fixed * kept)
     }
 }
 

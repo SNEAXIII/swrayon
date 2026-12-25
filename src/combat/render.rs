@@ -51,6 +51,13 @@ pub fn render(run: &Run, allies: &[Fighter], floor: &Floor) -> String {
             WaveStatus::NotComputed => "not computed (no sequence)".to_string(),
         };
         let _ = writeln!(out, "Wave {}: {verdict}", w.wave);
+        if !w.margins.is_empty() {
+            let _ = writeln!(
+                out,
+                "  Damage margin (average rolls, ±1 standard deviation): {}",
+                super::margins_text(&w.margins)
+            );
+        }
         let foes: Vec<String> = enemy_labels(
             w.wave
                 .checked_sub(1)

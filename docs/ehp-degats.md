@@ -51,9 +51,9 @@ les PV, la DEF ou la SPD du monstre.
 | Cible | ★ par équipe : PV et DEF du boss ou de l'ennemi visé. DEF absente = 800, comme SWOP. PV absents = 0, avec un avertissement si le skill tape sur les PV de la cible |
 | Monstre hors équipe | cible par défaut : DEF 800, PV 0 |
 | Stats utilisées | ★ `DMG` : stats de combat (fiche + tours + compétence de guilde + lead de l'équipe), comme pour la vitesse. `EHP` et `EHP_D` : stats de combat aussi, tours, guilde et lead compris (par défaut ; `ehp_combat = false`, case « Combat EHP » décochée : la fiche, comme SWOP, environ 27 % de moins). Les min/max des 8 stats de fiche restent sans bonus ni lead |
-| Sets d'équipe | ★ par set **imposé** par les `sets` d'un membre (la combinaison qui en a le moins), à chaque membre de l'équipe : Fight +8 % de l'ATK de base, Determination +8 % de la DEF, Enhance +8 % des PV ; l'équipe courante seulement, même en raid. Un set d'équipe porté sans être demandé n'est pas compté. Accuracy et Tolerance (ACC, RES) sont ignorés |
+| Sets d'équipe | ★ par set **imposé** par les `sets` d'un membre (la combinaison qui en a le moins), à chaque membre de l'équipe : Fight +8 % de l'ATK de base, Determination +8 % de la DEF, Enhance +8 % des PV ; l'équipe courante seulement, même en raid. Un set d'équipe porté sans être demandé n'est pas compté par l'optimiseur ; le simulateur de combat compte, lui, les sets **portés** (runes en place ou du build). Accuracy et Tolerance (ACC, RES) sont ignorés |
 | Buff ATK | ★ option d'équipe `atk_buff` (case « ATK buff ») : +50 % de l'**ATK totale** de combat (runes, tours et lead compris : ATK × 1,5), d'après deux fils du forum Com2uS de 2015, sans source officielle. Compté dans `DMG` et donc dans le partage ATK/CD de son poids |
-| Tours | ★ supposées au max, sans réglage : PV +20 %, ATK +20 %, DEF +20 %, CD +25 %, ATK de l'élément du monstre +21 %, en % de la stat de base, ajoutés aux % des runes. La SPD garde `bonus_vitesse` |
+| Tours | ★ **lues dans l'export** (`deco_list`, depuis le 2026-12-16) : Crystal Altar (PV), Ancient Sword (ATK), Guardstone (DEF), 1 % de la base par niveau ; Sanctuaire de l'élément du monstre (ATK), 1 % par niveau et 21 % au niveau 20 ; Fallen Ancient Guardian (CD), de 1 à 25 points. Niveau max 20 (l'ancien max du niveau 10). Un export sans `deco_list` les prend au max (PV, ATK, DEF +20 %, élément +21 %, CD +25). La SPD garde `bonus_vitesse` (Sky Tribe Totem non lu) |
 | Compétences de guilde | ★ toujours PV/ATK/DEF +5 %, quel que soit le contenu : chaque contenu (Cairos, raid, Labyrinthe, Rift) a la sienne, et toutes valent +5 % |
 | SPD des formules | ★ vitesse de combat (`ATTACK_SPEED`) : bonus du compte et lead compris |
 | Crit | ★ moyenne selon le CR ; `assume_crit` : coup critique uniquement |
@@ -117,7 +117,7 @@ monstre, pas pour prédire le chiffre affiché.
 | Crit × (1 + CD) | mécanique connue | bonne |
 | Défense `1000 / (1142 + 3,572 × DEF)` | swcalc (relevés en jeu à ~0,1 %) | moyenne |
 | Coups multiples | `hits` de SWARFARM : 1 à 8 coups, mais 102 skills à 0 (donnée manquante) | moyenne : total = formule × coups, 1 coup si 0 |
-| Tours au max, SPD de combat | mémoire et hypothèse | à vérifier |
+| Tours lues dans l'export, SPD de combat | table des bâtiments de jaswa (`account-buildings.ts`, d'après le wiki Fandom, RuneManager et SWARFARM), vérifiée en jeu le 2026-12-16 sur Julie (Thousand Shots laisse un Medium Crystal de Punisher B10 à quelques PV, comme le simulateur) | SPD à vérifier |
 
 Vérification prévue : comparer à l'option 2 de SWOP (dégâts par skill) sur 2 ou 3 monstres, avec
 les mêmes réglages (DEF ennemie 800, montées max, crit).

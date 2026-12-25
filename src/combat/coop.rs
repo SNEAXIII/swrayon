@@ -9,6 +9,7 @@
 
 use super::effects::{ActiveEffect, AtbChange};
 use super::engine::{Battle, Boost, Failure, Fighter, HitLog};
+use super::odds::Outcome;
 use super::passives;
 use super::plan::Target;
 use crate::skills::Skill;
@@ -90,10 +91,59 @@ fn has_skill(f: &Fighter, com2us_id: u32) -> bool {
 
 impl Battle<'_> {
     /// Les alliés qui attaquent avec `actor` pour `rule` : ceux de `with` (vérifiés), sinon le
-    /// premier allié vivant possible dans l'ordre des membres.
+    /// premier allié vivant possible dans l'ordre des membres. Quand le dé explore les aléas, ils
+    /// sont tirés parmi les alliés vivants possibles, chaque groupe à probabilité égale, autant
+    /// que `with` en nomme (un sans `with`) ; la première issue est celle du dé fixe.
     // ponytail: sans ` with`, un seul allié, même pour le Team Up d'Icaru (« jusqu'à 3 selon sa
-    // DEF », seuils inconnus) : écrire ` with` pour en simuler plus.
+    // DEF », seuils inconnus) : écrire ` with` pour en simuler plus. Tirage à probabilités
+    // égales, non vérifié en jeu.
     pub(super) fn coop_allies(
+        &mut self,
+        actor: usize,
+        skill: &Skill,
+        rule: AllyAttack,
+        with: Option<&[usize]>,
+        warnings: &mut Vec<String>,
+    ) -> Result<Vec<usize>, Failure> {
+        let fixed = self.fixed_coop_allies(actor, skill, rule, with, warnings)?;
+        if !self.dice.explores() {
+            return Ok(fixed);
+        }
+        let candidates: Vec<usize> = (0..self.allies.len())
+            .filter(|&i| i != actor && rule.admits(family(&self.allies[i].f)))
+            .filter(|&i| self.allies[i].alive())
+            .collect();
+        let n = with
+            .map_or(1, <[usize]>::len)
+            .min(rule.max)
+            .min(candidates.len());
+        let mut groups = combinations(&candidates, n);
+        if groups.len() < 2 {
+            return Ok(fixed);
+        }
+        // Le groupe du dé fixe d'abord, s'il est tirable.
+        if let Some(k) = groups.iter().position(|g| *g == fixed) {
+            groups.swap(0, k);
+        }
+        let who = self.allies[actor].f.name.clone();
+        let p = 1.0 / groups.len() as f64;
+        let outcomes = groups
+            .iter()
+            .map(|g| {
+                let names: Vec<&str> = g.iter().map(|&i| self.allies[i].f.name.as_str()).collect();
+                Outcome {
+                    probability: p,
+                    label: format!("{who}'s {} with {}", skill.name, names.join(", ")),
+                    notable: true,
+                }
+            })
+            .collect();
+        let chosen = self.dice.roll(outcomes);
+        Ok(groups.swap_remove(chosen))
+    }
+
+    /// Les alliés du dé fixe : ceux de `with` (vérifiés), sinon le premier allié vivant possible.
+    fn fixed_coop_allies(
         &self,
         actor: usize,
         skill: &Skill,
@@ -204,6 +254,21 @@ impl Battle<'_> {
             1.0
         }
     }
+}
+
+/// Les groupes de `k` éléments de `items`, dans l'ordre.
+fn combinations(items: &[usize], k: usize) -> Vec<Vec<usize>> {
+    if k == 0 {
+        return vec![Vec::new()];
+    }
+    let mut out = Vec::new();
+    for (i, &first) in items.iter().enumerate() {
+        for mut rest in combinations(&items[i + 1..], k - 1) {
+            rest.insert(0, first);
+            out.push(rest);
+        }
+    }
+    out
 }
 
 /// Un skill passif ne fait pas attaquer d'allié (celui de Sabrina répète son S1 et son S2).

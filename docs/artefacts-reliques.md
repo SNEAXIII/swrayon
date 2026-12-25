@@ -272,8 +272,9 @@ Exemple : Teshar porte une Conquest ATK +3 (`[1, 2000, 1]`) : +1 % de dégâts p
   variance (ci-dessous). Les points ci-dessus restent sans source.
 
 Variance (swcalc) : triangulaire, ±2,8 % pour les dégâts sur une stat, ±2,35 % pour les dégâts
-directs sur les PV max ; appliquée avant les dégâts en plus. Le pire cas garde 0,972 partout,
-un peu plus prudent pour les skills sur les PV.
+directs sur les PV max ; appliquée avant les dégâts en plus. Le simulateur joue tes coups à la
+variance moyenne et compte son écart (±2,8 % partout, un peu plus large que vrai pour les skills
+sur les PV) ; voir les [aléas du combat](aleas-combat.md).
 
 ## Presets de deck (sortis le 2026-04-30)
 

@@ -6,18 +6,23 @@ pub mod damage;
 pub mod effects;
 pub mod engine;
 pub mod fighters;
+pub mod odds;
 pub mod passives;
 pub mod plan;
 pub mod render;
 
 pub use engine::{
-    Failure, Fighter, FighterGear, HitLog, Run, TurnLog, WaveRun, WaveStatus, resolve_enemy,
-    simulate, simulate_bound, suggest_sequence,
+    Failure, Fighter, FighterGear, HitLog, Margin, Run, TurnLog, WaveRun, WaveStatus,
+    resolve_enemy, simulate, simulate_bound, suggest_sequence,
 };
 
 pub use coop::{CoopLog, partners};
 pub use effects::{ActiveEffect, AtbChange, EffectKind};
 pub use fighters::{Member, assemble, fighter, fighters, team_members};
+pub use odds::{
+    Cause, Dice, Odds, SCENARIO_CAP, Scenario, clear_chance, margins_text, normal_cdf, odds,
+    percent, render_odds, replay,
+};
 pub use passives::{PassiveLog, is_passive};
 pub use render::{enemy_labels, render};
 
@@ -34,9 +39,15 @@ pub const ATK_UP: f64 = 0.50;
 pub const MARK: f64 = 0.25;
 /// Ignore DEF : la DEF de la cible compte pour 0.
 pub const IGNORE_DEF: f64 = 0.0;
-/// Variance au pire cas : les coups alliés valent ×0,972.
-pub const ALLY_VARIANCE: f64 = 0.972;
-/// Variance au pire cas : les coups ennemis valent ×1,028.
+/// Variance des coups alliés : la moyenne (×1). L'écart dû à la variance est compté à part
+/// (`VARIANCE_SIGMA`, `odds.rs`).
+pub const ALLY_VARIANCE: f64 = 1.0;
+/// Écart type relatif de la variance d'un coup : loi triangulaire sur ±2,8 % (swcalc), écart
+/// type 2,8 % / √6.
+// ponytail: ±2,8 % pour tous les skills ; swcalc donne ±2,35 % pour ceux sur les PV max de la
+// cible.
+pub const VARIANCE_SIGMA: f64 = 0.028 / 2.449_489_742_783_178;
+/// Variance au pire cas : les coups ennemis valent ×1,028 (sans écart compté).
 pub const ENEMY_VARIANCE: f64 = 1.028;
 /// Écrasé : −30 % de dégâts.
 pub const GLANCING: f64 = 0.30;

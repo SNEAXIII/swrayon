@@ -1,6 +1,6 @@
 use swrayon::combat::{
-    CombatPlan, Condition, Failure, Fighter, FighterGear, PlannedTurn, Priority, PriorityTarget,
-    Target, WavePlan, WaveStatus, simulate, simulate_bound, suggest_sequence,
+    ALLY_VARIANCE, CombatPlan, Condition, Failure, Fighter, FighterGear, PlannedTurn, Priority,
+    PriorityTarget, Target, WavePlan, WaveStatus, simulate, simulate_bound, suggest_sequence,
 };
 use swrayon::config::{HpState, Team, element_name};
 use swrayon::dungeons::{Dungeons, Enemy, Floor};
@@ -460,9 +460,9 @@ fn foe(name: &str, element: &str, hp: u32, def: u32) -> Enemy {
 }
 
 /// Dégâts d'un coup non critique à la main : 3 × ATK 2 000 × (1 + 0,2 de montées) × 1000 /
-/// (1142 + 3,572 × DEF) × 0,972.
+/// (1142 + 3,572 × DEF) × variance (ALLY_VARIANCE).
 fn by_hand(def: f64) -> f64 {
-    3.0 * 2_000.0 * 1.2 * 1000.0 / (1142.0 + 3.572 * def) * 0.972
+    3.0 * 2_000.0 * 1.2 * 1000.0 / (1142.0 + 3.572 * def) * ALLY_VARIANCE
 }
 
 /// Le même coup critique, CD 80 : le terme de crit vaut 1 + 0,2 + 0,8 = 2,0 (montées additives).
@@ -511,9 +511,10 @@ fn a_hit_matches_the_hand_computation() {
     );
     let run = simulate(&p, &[teshar], &floor, &no_skills());
     let hit = &run.waves[0].turns[0].hits[0];
-    // 2 000 ATK × 4,2 × (1 + 3 × 10 %) × 1000 / (1142 + 3,572 × DEF) × 0,972.
-    let expected =
-        (2_000.0 * 4.2 * 1.3 * 1000.0 / (1142.0 + 3.572 * f64::from(def)) * 0.972).floor() as u32;
+    // 2 000 ATK × 4,2 × (1 + 3 × 10 %) × 1000 / (1142 + 3,572 × DEF) × variance (ALLY_VARIANCE).
+    let expected = (2_000.0 * 4.2 * 1.3 * 1000.0 / (1142.0 + 3.572 * f64::from(def))
+        * ALLY_VARIANCE)
+        .floor() as u32;
     assert_eq!(hit.damage, expected);
     assert!(!hit.crit && !hit.glancing);
     assert_eq!(hit.crit_rate, 30.0);
@@ -841,7 +842,8 @@ fn gb12_wave_2_def_break_tempest_and_atk_up() {
     assert!((after / before - 1.5).abs() < 0.001, "{before} -> {after}");
     // Et DEF↓ comptait bien : sans, le coup serait plus faible.
     let k = &floor.waves[1][1];
-    let plain = 4.2 * 1.2 * 3_000.0 * 2.0 * 0.972 * 1_000.0 / (1_140.0 + 3.5 * f64::from(k.def));
+    let plain =
+        4.2 * 1.2 * 3_000.0 * 2.0 * ALLY_VARIANCE * 1_000.0 / (1_140.0 + 3.5 * f64::from(k.def));
     assert!(before > plain * 1.5, "{before} vs {plain}");
 }
 
@@ -1661,9 +1663,10 @@ fn suggest_sequence_survives_an_enemy_playing_first_in_a_one_shot_wave() {
 
 /// Le coup d'un skill à un coup (`striking(.., 3.0, ..)`, CR 100 contre le même élément) avec le
 /// CD `cd` (en %), à la main : 3 × ATK 2 000 × (1 + 0,2 + CD) × 1000 / (1142 + 3,572 × DEF) ×
-/// 0,972.
+/// ALLY_VARIANCE.
 fn crit_by_hand(cd: f64, def: f64) -> u32 {
-    (3.0 * 2_000.0 * (1.2 + cd / 100.0) * 1000.0 / (1142.0 + 3.572 * def) * 0.972).floor() as u32
+    (3.0 * 2_000.0 * (1.2 + cd / 100.0) * 1000.0 / (1142.0 + 3.572 * def) * ALLY_VARIANCE).floor()
+        as u32
 }
 
 fn geared(mods: DmgMods, relic: RelicBonus, skills: Vec<Skill>) -> Fighter {
@@ -1768,9 +1771,9 @@ fn element_dmg_conquest_and_additional_damage_count() {
     };
     let f = geared(mods, relic, vec![striking(1, None, 3.0, false)]);
     let hit = first_hit(&[f], 1_000_000, 100, 1);
-    // (3 × 2 000 × 2,0 × 1,15 × défense × 0,972) + 1 % de l'ATK par coup.
+    // (3 × 2 000 × 2,0 × 1,15 × défense × variance (ALLY_VARIANCE)) + 1 % de l'ATK par coup.
     let def = 1000.0 / (1142.0 + 3.572 * 100.0);
-    let expected: f64 = 3.0 * 2_000.0 * 2.0 * 1.15 * def * 0.972 + 20.0;
+    let expected: f64 = 3.0 * 2_000.0 * 2.0 * 1.15 * def * ALLY_VARIANCE + 20.0;
     assert_eq!(hit.damage, expected.floor() as u32);
 }
 
@@ -1800,7 +1803,7 @@ fn the_hp_selector_changes_an_attack_cur_hp_rate_formula() {
         run.waves[0].turns[0].hits[0].damage
     };
     let by = |rate: f64| {
-        (2_000.0 * (2.0 - rate) * 1000.0 / (1142.0 + 3.572 * 100.0) * 0.972).floor() as u32
+        (2_000.0 * (2.0 - rate) * 1000.0 / (1142.0 + 3.572 * 100.0) * ALLY_VARIANCE).floor() as u32
     };
     assert_eq!(play(None, 30.0), by(0.5));
     assert_eq!(play(Some(HpState::Full), 30.0), by(1.0));
@@ -1896,7 +1899,8 @@ fn slot_and_first_hit_crit_dmg_apply_to_a_damaging_passive() {
     let run = simulate(&plan(vec![w], 1), &[f], &floor, &no_skills());
     let passive = run.waves[0].turns[0].passive.as_ref().expect("passive");
     // 3,7 × ATK 2 000 × (1 + 0,3 de montées + CD 80 + 50 (S3) + 20 (1er coup)).
-    let expected: f64 = 3.7 * 2_000.0 * (1.3 + 1.5) * 1000.0 / (1142.0 + 3.572 * 100.0) * 0.972;
+    let expected: f64 =
+        3.7 * 2_000.0 * (1.3 + 1.5) * 1000.0 / (1142.0 + 3.572 * 100.0) * ALLY_VARIANCE;
     assert_eq!(passive.hits[0].damage, expected.floor() as u32);
 }
 

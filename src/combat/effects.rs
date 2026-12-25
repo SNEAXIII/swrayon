@@ -1,8 +1,11 @@
-//! Effets des skills joués : DEF↓, ATK↑, marque, ignore DEF et barre d'attaque ±, tous à 100 %
-//! (les chances de la fiche ne se tirent pas). Les soins, boucliers, contrôles, purges et
-//! résurrections sont ignorés sans bruit ; tout autre effet donne un avertissement.
+//! Effets des skills joués : DEF↓, ATK↑, marque, ignore DEF et barre d'attaque ±. Un debuff
+//! d'un allié sur un ennemi est un aléa (`odds.rs`) : posé avec la chance de l'effet × (1 −
+//! résistance) ; le dé fixe le pose toujours. Les autres effets passent à 100 %. Les soins,
+//! boucliers, contrôles, purges et résurrections sont ignorés sans bruit ; tout autre effet
+//! donne un avertissement.
 
 use super::engine::Battle;
+use super::odds::Outcome;
 use super::plan::Target;
 use crate::config;
 use crate::skills::{Skill, SkillEffect};
@@ -71,9 +74,34 @@ enum Scope {
 
 #[derive(Debug, Clone, Copy)]
 enum Change {
-    Lasting(EffectKind, u32),
+    Lasting(Lasting),
     /// Gain en % de la barre.
     Atb(u32),
+}
+
+/// Un effet durable à poser.
+#[derive(Debug, Clone, Copy)]
+struct Lasting {
+    kind: EffectKind,
+    turns: u32,
+    /// Chance de la fiche, en % (100 si SWARFARM n'en donne pas).
+    chance: f64,
+    /// Soumis au jet ACC contre RES (pas un effet « Guaranteed… »).
+    resistible: bool,
+}
+
+/// Résistance plancher : un debuff est résisté au moins 15 % du temps.
+pub const MIN_RESIST: f64 = 15.0;
+
+/// Probabilité qu'un debuff de chance `chance` (%) passe sur une cible de RES `res` d'un lanceur
+/// d'ACC `acc` : chance × (1 − max(RES − ACC, 15 %)) ; sans jet de résistance, la chance seule.
+pub fn landing_chance(chance: f64, resistible: bool, res: f64, acc: f64) -> f64 {
+    let chance = (chance / 100.0).clamp(0.0, 1.0);
+    if !resistible {
+        return chance;
+    }
+    let resist = ((res - acc).max(MIN_RESIST) / 100.0).min(1.0);
+    chance * (1.0 - resist)
 }
 
 /// Les effets d'un skill, lus avant les dégâts (ignore DEF les concerne) et posés après.
@@ -245,7 +273,14 @@ impl Battle<'_> {
                 Class::IgnoreDef => plan.ignore_def = true,
                 Class::Lasting(kind) => {
                     let turns = e.quantity.map_or(1, |q| q.round().max(1.0) as u32);
-                    plan.items.push((Change::Lasting(kind, turns), scope(e)));
+                    let lasting = Lasting {
+                        kind,
+                        turns,
+                        // SWARFARM donne 0 ou rien pour un effet sans chance écrite.
+                        chance: e.chance.filter(|&c| c > 0.0).unwrap_or(100.0),
+                        resistible: !note.trim().to_lowercase().starts_with("guaranteed"),
+                    };
+                    plan.items.push((Change::Lasting(lasting), scope(e)));
                 }
                 Class::Atb => {
                     // `all` sans quantité (Resurge) : barre pleine ; sinon la quantité fait foi.
@@ -262,9 +297,9 @@ impl Battle<'_> {
                 Class::Silent | Class::Unhandled | Class::DamageUp => {}
             }
         }
-        // Passif de Shaina : DEF↓ 1 tour sur chaque ennemi touché par une attaque.
-        // ponytail: posé à la fin du skill comme les autres effets, et toujours réussi (pas de
-        // jet ACC contre RES, comme tous les effets du simulateur ; `cap_acc` le rend sûr à 85 %).
+        // Passif de Shaina : DEF↓ 1 tour sur chaque ennemi touché par une attaque, avec un jet de
+        // résistance comme les autres debuffs.
+        // ponytail: posé à la fin du skill comme les autres effets.
         if matches!(actor, Target::Ally(_))
             && super::passives::breaks_def_on_attack(who)
             && !skill.multiplier_formula_raw.is_empty()
@@ -274,8 +309,13 @@ impl Battle<'_> {
             } else {
                 Scope::Chosen
             };
-            plan.items
-                .push((Change::Lasting(EffectKind::DefBreak, 1), scope));
+            let lasting = Lasting {
+                kind: EffectKind::DefBreak,
+                turns: 1,
+                chance: 100.0,
+                resistible: true,
+            };
+            plan.items.push((Change::Lasting(lasting), scope));
         }
         plan
     }
@@ -359,9 +399,17 @@ impl Battle<'_> {
         let mut warnings = plan.warnings;
         for (change, scope) in plan.items {
             match change {
-                Change::Lasting(kind, turns) => {
+                Change::Lasting(Lasting {
+                    kind,
+                    turns,
+                    chance,
+                    resistible,
+                }) => {
                     let label = (kind.label(), kind.harmful());
                     for holder in self.holders(actor, scope, label, chosen, &mut warnings) {
+                        if !self.lands(actor, holder, kind, chance, resistible, &mut warnings) {
+                            continue;
+                        }
                         let own_turn = holder == actor;
                         let unit = self.unit_mut(holder);
                         let kept = match unit.effects.iter_mut().find(|h| h.kind == kind) {
@@ -398,6 +446,51 @@ impl Battle<'_> {
             }
         }
         (applied, atb, warnings)
+    }
+
+    /// Le debuff `kind` d'un allié passe-t-il sur l'ennemi `holder` ? Un aléa quand sa
+    /// probabilité est sous 100 % : posé d'abord (l'issue du dé fixe), résisté ensuite. Un debuff
+    /// résisté est signalé sur la carte du tour. Les autres effets passent toujours.
+    // ponytail: les debuffs des ennemis sur tes alliés passent toujours (pire cas), sans jet.
+    fn lands(
+        &mut self,
+        actor: Target,
+        holder: Target,
+        kind: EffectKind,
+        chance: f64,
+        resistible: bool,
+        warnings: &mut Vec<String>,
+    ) -> bool {
+        let (Target::Ally(a), Target::Enemy(_)) = (actor, holder) else {
+            return true;
+        };
+        if !kind.harmful() {
+            return true;
+        }
+        let caster = &self.allies[a].f;
+        let target = &self.unit(holder).f;
+        let p = landing_chance(chance, resistible, target.resistance, caster.accuracy);
+        if p >= 1.0 {
+            return true;
+        }
+        let what = format!("{}: {} on {}", caster.name, kind.label(), target.name);
+        let landed = p > 0.0
+            && self.dice.roll(vec![
+                Outcome {
+                    probability: p,
+                    label: format!("{what} landed"),
+                    notable: false,
+                },
+                Outcome {
+                    probability: 1.0 - p,
+                    label: format!("{what} resisted"),
+                    notable: true,
+                },
+            ]) == 0;
+        if !landed {
+            warnings.push(format!("{what} resisted"));
+        }
+        landed
     }
 
     /// Fin du tour de `who` : ses effets perdent un tour, sauf ceux qu'il vient de se poser.

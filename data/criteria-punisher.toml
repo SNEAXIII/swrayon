@@ -45,7 +45,7 @@ phenotype = "nuker"
 target_hp = "full"
 cap_crit = true
 from_runes = ["SPD"]
-sets = [["Rage"], ["Fatal"]]
+sets = [["Fight", "Fight"]]
 
 [monster.max]
 SPD = 58.0
@@ -56,7 +56,7 @@ SPD = 1.0
 
 [[monster]]
 name = "Icaru"
-unit_id = 11069788945
+unit_id = 11055924746
 priority = 5
 rune_mode = "optimize"
 from_runes = ["DEF"]
